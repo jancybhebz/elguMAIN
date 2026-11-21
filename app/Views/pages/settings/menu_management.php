@@ -1,206 +1,92 @@
 <?= $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
-<h1 class="h3 mb-3"><strong><?= $title; ?></strong> </h1>
-<div class="container-fluid">
-	<div class="card">
-		<div class="card-header">
-			<h5 class="card-title mb-0">Create New Menu </h5>
-		</div>
-		<div class="card-body">
-			<ul class="nav nav-tabs" id="myTab" role="tablist">
-				<li class="nav-item" role="presentation">
-					<button class="nav-link active" id="profile-tab" data-bs-toggle="tab" data-bs-target="#profile" type="button" role="tab" aria-controls="profile" aria-selected="false">Menu Category</button>
-				</li>
-				<li class="nav-item" role="presentation">
-					<button class="nav-link" id="menu-tab" data-bs-toggle="tab" data-bs-target="#menu" type="button" role="tab" aria-controls="menu" aria-selected="false">Menu</button>
-				</li>
-				<li class="nav-item" role="presentation">
-					<button class="nav-link" id="submenu-tab" data-bs-toggle="tab" data-bs-target="#submenu" type="button" role="tab" aria-controls="submenu" aria-selected="false">Submenu</button>
-				</li>
-			</ul>
-			<div class="tab-content" id="myTabContent">
-				<div class="tab-pane fade show active" id="profile" role="tabpanel" aria-labelledby="profile-tab">
-					<div class="mt-3">
-						<div class="row">
-							<div class="col-6">
-								<table class="table">
-									<thead>
-										<th>#</th>
-										<th>Menu Categories</th>
-									</thead>
-									<tbody>
-										<?php
-										$no = 1;
-										foreach ($MenuCategories as $menuCategories) :
-										?>
-											<tr>
-												<td><?= $no++; ?></td>
-												<td><?= $menuCategories['menu_category']; ?></td>
-											</tr>
-										<?php endforeach; ?>
-									</tbody>
-								</table>
-							</div>
-							<div class="col-6">
-								<h5 class="fw-bold text-primary">Create New Menu Category</h5>
-								<hr>
-								<form action="<?= base_url('menu-management/create-menu-category'); ?> " method="post">
-									<div class="mb-3">
-										<label for="inputMenuCategory" class="form-label">Add Menu Category</label>
-										<input type="text" class="form-control <?= ($validation->hasError('inputMenuCategory')) ? 'is-invalid' : ''; ?>" autofocus value="<?= old('inputMenuCategory'); ?>" id=" inputMenuCategory" name="inputMenuCategory" placeholder="Menu Category Name">
-										<div class="invalid-feedback">
-											<?= $validation->getError('inputMenuCategory'); ?>
-										</div>
-									</div>
-									<div class="text-end">
-										<button class="btn btn-primary ">Save Menu Category</button>
-									</div>
-								</form>
-							</div>
-						</div>
-					</div>
-				</div>
-				<div class="tab-pane fade" id="menu" role="tabpanel" aria-labelledby="menu-tab">
-					<div class="mt-3">
-						<div class="row">
-							<div class="col-sm-6">
-								<table class="table">
-									<thead>
-										<th>#</th>
-										<th>Menu Category</th>
-										<th>Menu Icon</th>
-										<th>Menu Title</th>
-										<th>Menu Url</th>
-									</thead>
-									<tbody>
-										<?php
-										$no = 1;
-										foreach ($Menus as $menu) :
-										?>
-											<tr>
-												<td><?= $no++; ?></td>
-												<td><?= $menu['menu_category']; ?></td>
-												<td> <i class="align-middle" data-feather="<?= $menu['icon']; ?>"></i> </td>
-												<td><?= $menu['title']; ?></td>
-												<td><?= $menu['url']; ?></td>
-											</tr>
-										<?php endforeach; ?>
-									</tbody>
-								</table>
-							</div>
-							<div class="col-sm-6">
-								<h5 class="fw-bold text-primary">Create New Menu</h5>
-								<hr>
-								<form action="<?= base_url('menu-management/create-menu'); ?>" method="post">
-									<div class="mb-3">
-										<label for="inputMenuCategory2" class="form-label">Menu Category</label>
-										<select name="inputMenuCategory2" id="inputMenuCategory2" class="form-control <?= ($validation->hasError('inputMenuCategory2')) ? 'is-invalid' : ''; ?>" autofocus value="<?= old('inputMenuCategory2	'); ?>">
-											<option value=""> -- Choose Menu Category --</option>
-											<?php foreach ($MenuCategories as $menuCategory) : ?>
-												<option value="<?= $menuCategory['id']; ?>"><?= $menuCategory['menu_category']; ?></option>
-											<?php endforeach; ?>
-										</select>
-										<div class="invalid-feedback">
-											<?= $validation->getError('inputMenuCategory2'); ?>
-										</div>
-									</div>
-									<div class="mb-3">
-										<label for="inputMenuTitle" class="form-label">Menu Title</label>
-										<input type="text" class="form-control <?= ($validation->hasError('inputMenuTitle')) ? 'is-invalid' : ''; ?>" autofocus value="<?= old('inputMenuTitle'); ?>" id="inputMenuTitle" name="inputMenuTitle">
-										<div class="invalid-feedback">
-											<?= $validation->getError('inputMenuTitle'); ?>
-										</div>
-									</div>
-									<div class="mb-3">
-										<label for="inputMenuURL" class="form-label">Menu URL</label>
-										<input type="text" class="form-control <?= ($validation->hasError('inputMenuURL')) ? 'is-invalid' : ''; ?>" autofocus value="<?= old('inputMenuURL'); ?>" id="inputMenuURL" name="inputMenuURL">
-										<div class="invalid-feedback">
-											<?= $validation->getError('inputMenuURL'); ?>
-										</div>
-									</div>
-									<div class="mb-3">
-										<label for="inputMenuIcon" class="form-label">Menu Icon <a href="https://feathericons.com/" target="_blank" rel="noopener noreferrer">(Lookup References)</a> </label>
-										<input type="text" class="form-control <?= ($validation->hasError('inputMenuIcon')) ? 'is-invalid' : ''; ?>" autofocus value="<?= old('inputMenuIcon'); ?>" id="inputMenuIcon" name="inputMenuIcon">
-										<div class="invalid-feedback">
-											<?= $validation->getError('inputMenuIcon'); ?>
-										</div>
-									</div>
-									<div class="text-end mt-3">
-										<button class="btn btn-primary ">Save Menu</button>
-									</div>
-								</form>
-							</div>
-						</div>
-					</div>
-				</div>
-				<div class="tab-pane fade" id="submenu" role="tabpanel" aria-labelledby="submenu-tab">
-					<div class="mt-3">
-						<div class="row">
-							<div class="col-sm-6">
-								<table class="table">
-									<thead>
-										<th>#</th>
-										<th>Menu Category</th>
-										<th>Menu </th>
-										<th>Submenu Title</th>
-										<th>Submenu Url</th>
-									</thead>
-									<tbody>
-										<?php
-										$no = 1;
-										foreach ($Submenus as $submenu) :
-										?>
-											<tr>
-												<td><?= $no++; ?></td>
-												<td><?= $submenu['menu_category']; ?></td>
-												<td><?= $submenu['menu_title']; ?> </td>
-												<td><?= $submenu['title']; ?></td>
-												<td><?= $submenu['url']; ?></td>
-											</tr>
-										<?php endforeach; ?>
-									</tbody>
-								</table>
-							</div>
-							<div class="col-sm-6">
-								<h5 class="fw-bold text-primary">Create New Submenu</h5>
-								<hr>
-								<form action="<?= base_url('menu-management/create-submenu'); ?>" method="post">
-									<div class="mb-3">
-										<label for="inputMenu" class="form-label">Menu Parent</label>
-										<select name="inputMenu" id="inputMenu" class="form-control <?= ($validation->hasError('inputMenu')) ? 'is-invalid' : ''; ?>" autofocus value="<?= old('inputMenu'); ?>">
-											<option value=""> -- Choose Menu Parent --</option>
-											<?php foreach ($Menus as $menu) : ?>
-												<option value="<?= $menu['id']; ?>"><?= $menu['title']; ?></option>
-											<?php endforeach; ?>
-										</select>
-										<div class="invalid-feedback">
-											<?= $validation->getError('inputMenu'); ?>
-										</div>
-									</div>
-									<div class="mb-3">
-										<label for="inputSubmenuTitle" class="form-label">Submenu Title</label>
-										<input type="text" class="form-control <?= ($validation->hasError('inputSubmenuTitle')) ? 'is-invalid' : ''; ?>" autofocus value="<?= old('inputSubmenuTitle'); ?>" id="inputSubmenuTitle" name="inputSubmenuTitle">
-										<div class="invalid-feedback">
-											<?= $validation->getError('inputSubmenuTitle'); ?>
-										</div>
-									</div>
-									<div class="mb-3">
-										<label for="inputSubmenuURL" class="form-label">Submenu URL</label>
-										<input type="text" class="form-control <?= ($validation->hasError('inputSubmenuURL')) ? 'is-invalid' : ''; ?>" autofocus value="<?= old('inputSubmenuURL'); ?>"" id=" inputSubmenuURL" name="inputSubmenuURL">
-										<div class="invalid-feedback">
-											<?= $validation->getError('inputSubmenuURL'); ?>
-										</div>
-									</div>
-									<div class="text-end">
-										<button class="btn btn-primary">Save Submenu</button>
-									</div>
-								</form>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
-	</div>
+<div class="page-heading"><div><h1 class="h3 mb-1">Menu management</h1><p class="text-muted mb-0">Manage navigation categories, menus, and submenus.</p></div></div>
+
+<ul class="nav nav-tabs management-tabs" id="menuManagementTabs" role="tablist">
+    <li class="nav-item" role="presentation"><button class="nav-link active" id="categories-tab" data-bs-toggle="tab" data-bs-target="#categories-panel" type="button" role="tab" aria-controls="categories-panel" aria-selected="true">Categories</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="menus-tab" data-bs-toggle="tab" data-bs-target="#menus-panel" type="button" role="tab" aria-controls="menus-panel" aria-selected="false">Menus</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="submenus-tab" data-bs-toggle="tab" data-bs-target="#submenus-panel" type="button" role="tab" aria-controls="submenus-panel" aria-selected="false">Submenus</button></li>
+</ul>
+<div class="tab-content management-content">
+    <section class="tab-pane fade show active" id="categories-panel" role="tabpanel" aria-labelledby="categories-tab" tabindex="0">
+        <div class="section-heading"><h2 class="h5 mb-0">Menu categories</h2><button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#categoryModal" id="addCategoryButton">Create category</button></div>
+        <div class="table-responsive"><table class="table table-hover align-middle data-table" id="categoriesTable" width="100%">
+            <thead><tr><th>Category</th><th class="actions-column">Actions</th></tr></thead><tbody>
+                <?php foreach ($MenuCategories as $category) : ?><tr><td><?= esc($category['menu_category']); ?></td><td><button type="button" class="btn btn-outline-primary btn-sm edit-category" data-bs-toggle="modal" data-bs-target="#categoryModal" data-id="<?= esc($category['id']); ?>" data-name="<?= esc($category['menu_category'], 'attr'); ?>">Edit</button></td></tr><?php endforeach; ?>
+            </tbody>
+        </table></div>
+    </section>
+
+    <section class="tab-pane fade" id="menus-panel" role="tabpanel" aria-labelledby="menus-tab" tabindex="0">
+        <div class="section-heading"><h2 class="h5 mb-0">Menus</h2><button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#menuModal" id="addMenuButton">Create menu</button></div>
+        <div class="table-responsive"><table class="table table-hover align-middle data-table" id="menusTable" width="100%">
+            <thead><tr><th>Category</th><th>Icon</th><th>Title</th><th>URL</th><th class="actions-column">Actions</th></tr></thead><tbody>
+                <?php foreach ($Menus as $menu) : ?><tr>
+                    <td><?= esc($menu['category']); ?></td><td><i data-feather="<?= esc($menu['icon'], 'attr'); ?>" aria-label="<?= esc($menu['icon'], 'attr'); ?>"></i></td><td><?= esc($menu['title']); ?></td><td><?= esc($menu['url']); ?></td>
+                    <td><button type="button" class="btn btn-outline-primary btn-sm edit-menu" data-bs-toggle="modal" data-bs-target="#menuModal" data-id="<?= esc($menu['menu_id']); ?>" data-category="<?= esc($menu['menu_category_id']); ?>" data-title="<?= esc($menu['title'], 'attr'); ?>" data-url="<?= esc($menu['url'], 'attr'); ?>" data-icon="<?= esc($menu['icon'], 'attr'); ?>">Edit</button></td>
+                </tr><?php endforeach; ?>
+            </tbody>
+        </table></div>
+    </section>
+
+    <section class="tab-pane fade" id="submenus-panel" role="tabpanel" aria-labelledby="submenus-tab" tabindex="0">
+        <div class="section-heading"><h2 class="h5 mb-0">Submenus</h2><button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#submenuModal" id="addSubmenuButton">Create submenu</button></div>
+        <div class="table-responsive"><table class="table table-hover align-middle data-table" id="submenusTable" width="100%">
+            <thead><tr><th>Category</th><th>Menu</th><th>Submenu</th><th>URL</th><th class="actions-column">Actions</th></tr></thead><tbody>
+                <?php foreach ($Submenus as $submenu) : ?><tr>
+                    <td><?= esc($submenu['menu_category']); ?></td><td><?= esc($submenu['menu_title']); ?></td><td><?= esc($submenu['submenu_title']); ?></td><td><?= esc($submenu['submenu_url']); ?></td>
+                    <td><button type="button" class="btn btn-outline-primary btn-sm edit-submenu" data-bs-toggle="modal" data-bs-target="#submenuModal" data-id="<?= esc($submenu['submenu_id']); ?>" data-menu="<?= esc($submenu['menu_id']); ?>" data-title="<?= esc($submenu['submenu_title'], 'attr'); ?>" data-url="<?= esc($submenu['submenu_url'], 'attr'); ?>">Edit</button></td>
+                </tr><?php endforeach; ?>
+            </tbody>
+        </table></div>
+    </section>
 </div>
+
+<div class="modal fade" id="categoryModal" tabindex="-1" aria-labelledby="categoryModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <form action="<?= base_url('menu-management/create-menu-category'); ?>" method="post" id="categoryForm">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="categoryModalTitle">Create category</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body"><input type="hidden" name="menuCategoryID" id="menuCategoryID"><label for="inputMenuCategory" class="form-label">Category name</label><input class="form-control" type="text" name="inputMenuCategory" id="inputMenuCategory" required></div>
+        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit" id="categorySubmit">Create category</button></div>
+    </form>
+</div></div></div>
+
+<div class="modal fade" id="menuModal" tabindex="-1" aria-labelledby="menuModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <form action="<?= base_url('menu-management/create-menu'); ?>" method="post" id="menuForm">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="menuModalTitle">Create menu</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="menuID" id="menuID">
+            <div class="mb-3"><label for="inputMenuCategory2" class="form-label">Category</label><select class="form-select" name="inputMenuCategory2" id="inputMenuCategory2" required><option value="">Choose a category</option><?php foreach ($MenuCategories as $category) : ?><option value="<?= esc($category['id']); ?>"><?= esc($category['menu_category']); ?></option><?php endforeach; ?></select></div>
+            <div class="mb-3"><label for="inputMenuTitle" class="form-label">Title</label><input class="form-control" type="text" name="inputMenuTitle" id="inputMenuTitle" required></div>
+            <div class="mb-3"><label for="inputMenuURL" class="form-label">URL</label><input class="form-control" type="text" name="inputMenuURL" id="inputMenuURL" required><div class="form-text" id="menuUrlHint"></div></div>
+            <div><label for="inputMenuIcon" class="form-label">Feather icon name</label><input class="form-control" type="text" name="inputMenuIcon" id="inputMenuIcon" required></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit" id="menuSubmit">Create menu</button></div>
+    </form>
+</div></div></div>
+
+<div class="modal fade" id="submenuModal" tabindex="-1" aria-labelledby="submenuModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <form action="<?= base_url('menu-management/create-submenu'); ?>" method="post" id="submenuForm">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="submenuModalTitle">Create submenu</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="submenuID" id="submenuID">
+            <div class="mb-3"><label for="inputMenu" class="form-label">Parent menu</label><select class="form-select" name="inputMenu" id="inputMenu" required><option value="">Choose a menu</option><?php foreach ($Menus as $menu) : ?><option value="<?= esc($menu['menu_id']); ?>"><?= esc($menu['title']); ?></option><?php endforeach; ?></select></div>
+            <div class="mb-3"><label for="inputSubmenuTitle" class="form-label">Title</label><input class="form-control" type="text" name="inputSubmenuTitle" id="inputSubmenuTitle" required></div>
+            <div><label for="inputSubmenuURL" class="form-label">URL</label><input class="form-control" type="text" name="inputSubmenuURL" id="inputSubmenuURL" required></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit" id="submenuSubmit">Create submenu</button></div>
+    </form>
+</div></div></div>
+<?= $this->endSection(); ?>
+
+<?= $this->section('javascript'); ?>
+<script>
+$(function () {
+    $('#addCategoryButton').on('click', function () { $('#categoryForm').attr('action', '<?= base_url('menu-management/create-menu-category'); ?>')[0].reset(); $('#categoryModalTitle').text('Create category'); $('#categorySubmit').text('Create category'); });
+    $('.edit-category').on('click', function () { const row = $(this).data(); $('#categoryForm').attr('action', '<?= base_url('menu-management/update-menu-category'); ?>'); $('#categoryModalTitle').text('Edit category'); $('#categorySubmit').text('Save changes'); $('#menuCategoryID').val(row.id); $('#inputMenuCategory').val(row.name); });
+    $('#addMenuButton').on('click', function () { $('#menuForm').attr('action', '<?= base_url('menu-management/create-menu'); ?>')[0].reset(); $('#inputMenuURL').prop('readonly', false); $('#menuUrlHint').text(''); $('#menuModalTitle').text('Create menu'); $('#menuSubmit').text('Create menu'); });
+    $('.edit-menu').on('click', function () { const row = $(this).data(); $('#menuForm').attr('action', '<?= base_url('menu-management/update-menu'); ?>'); $('#menuModalTitle').text('Edit menu'); $('#menuSubmit').text('Save changes'); $('#menuID').val(row.id); $('#inputMenuCategory2').val(row.category); $('#inputMenuTitle').val(row.title); $('#inputMenuURL').val(row.url).prop('readonly', true); $('#menuUrlHint').text('The URL is fixed because it is linked to the generated page and route.'); $('#inputMenuIcon').val(row.icon); });
+    $('#addSubmenuButton').on('click', function () { $('#submenuForm').attr('action', '<?= base_url('menu-management/create-submenu'); ?>')[0].reset(); $('#submenuModalTitle').text('Create submenu'); $('#submenuSubmit').text('Create submenu'); });
+    $('.edit-submenu').on('click', function () { const row = $(this).data(); $('#submenuForm').attr('action', '<?= base_url('menu-management/update-submenu'); ?>'); $('#submenuModalTitle').text('Edit submenu'); $('#submenuSubmit').text('Save changes'); $('#submenuID').val(row.id); $('#inputMenu').val(row.menu); $('#inputSubmenuTitle').val(row.title); $('#inputSubmenuURL').val(row.url); });
+});
+</script>
 <?= $this->endSection(); ?>

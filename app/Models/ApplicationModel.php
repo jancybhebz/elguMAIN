@@ -51,9 +51,12 @@ class ApplicationModel extends Model
         }
     }
 
-    public function updateMenuCategory($menuCategoryID)
+    public function updateMenuCategory($dataMenuCategory)
     {
-        return $this->db->table('user_menu_category')->update(['menu_category' => $menuCategoryID['inputMenuCategory']]);
+        return $this->db->table('user_menu_category')->update(
+            ['menu_category' => $dataMenuCategory['inputMenuCategory']],
+            ['id' => $dataMenuCategory['menuCategoryID']]
+        );
     }
 
     public function createMenu($dataMenu)
@@ -77,6 +80,15 @@ class ApplicationModel extends Model
         }
     }
 
+    public function updateMenu($dataMenu)
+    {
+        return $this->db->table('user_menu')->update([
+            'menu_category' => $dataMenu['inputMenuCategory2'],
+            'title'         => $dataMenu['inputMenuTitle'],
+            'icon'          => $dataMenu['inputMenuIcon'],
+        ], ['id' => $dataMenu['menuID']]);
+    }
+
     public function createSubMenu($dataSubmenu)
     {
         $this->db->transBegin();
@@ -95,6 +107,23 @@ class ApplicationModel extends Model
             $this->db->transCommit();
             return true;
         }
+    }
+
+    public function updateSubMenu($dataSubmenu)
+    {
+        $this->db->transBegin();
+        $this->db->table('user_submenu')->update([
+            'menu'  => $dataSubmenu['inputMenu'],
+            'title' => $dataSubmenu['inputSubmenuTitle'],
+            'url'   => $dataSubmenu['inputSubmenuURL'],
+        ], ['id' => $dataSubmenu['submenuID']]);
+        $this->db->table('user_menu')->update(['parent' => 1], ['id' => $dataSubmenu['inputMenu']]);
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return false;
+        }
+        $this->db->transCommit();
+        return true;
     }
 
     public function getMenuByUrl($menuUrl)

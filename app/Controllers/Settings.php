@@ -170,6 +170,7 @@ class Settings extends BaseController
                 ]
             ]
         ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
             return redirect()->to('menu-management')->withInput();
         }
         $createMenuCategory = $this->ApplicationModel->createMenuCategory($this->request->getPost(null));
@@ -183,15 +184,17 @@ class Settings extends BaseController
     }
     public function updateMenuCategory()
     {
+        $categoryID = (int) $this->request->getPost('menuCategoryID');
         if (!$this->validate([
             'inputMenuCategory' => [
-                'rules'     => 'required|is_unique[user_menu_category.menu_category]',
+                'rules'     => 'required|is_unique[user_menu_category.menu_category,id,' . $categoryID . ']',
                 'errors'    => [
                     'required'  => 'Menu Category must be required.',
                     'is_unique' => 'Menu Category cannot be same'
                 ]
             ]
         ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
             return redirect()->to('menu-management')->withInput();
         }
         $updateMenuCategory = $this->ApplicationModel->updateMenuCategory($this->request->getPost(null));
@@ -202,6 +205,26 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', '<b>Failed to update Menu Category </b> ');
             return redirect()->to(base_url('menu-management'));
         }
+    }
+
+    public function updateMenu()
+    {
+        $menuID = (int) $this->request->getPost('menuID');
+        if (!$this->validate([
+            'inputMenuCategory2' => 'required',
+            'inputMenuTitle' => 'required|is_unique[user_menu.title,id,' . $menuID . ']',
+            'inputMenuIcon' => 'required',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to('menu-management')->withInput();
+        }
+
+        if ($this->ApplicationModel->updateMenu($this->request->getPost(null))) {
+            session()->setFlashdata('notif_success', '<b>Successfully updated menu</b>');
+        } else {
+            session()->setFlashdata('notif_error', '<b>Failed to update menu</b>');
+        }
+        return redirect()->to(base_url('menu-management'));
     }
 
     public function createMenu()
@@ -283,7 +306,7 @@ class Settings extends BaseController
                 ]
             ],
         ])) {
-            session()->setFlashdata('notif_error', $this->validation->getErrors());
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
             return redirect()->to('menu-management')->withInput();
         }
         $createSubMenu = $this->ApplicationModel->createSubMenu($this->request->getPost(null));
@@ -294,6 +317,26 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', '<b>Failed to create submenu </b> ');
             return redirect()->to(base_url('menu-management'));
         }
+    }
+
+    public function updateSubMenu()
+    {
+        $submenuID = (int) $this->request->getPost('submenuID');
+        if (!$this->validate([
+            'inputMenu' => 'required',
+            'inputSubmenuTitle' => 'required|is_unique[user_submenu.title,id,' . $submenuID . ']',
+            'inputSubmenuURL' => 'required|is_unique[user_submenu.url,id,' . $submenuID . ']',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to('menu-management')->withInput();
+        }
+
+        if ($this->ApplicationModel->updateSubMenu($this->request->getPost(null))) {
+            session()->setFlashdata('notif_success', '<b>Successfully updated submenu</b>');
+        } else {
+            session()->setFlashdata('notif_error', '<b>Failed to update submenu</b>');
+        }
+        return redirect()->to(base_url('menu-management'));
     }
 
     private function _createBlankPageController()

@@ -35,7 +35,10 @@ $routes->group('users', static function ($routes) {
 $routes->group('menu-management', static function ($routes) {
     $routes->get('/', 'Settings::menuManagement');
     $routes->post('create-menu-category', 'Settings::createMenuCategory');
+    $routes->post('update-menu-category', 'Settings::updateMenuCategory');
     $routes->post('create-menu', 'Settings::createMenu');
+    $routes->post('update-menu', 'Settings::updateMenu');
     $routes->post('create-submenu', 'Settings::createSubMenu');
+    $routes->post('update-submenu', 'Settings::updateSubMenu');
 });
 $routes->get('menu','Menu::index');

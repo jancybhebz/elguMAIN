@@ -9,15 +9,15 @@
 	<meta name="author" content="Gilang Heavy">
 	<meta name="keywords" content="Gilang Heavy, bootstrap, bootstrap 5, admin, dashboard, template, responsive, css, sass, html, theme, front-end, ui kit, web">
 
-	<title>Municipal Government of Paete</title>
+	<title><?= esc($title ?? 'Municipal Government of Paete'); ?> | Municipal Government of Paete</title>
 
 	<link rel="shortcut icon" href="favicon.ico" />
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.1/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-F3w7mX95PdgyTmZZMECAngseQB83DfGTowi0iMjiWaeVhAn4FJkqJByhZMI3AhiU" crossorigin="anonymous">
 	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
 	<link href="<?= base_url('assets/css/app.css') ?>" rel="stylesheet">
-
-	<script src="<?= base_url('assets/js/app.js') ?>"></script>
-	<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+	<link href="https://cdn.datatables.net/2.3.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+	<link href="https://cdn.datatables.net/responsive/3.0.7/css/responsive.bootstrap5.min.css" rel="stylesheet">
+	<link href="<?= base_url('assets/css/layout-tuning.css') ?>" rel="stylesheet">
 
 </head>
 
@@ -35,6 +35,33 @@
 			<?= $this->include('layouts/footer'); ?>
 		</div>
 	</div>
+	<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+	<script src="<?= base_url('assets/js/app.js') ?>"></script>
+	<script src="https://cdn.datatables.net/2.3.6/js/dataTables.min.js"></script>
+	<script src="https://cdn.datatables.net/2.3.6/js/dataTables.bootstrap5.min.js"></script>
+	<script src="https://cdn.datatables.net/responsive/3.0.7/js/dataTables.responsive.min.js"></script>
+	<script src="https://cdn.datatables.net/responsive/3.0.7/js/responsive.bootstrap5.min.js"></script>
+	<script>
+		$(function () {
+			$('.data-table').each(function () {
+				new DataTable(this, {
+					responsive: true,
+					autoWidth: false,
+					pageLength: 10,
+					lengthMenu: [10, 25, 50, 100],
+					order: [],
+					columnDefs: [{ targets: 'actions-column', orderable: false, searchable: false }]
+				});
+			});
+			$(document).on('shown.bs.tab', 'button[data-bs-toggle="tab"]', function () {
+				$('.data-table').each(function () {
+					if ($.fn.dataTable.isDataTable(this)) {
+						$(this).DataTable().columns.adjust().responsive.recalc();
+					}
+				});
+			});
+		});
+	</script>
 	<?= $this->renderSection('javascript'); ?>
 </body>
 
