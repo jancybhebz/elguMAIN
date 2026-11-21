@@ -4,7 +4,12 @@
     <div><h1 class="h3 mb-1">Users &amp; roles</h1><p class="text-muted mb-0">Manage accounts and role access.</p></div>
 </div>
 
-<section class="data-section" aria-labelledby="users-heading">
+<ul class="nav nav-tabs management-tabs" id="usersRolesTabs" role="tablist">
+    <li class="nav-item" role="presentation"><button class="nav-link active" id="users-tab" data-bs-toggle="tab" data-bs-target="#users-panel" type="button" role="tab" aria-controls="users-panel" aria-selected="true">Users</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="roles-tab" data-bs-toggle="tab" data-bs-target="#roles-panel" type="button" role="tab" aria-controls="roles-panel" aria-selected="false">Roles</button></li>
+</ul>
+<div class="tab-content management-content">
+<section class="tab-pane fade show active" id="users-panel" role="tabpanel" aria-labelledby="users-tab" tabindex="0">
     <div class="section-heading">
         <h2 id="users-heading" class="h5 mb-0">Users</h2>
         <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#userModal" id="addUserButton">Create user</button>
@@ -33,7 +38,7 @@
     </div>
 </section>
 
-<section class="data-section" aria-labelledby="roles-heading">
+<section class="tab-pane fade" id="roles-panel" role="tabpanel" aria-labelledby="roles-tab" tabindex="0">
     <div class="section-heading">
         <h2 id="roles-heading" class="h5 mb-0">Roles</h2>
         <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#roleModal" id="addRoleButton">Create role</button>
@@ -58,6 +63,7 @@
         </table>
     </div>
 </section>
+</div>
 
 <div class="modal fade" id="userModal" tabindex="-1" aria-labelledby="userModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
