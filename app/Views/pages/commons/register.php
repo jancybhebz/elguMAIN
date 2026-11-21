@@ -9,7 +9,7 @@
     <meta name="author" content="Gilang Heavy">
     <meta name="keywords" content="Gilang Heavy, bootstrap, bootstrap 5, admin, dashboard, template, responsive, css, sass, html, theme, front-end, ui kit, web">
 
-    <title>CodeIgniter 4 Starter Panel</title>
+    <title>Municipal Government of Paete</title>
 
     <link rel="preconnect" href="https://fonts.gstatic.com">
     <link rel="shortcut icon" href="favicon.ico" />
@@ -34,7 +34,7 @@
                                     <?= $this->include('components/alerts'); ?>
 
                                     <div class="text-center mt-4">
-                                        <h1 class="h2">Welcome to CodeIgniter 4 Starter Panel</h1>
+                                        <h1 class="h2">Welcome to Municipal Government of Paete</h1>
                                         <p class="lead"> Register New Account </p>
                                     </div>
 

@@ -51,9 +51,9 @@ class Users extends Seeder
 
 		// Database seeding for users
 		$this->db->table('users')->insert([
-			'fullname' 		=> 'Developer',
-			'username'    	=> 'developer@mail.io',
-			'password'    	=>  password_hash('123456', PASSWORD_DEFAULT),
+			'fullname' 		=> 'System Administrator',
+			'username'    	=> 'admin@paete.gov.ph',
+			'password'    	=>  password_hash('38k822ea!', PASSWORD_DEFAULT),
 			'role'    		=>  1,
 			'created_at'    =>  date('Y-m-d h:i:s')
 		]);
