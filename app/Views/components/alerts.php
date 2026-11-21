@@ -5,7 +5,7 @@
             <i class="align-middle" data-feather="check-circle"></i>
         </div>
         <div class="alert-message">
-            <?= session()->getFlashdata('notif_success'); ?>
+            <?= esc(strip_tags((string) session()->getFlashdata('notif_success'))); ?>
         </div>
     </div>
 <?php endif ?>
@@ -16,7 +16,7 @@
             <i class="align-middle" data-feather="alert-circle"></i>
         </div>
         <div class="alert-message">
-            <?= session()->getFlashdata('notif_warning'); ?>
+            <?= esc(strip_tags((string) session()->getFlashdata('notif_warning'))); ?>
         </div>
     </div>
 <?php endif ?>
@@ -27,7 +27,7 @@
             <i class="align-middle" data-feather="alert-circle"></i>
         </div>
         <div class="alert-message">
-            <?= session()->getFlashdata('notif_primary'); ?>
+            <?= esc(strip_tags((string) session()->getFlashdata('notif_primary'))); ?>
         </div>
     </div>
 <?php endif ?>
@@ -38,7 +38,7 @@
             <i class="align-middle" data-feather="alert-circle"></i>
         </div>
         <div class="alert-message">
-            <?= session()->getFlashdata('notif_info'); ?>
+            <?= esc(strip_tags((string) session()->getFlashdata('notif_info'))); ?>
         </div>
     </div>
 <?php endif ?>
@@ -49,7 +49,7 @@
             <i class="align-middle" data-feather="alert-circle"></i>
         </div>
         <div class="alert-message">
-            <?= session()->getFlashdata('notif_error'); ?>
+            <?= esc(strip_tags((string) session()->getFlashdata('notif_error'))); ?>
         </div>
     </div>
 <?php endif ?>

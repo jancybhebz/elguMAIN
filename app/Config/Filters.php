@@ -6,6 +6,8 @@ use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\CSRF;
 use App\Filters\Authorization;
 use App\Filters\Authentication;
+use App\Filters\Administrator;
+use App\Filters\ApplicationSecurityHeaders;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -32,12 +34,14 @@ class Filters extends BaseFilters
         'honeypot'      => Honeypot::class,
         'invalidchars'  => InvalidChars::class,
         'secureheaders' => SecureHeaders::class,
+        'applicationsecurity' => ApplicationSecurityHeaders::class,
         'cors'          => Cors::class,
         'forcehttps'    => ForceHTTPS::class,
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
         'isLoggedIn'    => Authentication::class,
         'isGranted'     => Authorization::class,
+        'isAdmin'       => Administrator::class,
     ];
 
     /**
@@ -75,13 +79,12 @@ class Filters extends BaseFilters
         'before' => [
             'isLoggedIn' => ['except' => ['/', 'register', 'login']],
             'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked']],
-            // 'honeypot',
-            // 'csrf',
+            'csrf',
             // 'invalidchars',
         ],
         'after' => [
-            // 'honeypot',
-            // 'secureheaders',
+            'secureheaders',
+            'applicationsecurity',
         ],
     ];
 

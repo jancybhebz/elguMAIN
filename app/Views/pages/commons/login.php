@@ -36,6 +36,7 @@
                                 </div>
                                 <div class="m-sm-4">
                                     <form action="<?= base_url('login'); ?>" method="POST">
+                                        <?= csrf_field(); ?>
                                         <div class="mb-3">
                                             <label class="form-label">Email</label>
                                             <input class="form-control form-control-lg" type="email" name="inputEmail" placeholder="Enter your email" />
@@ -44,7 +45,6 @@
                                             <label class="form-label">Password</label>
                                             <input class="form-control form-control-lg" type="password" name="inputPassword" placeholder="Enter your password" />
                                             <small>
-                                                <a href="<?= base_url('register') ?>">Don't have an account? Register</a>
                                             </small>
                                         </div>
                                         <div class="text-end mt-3">

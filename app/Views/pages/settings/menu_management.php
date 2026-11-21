@@ -44,6 +44,7 @@
 
 <div class="modal fade" id="categoryModal" tabindex="-1" aria-labelledby="categoryModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
     <form action="<?= base_url('menu-management/create-menu-category'); ?>" method="post" id="categoryForm">
+        <?= csrf_field(); ?>
         <div class="modal-header"><h2 class="modal-title fs-5" id="categoryModalTitle">Create category</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body"><input type="hidden" name="menuCategoryID" id="menuCategoryID"><label for="inputMenuCategory" class="form-label">Category name</label><input class="form-control" type="text" name="inputMenuCategory" id="inputMenuCategory" required></div>
         <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit" id="categorySubmit">Create category</button></div>
@@ -52,6 +53,7 @@
 
 <div class="modal fade" id="menuModal" tabindex="-1" aria-labelledby="menuModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
     <form action="<?= base_url('menu-management/create-menu'); ?>" method="post" id="menuForm">
+        <?= csrf_field(); ?>
         <div class="modal-header"><h2 class="modal-title fs-5" id="menuModalTitle">Create menu</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <input type="hidden" name="menuID" id="menuID">
@@ -66,6 +68,7 @@
 
 <div class="modal fade" id="submenuModal" tabindex="-1" aria-labelledby="submenuModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
     <form action="<?= base_url('menu-management/create-submenu'); ?>" method="post" id="submenuForm">
+        <?= csrf_field(); ?>
         <div class="modal-header"><h2 class="modal-title fs-5" id="submenuModalTitle">Create submenu</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <input type="hidden" name="submenuID" id="submenuID">
@@ -79,7 +82,7 @@
 <?= $this->endSection(); ?>
 
 <?= $this->section('javascript'); ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 $(function () {
     $('#addCategoryButton').on('click', function () { $('#categoryForm').attr('action', '<?= base_url('menu-management/create-menu-category'); ?>')[0].reset(); $('#categoryModalTitle').text('Create category'); $('#categorySubmit').text('Create category'); });
     $('.edit-category').on('click', function () { const row = $(this).data(); $('#categoryForm').attr('action', '<?= base_url('menu-management/update-menu-category'); ?>'); $('#categoryModalTitle').text('Edit category'); $('#categorySubmit').text('Save changes'); $('#menuCategoryID').val(row.id); $('#inputMenuCategory').val(row.name); });

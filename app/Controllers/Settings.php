@@ -9,7 +9,10 @@ class Settings extends BaseController
 {
     public function createRole()
     {
-        $createRole = $this->ApplicationModel->createRole($this->request->getPost(null, FILTER_UNSAFE_RAW));
+        if (! $this->validate(['inputRoleName' => 'required|max_length[100]|is_unique[user_role.role_name]'])) {
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $createRole = $this->ApplicationModel->createRole($this->request->getPost(null));
         if ($createRole) {
             session()->setFlashdata('notif_success', '<b>Successfully created role</b> ');
             return redirect()->to(base_url('users'));
@@ -21,7 +24,14 @@ class Settings extends BaseController
 
     public function updateRole()
     {
-        $updateRole = $this->ApplicationModel->updateRole($this->request->getPost(null, FILTER_UNSAFE_RAW));
+        $roleID = (int) $this->request->getPost('roleID');
+        if (! $this->validate([
+            'roleID'       => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+            'inputRoleName' => 'required|max_length[100]|is_unique[user_role.role_name,id,' . $roleID . ']',
+        ])) {
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $updateRole = $this->ApplicationModel->updateRole($this->request->getPost(null));
         if ($updateRole) {
             session()->setFlashdata('notif_success', '<b>Successfully update role</b> ');
             return redirect()->to(base_url('users'));
@@ -33,7 +43,7 @@ class Settings extends BaseController
 
     public function deleteRole($roleID)
     {
-        if (!$roleID) {
+        if (! ctype_digit((string) $roleID) || (int) $roleID === 1) {
             return redirect()->to(base_url('users'));
         }
         $deleteRole = $this->ApplicationModel->deleteRole($roleID);
@@ -48,9 +58,19 @@ class Settings extends BaseController
 
     public function createUser()
     {
-        if (!$this->validate(['inputUsername' => ['rules' => 'is_unique[users.username]']])) {
-            session()->setFlashdata('notif_error', '<b>Failed to add new user</b> The user already exists! ');
-            return redirect()->to(base_url('users'));
+        $newPassword = $this->request->getPost('inputPassword');
+        if (! is_string($newPassword) || strlen($newPassword) > 72) {
+            session()->setFlashdata('notif_error', 'Password must be between 12 and 72 bytes.');
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        if (! $this->validate([
+            'inputFullname' => 'required|max_length[255]',
+            'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username]',
+            'inputPassword' => 'required|min_length[12]|max_length[72]',
+            'inputRole'     => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('users'))->withInput();
         }
         $createUser = $this->ApplicationModel->createUser($this->request->getPost(null, FILTER_UNSAFE_RAW));
         if ($createUser) {
@@ -74,7 +94,23 @@ class Settings extends BaseController
 
     public function updateUser()
     {
-        $updateUser = $this->ApplicationModel->updateUser($this->request->getPost(null, FILTER_UNSAFE_RAW));
+        $userID = (int) $this->request->getPost('userID');
+        $newPassword = $this->request->getPost('inputPassword');
+        if ($newPassword !== null && (! is_string($newPassword) || strlen($newPassword) > 72)) {
+            session()->setFlashdata('notif_error', 'Password must be at most 72 bytes.');
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        if (! $this->validate([
+            'userID'        => 'required|is_natural_no_zero|is_not_unique[users.id]',
+            'inputFullname' => 'required|max_length[255]',
+            'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
+            'inputPassword' => 'permit_empty|min_length[12]|max_length[72]',
+            'inputRole'     => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $updateUser = $this->ApplicationModel->updateUser($this->request->getPost(null));
         if ($updateUser) {
             session()->setFlashdata('notif_success', '<b>Successfully update user data</b> ');
             return redirect()->to(base_url('users'));
@@ -86,7 +122,7 @@ class Settings extends BaseController
 
     public function deleteUser($userID)
     {
-        if (!$userID) {
+        if (! ctype_digit((string) $userID) || (int) $userID === (int) session()->get('userID')) {
             return redirect()->to(base_url('users'));
         }
         $deleteUser = $this->ApplicationModel->deleteUser($userID);
@@ -101,7 +137,11 @@ class Settings extends BaseController
 
     public function roleAccess()
     {
-        $role         = $this->request->getGet('role');
+        $roleValue    = $this->request->getGet('role');
+        if (! is_string($roleValue) || ! ctype_digit($roleValue) || (int) $roleValue < 1) {
+            return redirect()->to(base_url('users'));
+        }
+        $role         = (int) $roleValue;
         $userRole     = $this->ApplicationModel->getUserRole($role);
         if (!$userRole) {
             return redirect()->to(base_url('users'));
@@ -112,6 +152,7 @@ class Settings extends BaseController
             'Menus'             => $this->ApplicationModel->getMenu(),
             'Submenus'          => $this->ApplicationModel->getSubmenu(),
             'UserAccess'        => $this->ApplicationModel->getAccessMenu($role),
+            'AccessMap'         => $this->ApplicationModel->getRoleAccessMap((int) $role),
             'role'              => $this->ApplicationModel->getUserRole($role)
         ]);
         return view('pages/settings/role_access', $data);
@@ -119,32 +160,56 @@ class Settings extends BaseController
 
     public function changeMenuCategoryPermission()
     {
-        $userAccess = $this->ApplicationModel->checkUserMenuCategoryAccess($this->request->getPost(null, FILTER_UNSAFE_RAW));
-        if ($userAccess > 0) {
-            $this->ApplicationModel->deleteMenuCategoryPermission($this->request->getPost(null, FILTER_UNSAFE_RAW));
-        } else {
-            $this->ApplicationModel->insertMenuCategoryPermission($this->request->getPost(null, FILTER_UNSAFE_RAW));
+        $data = $this->request->getPost(null);
+        if (! $this->validate([
+            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+            'menuCategoryID' => 'required|is_natural_no_zero|is_not_unique[user_menu_category.id]',
+        ])) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
         }
+        $userAccess = $this->ApplicationModel->checkUserMenuCategoryAccess($data);
+        if ($userAccess > 0) {
+            $changed = $this->ApplicationModel->deleteMenuCategoryPermission($data);
+        } else {
+            $changed = $this->ApplicationModel->insertMenuCategoryPermission($data);
+        }
+        return $this->response->setJSON(['ok' => (bool) $changed]);
     }
 
     public function changeMenuPermission()
     {
-        $userAccess = $this->ApplicationModel->checkUserAccess($this->request->getPost(null, FILTER_UNSAFE_RAW));
-        if ($userAccess > 0) {
-            $this->ApplicationModel->deleteMenuPermission($this->request->getPost(null, FILTER_UNSAFE_RAW));
-        } else {
-            $this->ApplicationModel->insertMenuPermission($this->request->getPost(null, FILTER_UNSAFE_RAW));
+        $data = $this->request->getPost(null);
+        if (! $this->validate([
+            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+            'menuID' => 'required|is_natural_no_zero|is_not_unique[user_menu.id]',
+        ])) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
         }
+        $userAccess = $this->ApplicationModel->checkUserAccess($data);
+        if ($userAccess > 0) {
+            $changed = $this->ApplicationModel->deleteMenuPermission($data);
+        } else {
+            $changed = $this->ApplicationModel->insertMenuPermission($data);
+        }
+        return $this->response->setJSON(['ok' => (bool) $changed]);
     }
 
     public function changeSubMenuPermission()
     {
-        $userAccess = $this->ApplicationModel->checkUserSubmenuAccess($this->request->getPost(null, FILTER_UNSAFE_RAW));
-        if ($userAccess > 0) {
-            $this->ApplicationModel->deleteSubmenuPermission($this->request->getPost(null, FILTER_UNSAFE_RAW));
-        } else {
-            $this->ApplicationModel->insertSubmenuPermission($this->request->getPost(null, FILTER_UNSAFE_RAW));
+        $data = $this->request->getPost(null);
+        if (! $this->validate([
+            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+            'submenuID' => 'required|is_natural_no_zero|is_not_unique[user_submenu.id]',
+        ])) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
         }
+        $userAccess = $this->ApplicationModel->checkUserSubmenuAccess($data);
+        if ($userAccess > 0) {
+            $changed = $this->ApplicationModel->deleteSubmenuPermission($data);
+        } else {
+            $changed = $this->ApplicationModel->insertSubmenuPermission($data);
+        }
+        return $this->response->setJSON(['ok' => (bool) $changed]);
     }
 
     public function menuManagement()
@@ -161,9 +226,9 @@ class Settings extends BaseController
 
     public function createMenuCategory()
     {
-        if (!$this->validate([
+        if (! $this->validate([
             'inputMenuCategory' => [
-                'rules'     => 'required|is_unique[user_menu_category.menu_category]',
+                'rules'     => 'required|max_length[255]|is_unique[user_menu_category.menu_category]',
                 'errors'    => [
                     'required'  => 'Menu Category must be required.',
                     'is_unique' => 'Menu Category cannot be same.'
@@ -185,9 +250,10 @@ class Settings extends BaseController
     public function updateMenuCategory()
     {
         $categoryID = (int) $this->request->getPost('menuCategoryID');
-        if (!$this->validate([
+        if (! $this->validate([
+            'menuCategoryID' => 'required|is_natural_no_zero|is_not_unique[user_menu_category.id]',
             'inputMenuCategory' => [
-                'rules'     => 'required|is_unique[user_menu_category.menu_category,id,' . $categoryID . ']',
+                'rules'     => 'required|max_length[255]|is_unique[user_menu_category.menu_category,id,' . $categoryID . ']',
                 'errors'    => [
                     'required'  => 'Menu Category must be required.',
                     'is_unique' => 'Menu Category cannot be same'
@@ -211,9 +277,10 @@ class Settings extends BaseController
     {
         $menuID = (int) $this->request->getPost('menuID');
         if (!$this->validate([
-            'inputMenuCategory2' => 'required',
-            'inputMenuTitle' => 'required|is_unique[user_menu.title,id,' . $menuID . ']',
-            'inputMenuIcon' => 'required',
+            'menuID' => 'required|is_natural_no_zero|is_not_unique[user_menu.id]',
+            'inputMenuCategory2' => 'required|is_natural_no_zero|is_not_unique[user_menu_category.id]',
+            'inputMenuTitle' => 'required|max_length[255]|is_unique[user_menu.title,id,' . $menuID . ']',
+            'inputMenuIcon' => 'required|alpha_dash|max_length[50]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
             return redirect()->to('menu-management')->withInput();
@@ -231,27 +298,27 @@ class Settings extends BaseController
     {
         if (!$this->validate([
             'inputMenuCategory2' => [
-                'rules'     => 'required',
+                'rules'     => 'required|is_natural_no_zero|is_not_unique[user_menu_category.id]',
                 'errors'    => [
                     'required'  => 'Menu Category must be required.'
                 ]
             ],
             'inputMenuTitle' => [
-                'rules'     => 'required|is_unique[user_menu.title]',
+                'rules'     => 'required|max_length[255]|is_unique[user_menu.title]',
                 'errors'    => [
                     'required'  => 'Menu Title must be required.',
                     'is_unique' => 'Menu Title cannot be same'
                 ]
             ],
             'inputMenuURL' => [
-                'rules'     => 'required|is_unique[user_menu.url]',
+                'rules'     => 'required|regex_match[/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/]|max_length[100]|is_unique[user_menu.url]',
                 'errors'    => [
                     'required'  => 'Menu Url must be required.',
                     'is_unique' => 'Menu Url cannot be same'
                 ]
             ],
             'inputMenuIcon' => [
-                'rules'     => 'required',
+                'rules'     => 'required|alpha_dash|max_length[50]',
                 'errors'    => [
                     'required'  => 'Menu Icon must be required.'
                 ]
@@ -260,46 +327,33 @@ class Settings extends BaseController
             return redirect()->to('menu-management')->withInput();
         }
 
-        $createController   = $this->_createBlankPageController();
-        $createView         = $this->_createBlankPageView();
-
-        if ($createController && $createView) {
-            $createMenu = $this->ApplicationModel->createMenu($this->request->getPost(null));
-            if ($createMenu) {
-                $menuTitle          = $this->request->getPost('inputMenuURL');
-                $controllerName     = url_title(ucwords($menuTitle), '', false);
-                $route              = '$routes->get(\'' . $menuTitle . '\',\'' . $controllerName . '::index\');';
-                file_put_contents(APPPATH . 'Config/Routes.php', $route . PHP_EOL, FILE_APPEND | LOCK_EX);
-                session()->setFlashdata('notif_success', '<b>Successfully create menu </b> ');
-                return redirect()->to(base_url('menu-management'));
-            } else {
-                session()->setFlashdata('notif_error', '<b>Failed to create menu </b> ');
-                return redirect()->to(base_url('menu-management'));
-            }
+        if ($this->ApplicationModel->createMenu($this->request->getPost(null))) {
+            session()->setFlashdata('notif_success', 'Menu created successfully.');
         } else {
-            session()->setFlashdata('notif_error', "<b>Failed to create menu </b>Cannot create file ");
-            return redirect()->to(base_url('menu-management'));
+            session()->setFlashdata('notif_error', 'Unable to create menu.');
         }
+
+        return redirect()->to(base_url('menu-management'));
     }
 
     public function createSubMenu()
     {
         if (!$this->validate([
             'inputMenu' => [
-                'rules'     => 'required',
+                'rules'     => 'required|is_natural_no_zero|is_not_unique[user_menu.id]',
                 'errors'    => [
                     'required'  => 'Menu must be required.'
                 ]
             ],
             'inputSubmenuTitle' => [
-                'rules'     => 'required|is_unique[user_submenu.title]',
+                'rules'     => 'required|max_length[255]|is_unique[user_submenu.title]',
                 'errors'    => [
                     'required'  => 'Submenu Title must be required.',
                     'is_unique' => 'Submenu Title cannot be same'
                 ]
             ],
             'inputSubmenuURL' => [
-                'rules'     => 'required|is_unique[user_submenu.url]',
+                'rules'     => 'required|regex_match[/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/]|max_length[100]|is_unique[user_submenu.url]',
                 'errors'    => [
                     'required'  => 'Submenu Url must be required.',
                     'is_unique' => 'Submenu Url cannot be same'
@@ -323,9 +377,10 @@ class Settings extends BaseController
     {
         $submenuID = (int) $this->request->getPost('submenuID');
         if (!$this->validate([
-            'inputMenu' => 'required',
-            'inputSubmenuTitle' => 'required|is_unique[user_submenu.title,id,' . $submenuID . ']',
-            'inputSubmenuURL' => 'required|is_unique[user_submenu.url,id,' . $submenuID . ']',
+            'submenuID' => 'required|is_natural_no_zero|is_not_unique[user_submenu.id]',
+            'inputMenu' => 'required|is_natural_no_zero|is_not_unique[user_menu.id]',
+            'inputSubmenuTitle' => 'required|max_length[255]|is_unique[user_submenu.title,id,' . $submenuID . ']',
+            'inputSubmenuURL' => 'required|regex_match[/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/]|max_length[100]|is_unique[user_submenu.url,id,' . $submenuID . ']',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
             return redirect()->to('menu-management')->withInput();
@@ -339,51 +394,4 @@ class Settings extends BaseController
         return redirect()->to(base_url('menu-management'));
     }
 
-    private function _createBlankPageController()
-    {
-        $menuTitle          = ucwords($this->request->getPost('inputMenuURL'));
-        $controllerName     = url_title(ucwords($menuTitle), '', false);
-        $viewName           = url_title($menuTitle, '', true);
-        $controllerPath     = APPPATH . 'Controllers/' . $controllerName . ".php";
-        $controllerContent  = "<?php
-
-namespace App\Controllers;
-
-use App\Controllers\BaseController;
-
-class $controllerName extends BaseController
-{
-    public function index()
-    {
-        $|data = array_merge($|this->data, [
-            'title'         => '$menuTitle'
-        ]);
-        return view('$viewName', $|data);
-    }
-}
-		";
-        $renderFile = str_replace("|", "", $controllerContent);
-        if (file_put_contents($controllerPath, $renderFile) !== false) {
-            return true;
-        } else {
-            return false;
-        }
-    }
-
-    private function _createBlankPageView()
-    {
-        $viewName        = url_title($this->request->getPost('inputMenuURL'), '', true);
-        $viewPath        = APPPATH . 'Views/' . $viewName . ".php";
-        $viewContent     = "<?= $|this->extend('layouts/main'); ?>
-<?= $|this->section('content'); ?>
-<h1 class=\"h3 mb-3\"><strong><?= $|title; ?></strong> Menu </h1>
-<?= $|this->endSection(); ?>
-		";
-        $renderFile = str_replace("|", "", $viewContent);
-        if (file_put_contents($viewPath, $renderFile) !== false) {
-            return true;
-        } else {
-            return false;
-        }
-    }
 }

@@ -8,15 +8,13 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Auth::index');
 $routes->get('login', 'Auth::index');
 $routes->post('login', 'Auth::index');
-$routes->get('logout', 'Auth::logout');
+$routes->post('logout', 'Auth::logout');
 $routes->get('blocked', 'Auth::forbiddenPage');
-$routes->get('register', 'Auth::register');
-$routes->post('register', 'Auth::registration');
 
 $routes->get('dashboard', 'Home::index');
 
 // Setting Routes
-$routes->group('users', static function ($routes) {
+$routes->group('users', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->get('/', 'Settings::users');
     $routes->post('create-role', 'Settings::createRole');
     $routes->post('update-role', 'Settings::updateRole');
@@ -32,7 +30,7 @@ $routes->group('users', static function ($routes) {
     $routes->post('change-submenu-permission', 'Settings::changeSubMenuPermission');
 });
 
-$routes->group('menu-management', static function ($routes) {
+$routes->group('menu-management', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->get('/', 'Settings::menuManagement');
     $routes->post('create-menu-category', 'Settings::createMenuCategory');
     $routes->post('update-menu-category', 'Settings::updateMenuCategory');
@@ -41,4 +39,5 @@ $routes->group('menu-management', static function ($routes) {
     $routes->post('create-submenu', 'Settings::createSubMenu');
     $routes->post('update-submenu', 'Settings::updateSubMenu');
 });
-$routes->get('menu','Menu::index');
+$routes->get('(:segment)', 'MenuPage::index/$1');
+$routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

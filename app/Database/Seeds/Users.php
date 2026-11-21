@@ -8,6 +8,16 @@ class Users extends Seeder
 {
 	public function run()
 	{
+		$adminPassword = (string) env('INITIAL_ADMIN_PASSWORD');
+		if (strlen($adminPassword) < 12 || strlen($adminPassword) > 72) {
+			throw new \RuntimeException('Set INITIAL_ADMIN_PASSWORD to a unique password between 12 and 72 bytes before seeding.');
+		}
+		$adminEmail = (string) (env('INITIAL_ADMIN_EMAIL') ?: 'admin@paete.gov.ph');
+		if (filter_var($adminEmail, FILTER_VALIDATE_EMAIL) === false) {
+			throw new \RuntimeException('INITIAL_ADMIN_EMAIL must be a valid email address.');
+		}
+
+		$this->db->transBegin();
 		// Database seeding for user menu category
 		$this->db->table('user_menu_category')->insertBatch([
 			[
@@ -52,10 +62,10 @@ class Users extends Seeder
 		// Database seeding for users
 		$this->db->table('users')->insert([
 			'fullname' 		=> 'System Administrator',
-			'username'    	=> 'admin@paete.gov.ph',
-			'password'    	=>  password_hash('38k822ea!', PASSWORD_DEFAULT),
+			'username'    	=> $adminEmail,
+			'password'    	=> password_hash($adminPassword, PASSWORD_DEFAULT),
 			'role'    		=>  1,
-			'created_at'    =>  date('Y-m-d h:i:s')
+			'created_at'    => date('Y-m-d H:i:s')
 		]);
 
 		// Database seeding for user access
@@ -63,33 +73,39 @@ class Users extends Seeder
 			[
 				'role_id'    		=>  1,
 				'menu_category_id'  =>  1,
-				'menu_id'    		=>  0,
-				'submenu_id'		=> 	0
+				'menu_id'    		=> null,
+				'submenu_id'		=> null
 			],
 			[
 				'role_id'    		=>  1,
-				'menu_category_id'  =>  0,
+				'menu_category_id'  => null,
 				'menu_id'    		=>  1,
-				'submenu_id'		=> 	0
+				'submenu_id'		=> null
 			],
 			[
 				'role_id'    		=>  1,
 				'menu_category_id'  =>  2,
-				'menu_id'    		=>  0,
-				'submenu_id'		=> 	0
+				'menu_id'    		=> null,
+				'submenu_id'		=> null
 			],
 			[
 				'role_id'    		=>  1,
-				'menu_category_id'  =>  0,
+				'menu_category_id'  => null,
 				'menu_id'    		=>  2,
-				'submenu_id'		=> 	0
+				'submenu_id'		=> null
 			],
 			[
 				'role_id'    		=>  1,
-				'menu_category_id'  =>  0,
+				'menu_category_id'  => null,
 				'menu_id'    		=>  3,
-				'submenu_id'		=> 	0
+				'submenu_id'		=> null
 			],
 		]);
+
+		if (! $this->db->transStatus()) {
+			$this->db->transRollback();
+			throw new \RuntimeException('The initial user seed failed; no changes were committed.');
+		}
+		$this->db->transCommit();
 	}
 }

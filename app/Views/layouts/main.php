@@ -41,8 +41,11 @@
 	<script src="https://cdn.datatables.net/2.3.6/js/dataTables.bootstrap5.min.js"></script>
 	<script src="https://cdn.datatables.net/responsive/3.0.7/js/dataTables.responsive.min.js"></script>
 	<script src="https://cdn.datatables.net/responsive/3.0.7/js/responsive.bootstrap5.min.js"></script>
-	<script>
+	<script <?= csp_script_nonce() ?>>
 		$(function () {
+			$(document).on('submit', 'form[data-confirm]', function (event) {
+				if (!window.confirm($(this).attr('data-confirm'))) event.preventDefault();
+			});
 			$('.data-table').each(function () {
 				new DataTable(this, {
 					responsive: true,

@@ -26,10 +26,13 @@
                     <i class="align-middle" data-feather="settings"></i>
                 </a>
                 <a class="nav-link dropdown-toggle d-none d-sm-inline-block" href="#" data-bs-toggle="dropdown">
-                    <img src="<?= base_url('assets/images/avatar.png') ?>" class="avatar img-fluid rounded me-1" alt="<?= $user['fullname']; ?>" /> <span class="text-dark"><?= $user['fullname']; ?></span>
+                    <img src="<?= base_url('assets/images/avatar.png') ?>" class="avatar img-fluid rounded me-1" alt="<?= esc($user['fullname'] ?? 'User', 'attr'); ?>" /> <span class="text-dark"><?= esc($user['fullname'] ?? 'User'); ?></span>
                 </a>
                 <div class="dropdown-menu dropdown-menu-end">
-                    <a class="dropdown-item" href="<?= base_url('logout'); ?> ">Log out</a>
+                    <form action="<?= base_url('logout'); ?>" method="post" class="px-3">
+                        <?= csrf_field(); ?>
+                        <button class="dropdown-item" type="submit">Log out</button>
+                    </form>
                 </div>
             </li>
         </ul>

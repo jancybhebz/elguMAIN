@@ -26,7 +26,8 @@
                             <button type="button" class="btn btn-outline-primary btn-sm edit-user" data-bs-toggle="modal" data-bs-target="#userModal"
                                 data-id="<?= esc($userRow['userID']); ?>" data-fullname="<?= esc($userRow['fullname'], 'attr'); ?>" data-username="<?= esc($userRow['username'], 'attr'); ?>" data-role="<?= esc($userRow['role'], 'attr'); ?>">Edit</button>
                             <?php if ($userRow['username'] !== session()->get('username')) : ?>
-                                <form action="<?= base_url('users/delete-user/' . $userRow['userID']); ?>" method="post" class="d-inline" onsubmit="return confirm('Delete this user?')">
+                                <form action="<?= base_url('users/delete-user/' . $userRow['userID']); ?>" method="post" class="d-inline" data-confirm="Delete this user?">
+                                    <?= csrf_field(); ?>
                                     <input type="hidden" name="_method" value="DELETE"><button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
                                 </form>
                             <?php endif; ?>
@@ -53,7 +54,8 @@
                         <td><a href="<?= base_url('users/role-access?role=' . $roleRow['id']); ?>">Manage access</a></td>
                         <td class="text-nowrap">
                             <button type="button" class="btn btn-outline-primary btn-sm edit-role" data-bs-toggle="modal" data-bs-target="#roleModal" data-id="<?= esc($roleRow['id']); ?>" data-role="<?= esc($roleRow['role_name'], 'attr'); ?>">Edit</button>
-                            <form action="<?= base_url('users/delete-role/' . $roleRow['id']); ?>" method="post" class="d-inline" onsubmit="return confirm('Delete this role?')">
+                            <form action="<?= base_url('users/delete-role/' . $roleRow['id']); ?>" method="post" class="d-inline" data-confirm="Delete this role?">
+                                <?= csrf_field(); ?>
                                 <input type="hidden" name="_method" value="DELETE"><button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
                             </form>
                         </td>
@@ -68,6 +70,7 @@
 <div class="modal fade" id="userModal" tabindex="-1" aria-labelledby="userModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
         <form action="<?= base_url('users/create-user'); ?>" method="post" id="userForm">
+            <?= csrf_field(); ?>
             <div class="modal-header"><h2 class="modal-title fs-5" id="userModalTitle">Create user</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
                 <input type="hidden" name="userID" id="userID">
@@ -84,6 +87,7 @@
 <div class="modal fade" id="roleModal" tabindex="-1" aria-labelledby="roleModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
         <form action="<?= base_url('users/create-role'); ?>" method="post" id="roleForm">
+            <?= csrf_field(); ?>
             <div class="modal-header"><h2 class="modal-title fs-5" id="roleModalTitle">Create role</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body"><input type="hidden" name="roleID" id="roleID"><label for="inputRoleName" class="form-label">Role name</label><input class="form-control" type="text" id="inputRoleName" name="inputRoleName" required></div>
             <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="roleSubmit">Create role</button></div>
@@ -93,7 +97,7 @@
 <?= $this->endSection(); ?>
 
 <?= $this->section('javascript'); ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 $(function () {
     $('#addUserButton').on('click', function () {
         $('#userForm').attr('action', '<?= base_url('users/create-user'); ?>')[0].reset();

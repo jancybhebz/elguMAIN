@@ -1,7 +1,7 @@
 <?= $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
 <div class="container">
-    <h1 class="h3 mb-3"><strong><?= $role['role_name']; ?></strong> Access Menu </h1>
+    <h1 class="h3 mb-3"><strong><?= esc($role['role_name']); ?></strong> Access Menu </h1>
     <div class="card">
         <div class="card-header">
             <h5 class="card-title mb-0">Role Access Menu List</h5>
@@ -19,25 +19,25 @@
                     <tbody>
                         <?php foreach ($MenuCategories as $menuCategory) : ?>
                             <tr>
-                                <td colspan="2" class="fw-bold"> <?= $menuCategory['menu_category']; ?></td>
+                                <td colspan="2" class="fw-bold"> <?= esc($menuCategory['menu_category']); ?></td>
                                 <td>
                                     <div class="form-check">
-                                        <input class="form-check-input menu_category_permission" type="checkbox" <?= check_menuCategory_access($role['id'], $menuCategory['id']) ?> data-role="<?= $role['id'] ?>" data-menucategory="<?= $menuCategory['id'] ?>">
+                                        <input class="form-check-input menu_category_permission" type="checkbox" <?= in_array((int) $menuCategory['id'], $AccessMap['categories'], true) ? 'checked' : '' ?> data-role="<?= esc($role['id'], 'attr') ?>" data-menucategory="<?= esc($menuCategory['id'], 'attr') ?>">
                                         <label class="form-check-label">
-                                            <?= (check_menuCategory_access($role['id'], $menuCategory['id']) == 'checked') ? 'Access Granted' : 'Access Not Granted' ?>
+                                            <?= in_array((int) $menuCategory['id'], $AccessMap['categories'], true) ? 'Access Granted' : 'Access Not Granted' ?>
                                         </label>
                                     </div>
                                 </td>
                             </tr>
                             <?php foreach ($Menus as $menu) : if ($menu['menu_category_id'] == $menuCategory['id']) : ?>
                                     <tr>
-                                        <td> &emsp; <?= $menu['title']; ?></td>
-                                        <td class="d-none d-md-table-cell">/<?= $menu['url']; ?></td>
+                                        <td> &emsp; <?= esc($menu['title']); ?></td>
+                                        <td class="d-none d-md-table-cell">/<?= esc($menu['url']); ?></td>
                                         <td>
                                             <div class="form-check">
-                                                <input class="form-check-input menu_permission" type="checkbox" <?= check_menu_access($role['id'], $menu['menu_id']) ?> data-role="<?= $role['id'] ?>" data-menu="<?= $menu['menu_id'] ?>">
+                                                <input class="form-check-input menu_permission" type="checkbox" <?= in_array((int) $menu['menu_id'], $AccessMap['menus'], true) ? 'checked' : '' ?> data-role="<?= esc($role['id'], 'attr') ?>" data-menu="<?= esc($menu['menu_id'], 'attr') ?>">
                                                 <label class="form-check-label">
-                                                    <?= (check_menu_access($role['id'], $menu['id']) == 'checked') ? 'Access Granted' : 'Access Not Granted' ?>
+                                                    <?= in_array((int) $menu['menu_id'], $AccessMap['menus'], true) ? 'Access Granted' : 'Access Not Granted' ?>
                                                 </label>
                                             </div>
                                         </td>
@@ -45,16 +45,16 @@
                                     <?php foreach ($Submenus as $subMenu) :  if ($menu['id'] == $subMenu['menu_id']) : ?>
                                             <tr>
                                                 <td>
-                                                    <p class="ms-4"> &emsp; &emsp; <?= $subMenu['submenu_title']; ?></p>
+                                                    <p class="ms-4"> &emsp; &emsp; <?= esc($subMenu['submenu_title']); ?></p>
                                                 </td>
                                                 <td class="d-none d-md-table-cell">
-                                                    <p class="ms-4">/<?= $subMenu['submenu_url']; ?></p>
+                                                    <p class="ms-4">/<?= esc($subMenu['submenu_url']); ?></p>
                                                 </td>
                                                 <td>
                                                     <div class="form-check ms-4">
-                                                        <input class="form-check-input submenu_permission" type="checkbox" <?= check_submenu_access($role['id'], $subMenu['submenu_id']) ?> data-role="<?= $role['id'] ?>" data-submenu="<?= $subMenu['submenu_id'] ?>">
+                                                        <input class="form-check-input submenu_permission" type="checkbox" <?= in_array((int) $subMenu['submenu_id'], $AccessMap['submenus'], true) ? 'checked' : '' ?> data-role="<?= esc($role['id'], 'attr') ?>" data-submenu="<?= esc($subMenu['submenu_id'], 'attr') ?>">
                                                         <label class="form-check-label">
-                                                            <?= (check_submenu_access($role['id'], $subMenu['submenu_id']) == 'checked') ? 'Access Granted' : 'Access Not Granted' ?>
+                                                            <?= in_array((int) $subMenu['submenu_id'], $AccessMap['submenus'], true) ? 'Access Granted' : 'Access Not Granted' ?>
                                                         </label>
                                                     </div>
                                                 </td>
@@ -74,7 +74,7 @@
 <?= $this->endSection(); ?>
 
 <?= $this->section('javascript'); ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     $('.menu_category_permission').on('click', function() {
         const menuCategoryId = $(this).data('menucategory');
         const roleId = $(this).data('role');
@@ -83,7 +83,8 @@
             type: 'post',
             data: {
                 menuCategoryID: menuCategoryId,
-                roleID: roleId
+                roleID: roleId,
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
             },
             success: function() {
                 // alert('User Access has been changed !');
@@ -99,7 +100,8 @@
             type: 'post',
             data: {
                 menuID: menuId,
-                roleID: roleId
+                roleID: roleId,
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
             },
             success: function() {
                 // alert('User Access has been changed !');
@@ -115,7 +117,8 @@
             type: 'post',
             data: {
                 submenuID: submenuID,
-                roleID: roleId
+                roleID: roleId,
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
             },
             success: function() {
                 // alert('User Access has been changed !');

@@ -25,9 +25,9 @@ class Authentication implements FilterInterface
      */
     public function before(RequestInterface $request, $arguments = null)
     {
-        if (session()->get('isLoggedIn') != TRUE) :
-            return redirect()->to(base_url('/'));
-        endif;
+        if (session()->get('isLoggedIn') !== true) {
+            return redirect()->to(base_url('login'));
+        }
     }
 
     /**

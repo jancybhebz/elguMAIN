@@ -6,6 +6,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form action="<?= base_url('users/create-user'); ?>" method="POST">
+                <?= csrf_field(); ?>
                 <div class="modal-body">
                     <input type="hidden" name="userID" id="userID">
                     <div class="mb-3">

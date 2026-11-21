@@ -8,8 +8,6 @@ class UserManagement extends Migration
 {
     public function up()
     {
-        $this->forge->createDatabase('starterpanel', true);
-
         // Create menu categories table
         $this->forge->addField([
             'id'          => [
@@ -154,17 +152,20 @@ class UserManagement extends Migration
             'menu_category_id'          => [
                 'type'           => 'INT',
                 'constraint'     => 11,
-                'unsigned'       => true
+                'unsigned'       => true,
+                'null'           => true,
             ],
             'menu_id'          => [
                 'type'           => 'INT',
                 'constraint'     => 11,
-                'unsigned'       => true
+                'unsigned'       => true,
+                'null'           => true,
             ],
             'submenu_id'         => [
                 'type'           => 'INT',
                 'constraint'     => 11,
-                'unsigned'       => true
+                'unsigned'       => true,
+                'null'           => true,
             ]
 
         ]);

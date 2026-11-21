@@ -59,7 +59,12 @@ abstract class BaseController extends Controller
         $this->encrypter        = \Config\Services::encrypter();
         $this->ApplicationModel = new ApplicationModel();
 
-        $user    = $this->ApplicationModel->getUser(username: session()->get('username'));
+        $user          = null;
+        $menuCategories = [];
+        if ($this->session->get('isLoggedIn') === true) {
+            $user = $this->ApplicationModel->getUserForSession((string) $this->session->get('username'));
+            $menuCategories = $this->ApplicationModel->getAccessMenuCategory((int) $this->session->get('role'));
+        }
         $segment = $this->segment->getSegment(1);
         if ($segment) {
             $subsegment = $this->segment->getSegment(2);
@@ -70,7 +75,7 @@ abstract class BaseController extends Controller
             'segment'        => $segment,
             'subsegment'     => $subsegment,
             'user'           => $user,
-            'MenuCategory'   => $this->ApplicationModel->getAccessMenuCategory(session()->get('role'))
+            'MenuCategory'   => $menuCategories
         ];
     }
 }

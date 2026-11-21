@@ -34,17 +34,25 @@ class Authorization implements FilterInterface
 
         if ($segment) {
             $menu         = $this->ApplicationModel->getMenuByUrl($segment);
-            if (!$menu) {
-                //not found
-                return redirect()->to(base_url('/'));
-            } else {
-                $dataAccess = [
-                    'roleID' => session()->get('role'),
-                    'menuID' => $menu['id']
-                ];
-                $userAccess = $this->ApplicationModel->checkUserAccess($dataAccess);
-                if (!$userAccess) {
-                    // not granted
+            if (! $menu) {
+                return service('response')->setStatusCode(404)->setBody(view('errors/html/error_404', ['message' => 'Page not found.']));
+            }
+
+            $dataAccess = [
+                'roleID' => session()->get('role'),
+                'menuID' => $menu['id'],
+            ];
+            if (! $this->ApplicationModel->checkUserAccess($dataAccess)) {
+                return redirect()->to(base_url('blocked'));
+            }
+
+            $subsegment = $uri->getSegment(2);
+            if ($subsegment !== null && $subsegment !== '') {
+                $submenu = $this->ApplicationModel->getSubmenuByUrl((int) $menu['id'], $subsegment);
+                if ($submenu !== null && ! $this->ApplicationModel->checkUserSubmenuAccess([
+                    'roleID'    => session()->get('role'),
+                    'submenuID' => $submenu['id'],
+                ])) {
                     return redirect()->to(base_url('blocked'));
                 }
             }

@@ -19,7 +19,7 @@ class ApplicationModel extends Model
             return $this->db->table('user_menu')
                 ->select('*,user_menu_category.menu_category AS category,user_menu.menu_category AS menu_category_id,user_menu.id AS menu_id')
                 ->join('user_menu_category', 'user_menu.menu_category = user_menu_category.id')
-                ->where(['id' => $menuID['menu_id']])
+                ->where(['user_menu.id' => $menuID['menu_id']])
                 ->get()->getRowArray();
         }
         return $this->db->table('user_menu')
@@ -131,26 +131,44 @@ class ApplicationModel extends Model
         return $this->db->table('user_menu')->where(['url' => $menuUrl])->get()->getRowArray();
     }
 
+    public function getSubmenuByUrl(int $menuID, string $submenuUrl): ?array
+    {
+        $row = $this->db->table('user_submenu')
+            ->where(['menu' => $menuID, 'url' => $submenuUrl])
+            ->get()->getRowArray();
+
+        return $row === null ? null : $row;
+    }
+
     public function getUser($username = false, $userID = false)
     {
         if ($username) {
             return $this->db->table('users')
-                ->select('*,users.id AS userID,user_role.id AS role_id')
+                ->select('users.id AS userID,users.fullname,users.username,users.password,users.role,users.created_at,user_role.role_name,user_role.id AS role_id')
                 ->join('user_role', 'users.role = user_role.id')
                 ->where(['username' => $username])
                 ->get()->getRowArray();
         } elseif ($userID) {
             return $this->db->table('users')
-                ->select('*,users.id AS userID,user_role.id AS role_id')
+                ->select('users.id AS userID,users.fullname,users.username,users.password,users.role,users.created_at,user_role.role_name,user_role.id AS role_id')
                 ->join('user_role', 'users.role = user_role.id')
                 ->where(['users.id' => $userID])
                 ->get()->getRowArray();
         } else {
             return $this->db->table('users')
-                ->select('*,users.id AS userID,user_role.id AS role_id')
+                ->select('users.id AS userID,users.fullname,users.username,users.role,users.created_at,user_role.role_name,user_role.id AS role_id')
                 ->join('user_role', 'users.role = user_role.id')
                 ->get()->getResultArray();
         }
+    }
+
+    public function getUserForSession(string $username): ?array
+    {
+        return $this->db->table('users')
+            ->select('users.id AS userID,users.fullname,users.username,users.role,users.created_at,user_role.role_name,user_role.id AS role_id')
+            ->join('user_role', 'users.role = user_role.id')
+            ->where('users.username', $username)
+            ->get()->getRowArray();
     }
 
     public function getAccessMenuCategory($role)
@@ -174,6 +192,29 @@ class ApplicationModel extends Model
             ->join('user_access', 'user_menu.id = user_access.menu_id')
             ->where(['user_access.role_id' => $role])
             ->get()->getResultArray();
+    }
+
+    public function getRoleAccessMap(int $roleID): array
+    {
+        $map = ['categories' => [], 'menus' => [], 'submenus' => []];
+        $rows = $this->db->table('user_access')
+            ->select('menu_category_id,menu_id,submenu_id')
+            ->where('role_id', $roleID)
+            ->get()->getResultArray();
+
+        foreach ($rows as $row) {
+            foreach (['menu_category_id' => 'categories', 'menu_id' => 'menus', 'submenu_id' => 'submenus'] as $column => $key) {
+                if ($row[$column] !== null && (int) $row[$column] > 0) {
+                    $map[$key][(int) $row[$column]] = true;
+                }
+            }
+        }
+
+        foreach ($map as $key => $values) {
+            $map[$key] = array_map('intval', array_keys($values));
+        }
+
+        return $map;
     }
 
     /**
@@ -203,7 +244,7 @@ class ApplicationModel extends Model
             'username'    => $dataUser['inputUsername'],
             'password'    => password_hash($dataUser['inputPassword'], PASSWORD_DEFAULT),
             'role'        => $dataUser['inputRole'],
-            'created_at'  => date('Y-m-d h:i:s')
+            'created_at'  => date('Y-m-d H:i:s')
         ]);
     }
 
@@ -215,11 +256,14 @@ class ApplicationModel extends Model
      */
     public function updateUser($dataUser)
     {
-        if ($dataUser['inputPassword']) {
+        if (! empty($dataUser['inputPassword'])) {
             $password = password_hash($dataUser['inputPassword'], PASSWORD_DEFAULT);
         } else {
-            $user         = $this->getUser(userID: $dataUser['userID']);
-            $password     = $user['password'];
+            $user = $this->db->table('users')->select('password')->where('id', $dataUser['userID'])->get()->getRowArray();
+            if ($user === null) {
+                return false;
+            }
+            $password = $user['password'];
         }
         return $this->db->table('users')->update([
             'fullname'        => $dataUser['inputFullname'],
@@ -270,7 +314,19 @@ class ApplicationModel extends Model
      */
     public function deleteRole($role)
     {
-        return $this->db->table('user_role')->delete(['id' => $role]);
+        if ((int) $role === 1 || $this->db->table('users')->where('role', $role)->countAllResults() > 0) {
+            return false;
+        }
+
+        $this->db->transBegin();
+        $this->db->table('user_access')->delete(['role_id' => $role]);
+        $this->db->table('user_role')->delete(['id' => $role]);
+        if (! $this->db->transStatus()) {
+            $this->db->transRollback();
+            return false;
+        }
+
+        return $this->db->transCommit();
     }
 
     /**
