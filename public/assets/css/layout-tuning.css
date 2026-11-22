@@ -136,6 +136,22 @@
   overscroll-behavior: contain;
 }
 
+/* Keep the CIMS citizen form's header and actions fixed while its fields scroll. */
+#cimsCitizenFormModal #cimsCitizenForm {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#cimsCitizenFormModal #cimsCitizenForm > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .app-form-modal .form-label {
   margin-bottom: 0.35rem;
 }
