@@ -112,12 +112,21 @@ class BusinessPermitService
         } catch (\Throwable $e) { $this->db->transRollback(); throw $e; }
     }
 
-    public function batch(int $id): ?array
+    public function batch(int $id, int $page = 1): ?array
     {
         $batch = $this->db->table('business_import_batches')->where('id', $id)->get()->getRowArray();
         if ($batch === null) return null;
-        $batch['rows'] = $this->db->table('business_import_rows')->where('batch_id', $id)->orderBy('row_number')->limit(10000)->get()->getResultArray();
-        foreach ($batch['rows'] as &$row) $row['data'] = json_decode($row['row_json'], true) ?: [];
+        $batch['page_size'] = 50;
+        $batch['page_count'] = max(1, (int) ceil((int) $batch['row_count'] / $batch['page_size']));
+        $batch['page'] = min(max(1, $page), $batch['page_count']);
+        $batch['rows'] = $this->db->table('business_import_rows')->select('row_number, row_json, status, error_message')->where('batch_id', $id)->orderBy('row_number')->limit($batch['page_size'], ($batch['page'] - 1) * $batch['page_size'])->get()->getResultArray();
+        foreach ($batch['rows'] as &$row) {
+            $data = json_decode($row['row_json'], true) ?: [];
+            $row['business_identification_number'] = $data['business_identification_number'] ?? '';
+            $row['business_name'] = $data['business_name'] ?? '';
+            $row['permit_no'] = $data['permit_no'] ?? '';
+            unset($row['row_json']);
+        }
         return $batch;
     }
 

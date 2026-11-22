@@ -34,7 +34,7 @@ class BusinessPermitController extends BaseController
     }
     public function importBatch(int $id)
     {
-        $batch = $this->permits->batch($id); if ($batch === null) return $this->notFound();
+        $batch = $this->permits->batch($id, (int) $this->request->getGet('page')); if ($batch === null) return $this->notFound();
         return $this->page('business_permits/import_batch', 'Review business import', ['batch' => $batch]);
     }
     public function postImport(int $id)
