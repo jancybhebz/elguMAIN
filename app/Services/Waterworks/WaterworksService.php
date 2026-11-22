@@ -35,7 +35,8 @@ class WaterworksService
 
     public function customers(string $keyword = ''): array
     {
-        $builder = $this->db->table('waterworks_customers w')->select('w.*, COALESCE(b.name, w.barangay) AS barangay', false)->join('cims_barangays b', 'b.id = w.barangay_id', 'left');
+        $builder = $this->db->table('waterworks_customers w')->select('w.*, COALESCE(b.name, w.barangay) AS barangay, a.name AS area', false)
+            ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->join('waterworks_areas a', 'a.id = w.area_id', 'left');
         if (trim($keyword) !== '') {
             $needle = trim($keyword);
             $builder->groupStart()->like('w.account_number', $needle)->orLike('w.first_name', $needle)->orLike('w.middle_name', $needle)->orLike('w.last_name', $needle)->orLike('w.contact_number', $needle)->groupEnd();
@@ -45,12 +46,14 @@ class WaterworksService
 
     public function customer(string $accountNumber): ?array
     {
-        return $this->db->table('waterworks_customers w')->select('w.*, COALESCE(b.name, w.barangay) AS barangay', false)->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->where('w.account_number', trim($accountNumber))->get()->getRowArray();
+        return $this->db->table('waterworks_customers w')->select('w.*, COALESCE(b.name, w.barangay) AS barangay, a.name AS area', false)
+            ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->join('waterworks_areas a', 'a.id = w.area_id', 'left')
+            ->where('w.account_number', trim($accountNumber))->get()->getRowArray();
     }
 
     public function saveCustomer(array $input, ?string $existing = null): string
     {
-        $required = ['first_name', 'last_name', 'civil_status', 'purok', 'contact_number', 'connection_type', 'purchase_option'];
+        $required = ['first_name', 'last_name', 'civil_status', 'contact_number', 'connection_type', 'purchase_option'];
         foreach ($required as $field) if (trim((string) ($input[$field] ?? '')) === '') throw new InvalidArgumentException('Complete all required consumer account fields.');
         $barangayId = trim((string) ($input['barangay_id'] ?? ''));
         if ($barangayId === 'legacy' && $existing !== null) {
@@ -61,10 +64,15 @@ class WaterworksService
             $barangay = ctype_digit($barangayId) ? $this->db->table('cims_barangays')->where(['id' => (int) $barangayId, 'active' => 1])->get()->getRowArray() : null;
             if ($barangay === null) throw new InvalidArgumentException('Choose an active barangay from System Preferences.');
         }
+        $areaId = filter_var($input['area_id'] ?? null, FILTER_VALIDATE_INT);
+        $area = $areaId && $barangay !== null
+            ? $this->db->table('waterworks_areas')->where(['id' => $areaId, 'barangay_id' => (int) $barangay['id']])->get()->getRowArray()
+            : null;
+        if ($area === null) throw new InvalidArgumentException('Choose an area belonging to the selected barangay.');
         $data = [
             'first_name' => trim((string) $input['first_name']), 'middle_name' => trim((string) ($input['middle_name'] ?? '')) ?: null,
             'last_name' => trim((string) $input['last_name']), 'civil_status' => trim((string) $input['civil_status']),
-            'purok' => trim((string) $input['purok']),
+            'area_id' => (int) $area['id'], 'purok' => $area['name'],
             'contact_number' => trim((string) $input['contact_number']), 'connection_type' => trim((string) $input['connection_type']),
             'connection_status' => trim((string) ($input['connection_status'] ?? 'inactive')),
             'purchase_option' => trim((string) $input['purchase_option']), 'organization_name' => trim((string) ($input['organization_name'] ?? '')) ?: null,
@@ -95,8 +103,8 @@ class WaterworksService
 
     public function requests(?string $status = null, string $keyword = ''): array
     {
-        $builder = $this->db->table('waterworks_services s')->select('s.*, c.first_name, c.middle_name, c.last_name, COALESCE(b.name, c.barangay) AS barangay, c.purok, c.contact_number', false)
-            ->join('waterworks_customers c', 'c.account_number = s.customer_id')->join('cims_barangays b', 'b.id = c.barangay_id', 'left');
+        $builder = $this->db->table('waterworks_services s')->select('s.*, c.first_name, c.middle_name, c.last_name, COALESCE(b.name, c.barangay) AS barangay, COALESCE(a.name, "") AS area, c.contact_number', false)
+            ->join('waterworks_customers c', 'c.account_number = s.customer_id')->join('cims_barangays b', 'b.id = c.barangay_id', 'left')->join('waterworks_areas a', 'a.id = c.area_id', 'left');
         if ($status !== null && $status !== '') $builder->where('s.status', $status);
         if (trim($keyword) !== '') $builder->groupStart()->like('s.request_number', trim($keyword))->orLike('s.customer_id', trim($keyword))->orLike('c.first_name', trim($keyword))->orLike('c.last_name', trim($keyword))->groupEnd();
         return $builder->orderBy('s.created_at', 'DESC')->limit(150)->get()->getResultArray();
@@ -287,13 +295,51 @@ class WaterworksService
     {
         return ['rates' => $this->db->table('waterworks_rates')->orderBy('type')->orderBy('consumption_max_range')->get()->getResultArray(),
             'surcharge' => $this->db->table('waterworks_surcharges')->orderBy('id', 'DESC')->get()->getRowArray(),
-            'officers' => $this->db->table('waterworks_officers')->orderBy('position')->get()->getResultArray()];
+            'officers' => $this->db->table('waterworks_officers')->orderBy('position')->get()->getResultArray(),
+            'areas' => $this->areas(),
+            'barangays' => $this->db->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray()];
+    }
+
+    public function areas(): array
+    {
+        return $this->db->table('waterworks_areas a')->select('a.*, b.name AS barangay, (SELECT COUNT(*) FROM waterworks_customers w WHERE w.area_id = a.id) AS assigned_accounts', false)
+            ->join('cims_barangays b', 'b.id = a.barangay_id')->orderBy('b.name')->orderBy('a.name')->get()->getResultArray();
+    }
+
+    public function saveArea(array $input, ?int $id = null): void
+    {
+        $name = trim((string) ($input['name'] ?? ''));
+        $barangayId = filter_var($input['barangay_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($name === '' || mb_strlen($name) > 180 || ! $barangayId) throw new InvalidArgumentException('Choose a barangay and enter a valid area name.');
+        if ($this->db->table('cims_barangays')->where(['id' => $barangayId, 'active' => 1])->countAllResults() !== 1) {
+            throw new InvalidArgumentException('Choose an active barangay.');
+        }
+        $duplicate = $this->db->table('waterworks_areas')->where(['barangay_id' => $barangayId, 'name' => $name]);
+        if ($id !== null) $duplicate->where('id !=', $id);
+        if ($duplicate->countAllResults() > 0) throw new InvalidArgumentException('That area already exists in the selected barangay.');
+        $data = ['barangay_id' => $barangayId, 'name' => $name, 'updated_at' => gmdate('Y-m-d H:i:s')];
+        if ($id === null) {
+            $data['created_at'] = gmdate('Y-m-d H:i:s');
+            $this->db->table('waterworks_areas')->insert($data);
+            return;
+        }
+        if ($this->db->table('waterworks_areas')->where('id', $id)->countAllResults() !== 1) throw new InvalidArgumentException('Area was not found.');
+        $this->db->table('waterworks_areas')->where('id', $id)->update($data);
+    }
+
+    public function deleteArea(int $id): void
+    {
+        if ($this->db->table('waterworks_areas')->where('id', $id)->countAllResults() !== 1) throw new InvalidArgumentException('Area was not found.');
+        if ($this->db->table('waterworks_customers')->where('area_id', $id)->countAllResults() > 0) {
+            throw new DomainException('This area is assigned to consumer accounts. Reassign those accounts before deleting it.');
+        }
+        $this->db->table('waterworks_areas')->where('id', $id)->delete();
     }
 
     public function workOrder(int $serviceId): ?array
     {
-        $row = $this->db->table('waterworks_services s')->select('s.*, c.account_number, c.first_name, c.middle_name, c.last_name, c.organization_name, c.contact_number, c.purok, COALESCE(b.name, c.barangay) AS barangay, c.connection_type, c.meter_number', false)
-            ->join('waterworks_customers c', 'c.account_number = s.customer_id')->join('cims_barangays b', 'b.id = c.barangay_id', 'left')->where('s.id', $serviceId)->get()->getRowArray();
+        $row = $this->db->table('waterworks_services s')->select('s.*, c.account_number, c.first_name, c.middle_name, c.last_name, c.organization_name, c.contact_number, COALESCE(a.name, "") AS area, COALESCE(b.name, c.barangay) AS barangay, c.connection_type, c.meter_number', false)
+            ->join('waterworks_customers c', 'c.account_number = s.customer_id')->join('cims_barangays b', 'b.id = c.barangay_id', 'left')->join('waterworks_areas a', 'a.id = c.area_id', 'left')->where('s.id', $serviceId)->get()->getRowArray();
         if ($row === null) return null;
         $row['payments'] = $this->db->table('waterworks_work_order_payments')->where('service_id', $serviceId)->orderBy('id')->get()->getResultArray();
         $row['officers'] = $this->db->table('waterworks_officers')->orderBy('id')->get()->getResultArray();
@@ -306,6 +352,15 @@ class WaterworksService
         $min = filter_var($input['min_rate'] ?? null, FILTER_VALIDATE_FLOAT); $excess = filter_var($input['excess_rate'] ?? null, FILTER_VALIDATE_FLOAT);
         if ($type === '' || $range < 1 || $min === false || $min < 0 || $excess === false || $excess < 0) throw new InvalidArgumentException('Enter a valid tariff type, range, and rates.');
         $this->db->table('waterworks_rates')->insert(['type' => $type, 'consumption_max_range' => $range, 'min_rate' => $min, 'excess_rate' => $excess, 'created_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    public function updateRate(int $id, array $input): void
+    {
+        $type = trim((string) ($input['type'] ?? '')); $range = (int) ($input['consumption_max_range'] ?? 0);
+        $min = filter_var($input['min_rate'] ?? null, FILTER_VALIDATE_FLOAT); $excess = filter_var($input['excess_rate'] ?? null, FILTER_VALIDATE_FLOAT);
+        if ($type === '' || $range < 1 || $min === false || $min < 0 || $excess === false || $excess < 0) throw new InvalidArgumentException('Enter a valid tariff type, range, and rates.');
+        if ($this->db->table('waterworks_rates')->where('id', $id)->countAllResults() !== 1) throw new InvalidArgumentException('Tariff was not found.');
+        $this->db->table('waterworks_rates')->where('id', $id)->update(['type' => $type, 'consumption_max_range' => $range, 'min_rate' => $min, 'excess_rate' => $excess]);
     }
 
     public function saveSurcharge(float $rate): void
@@ -329,8 +384,9 @@ class WaterworksService
 
     public function pendingLinks(): array
     {
-        return $this->db->table('waterworks_citizen_links l')->select('l.*, c.first_name, c.middle_name, c.last_name, c.barangay, c.purok, w.first_name AS ww_first_name, w.last_name AS ww_last_name')
+        return $this->db->table('waterworks_citizen_links l')->select('l.*, c.first_name, c.middle_name, c.last_name, c.barangay, c.purok, w.first_name AS ww_first_name, w.last_name AS ww_last_name, COALESCE(b.name, w.barangay) AS ww_barangay, COALESCE(a.name, "") AS ww_area', false)
             ->join('cims_citizens c', 'c.id = l.citizen_id')->join('waterworks_customers w', 'w.account_number = l.account_number')
+            ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->join('waterworks_areas a', 'a.id = w.area_id', 'left')
             ->where('l.status', 'pending')->orderBy('l.created_at')->get()->getResultArray();
     }
 

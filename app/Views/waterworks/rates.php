@@ -6,6 +6,7 @@
         <h1 class="h3 mb-0">Rates and officers</h1>
         <div class="d-flex flex-wrap gap-2">
             <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#tariffModal">Add tariff</button>
+            <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#areaModal" data-area-create>Manage areas</button>
             <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#surchargeModal">Edit surcharge</button>
             <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#officerModal">Add signatory</button>
         </div>
@@ -13,9 +14,9 @@
     <div class="row g-4">
         <section class="col-12 col-xl-7 border-top pt-3">
             <h2 class="h5">Water tariffs</h2>
-            <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Type</th><th>Units</th><th>Base amount</th><th>Excess / unit</th></tr></thead><tbody>
-            <?php foreach ($rates as $rate): ?><tr><td><?= esc($rate['type']); ?></td><td><?= number_format((int) $rate['consumption_max_range']); ?></td><td>₱<?= number_format((float) $rate['min_rate'], 2); ?></td><td>₱<?= number_format((float) $rate['excess_rate'], 2); ?></td></tr><?php endforeach; ?>
-            <?php if ($rates === []): ?><tr><td colspan="4" class="text-secondary">No tariffs configured.</td></tr><?php endif; ?>
+            <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Type</th><th>Units</th><th>Base amount</th><th>Excess / unit</th><th class="actions-column">Actions</th></tr></thead><tbody>
+            <?php foreach ($rates as $rate): ?><tr><td><?= esc($rate['type']); ?></td><td><?= number_format((int) $rate['consumption_max_range']); ?></td><td>₱<?= number_format((float) $rate['min_rate'], 2); ?></td><td>₱<?= number_format((float) $rate['excess_rate'], 2); ?></td><td><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#tariffEditModal" data-rate-id="<?= (int) $rate['id']; ?>" data-rate-type="<?= esc($rate['type'], 'attr'); ?>" data-rate-range="<?= (int) $rate['consumption_max_range']; ?>" data-rate-min="<?= esc($rate['min_rate'], 'attr'); ?>" data-rate-excess="<?= esc($rate['excess_rate'], 'attr'); ?>">Edit</button></td></tr><?php endforeach; ?>
+            <?php if ($rates === []): ?><tr><td colspan="5" class="text-secondary">No tariffs configured.</td></tr><?php endif; ?>
             </tbody></table></div>
         </section>
         <section class="col-12 col-xl-5 border-top pt-3">
@@ -23,6 +24,13 @@
             <h2 class="h5">Work order signatories</h2><ul class="list-unstyled mb-0"><?php foreach ($officers as $officer): ?><li class="py-2 border-bottom"><?= esc($officer['fullname']); ?> <span class="text-secondary">· <?= esc($officer['position']); ?></span></li><?php endforeach; ?></ul>
         </section>
     </div>
+    <section class="border-top pt-3 mt-4">
+        <h2 class="h5">Areas</h2>
+        <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Barangay</th><th>Area</th><th>Accounts</th><th class="actions-column">Actions</th></tr></thead><tbody>
+        <?php foreach ($areas as $area): $assigned = (int) $area['assigned_accounts']; ?><tr><td><?= esc($area['barangay']); ?></td><td><?= esc($area['name']); ?></td><td><?= $assigned; ?></td><td><div class="d-flex gap-1"><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#areaModal" data-area-id="<?= (int) $area['id']; ?>" data-area-name="<?= esc($area['name'], 'attr'); ?>" data-area-barangay="<?= (int) $area['barangay_id']; ?>">Edit</button><form method="post" action="<?= base_url('waterworks/areas/' . (int) $area['id'] . '/delete'); ?>" onsubmit="return confirm('Delete this area? Areas assigned to accounts cannot be deleted.');"><?= csrf_field(); ?><button class="btn btn-sm btn-outline-danger" type="submit" <?= $assigned > 0 ? 'disabled title="Reassign consumer accounts before deleting this area"' : ''; ?>>Delete</button></form></div></td></tr><?php endforeach; ?>
+        <?php if ($areas === []): ?><tr><td colspan="4" class="text-secondary">No areas configured.</td></tr><?php endif; ?>
+        </tbody></table></div>
+    </section>
 </div>
 
 <div class="modal fade app-form-modal" id="tariffModal" tabindex="-1" aria-labelledby="tariffModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down"><div class="modal-content">
@@ -35,6 +43,21 @@
         </div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit">Save tariff</button></div></form>
 </div></div></div>
 
+<div class="modal fade app-form-modal" id="tariffEditModal" tabindex="-1" aria-labelledby="tariffEditModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title fs-5" id="tariffEditModalTitle">Edit water tariff</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <form method="post" id="tariffEditForm"><div class="modal-body"><div class="row g-3"><?= csrf_field(); ?>
+        <div class="col-12 col-md-6"><label class="form-label" for="edit_type">Connection type</label><input class="form-control" id="edit_type" name="type" required></div>
+        <div class="col-12 col-md-6"><label class="form-label" for="edit_consumption_max_range">Included consumption</label><input class="form-control" type="number" min="1" id="edit_consumption_max_range" name="consumption_max_range" required></div>
+        <div class="col-12 col-md-6"><label class="form-label" for="edit_min_rate">Base bill</label><input class="form-control" type="number" min="0" step="0.01" id="edit_min_rate" name="min_rate" required></div>
+        <div class="col-12 col-md-6"><label class="form-label" for="edit_excess_rate">Per extra unit</label><input class="form-control" type="number" min="0" step="0.01" id="edit_excess_rate" name="excess_rate" required></div>
+        </div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit">Save tariff</button></div></form>
+</div></div></div>
+
+<div class="modal fade app-form-modal" id="areaModal" tabindex="-1" aria-labelledby="areaModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-md modal-fullscreen-sm-down"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title fs-5" id="areaModalTitle">Add area</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <form method="post" id="areaForm" action="<?= base_url('waterworks/areas'); ?>"><div class="modal-body"><?= csrf_field(); ?><div class="mb-3"><label class="form-label" for="area_barangay_id">Barangay</label><select class="form-select" id="area_barangay_id" name="barangay_id" required><option value="">Select barangay</option><?php foreach ($barangays as $barangay): ?><option value="<?= (int) $barangay['id']; ?>"><?= esc($barangay['name']); ?></option><?php endforeach; ?></select></div><div><label class="form-label" for="area_name">Area name</label><input class="form-control" id="area_name" name="name" maxlength="180" required></div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit">Save area</button></div></form>
+</div></div></div>
+
 <div class="modal fade app-form-modal" id="surchargeModal" tabindex="-1" aria-labelledby="surchargeModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-md modal-fullscreen-sm-down"><div class="modal-content">
     <div class="modal-header"><h2 class="modal-title fs-5" id="surchargeModalTitle">Edit overdue surcharge</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div>
     <form method="post" action="<?= base_url('waterworks/surcharge'); ?>"><div class="modal-body"><?= csrf_field(); ?><label class="form-label" for="rate">Rate (%)</label><div class="input-group"><input class="form-control" id="rate" name="rate" type="number" min="0" max="1" step="0.0001" value="<?= esc($surcharge['rate'] ?? '0'); ?>" required><span class="input-group-text">decimal</span></div><div class="form-text">For example, enter 0.10 for 10%.</div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit">Save surcharge</button></div></form>
@@ -44,4 +67,22 @@
     <div class="modal-header"><h2 class="modal-title fs-5" id="officerModalTitle">Add work order signatory</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div>
     <form method="post" action="<?= base_url('waterworks/officers'); ?>"><div class="modal-body"><?= csrf_field(); ?><div class="mb-3"><label class="form-label" for="fullname">Full name</label><input class="form-control" id="fullname" name="fullname" required></div><div><label class="form-label" for="position">Position</label><input class="form-control" id="position" name="position" required></div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit">Save signatory</button></div></form>
 </div></div></div>
+<script <?= csp_script_nonce(); ?>>
+document.getElementById('tariffEditModal').addEventListener('show.bs.modal', function (event) {
+    const button = event.relatedTarget;
+    document.getElementById('tariffEditForm').action = '<?= base_url('waterworks/rates'); ?>/' + button.dataset.rateId;
+    document.getElementById('edit_type').value = button.dataset.rateType;
+    document.getElementById('edit_consumption_max_range').value = button.dataset.rateRange;
+    document.getElementById('edit_min_rate').value = button.dataset.rateMin;
+    document.getElementById('edit_excess_rate').value = button.dataset.rateExcess;
+});
+document.getElementById('areaModal').addEventListener('show.bs.modal', function (event) {
+    const button = event.relatedTarget;
+    const editing = button && button.hasAttribute('data-area-id');
+    document.getElementById('areaModalTitle').textContent = editing ? 'Edit area' : 'Add area';
+    document.getElementById('areaForm').action = editing ? '<?= base_url('waterworks/areas'); ?>/' + button.dataset.areaId : '<?= base_url('waterworks/areas'); ?>';
+    document.getElementById('area_name').value = editing ? button.dataset.areaName : '';
+    document.getElementById('area_barangay_id').value = editing ? button.dataset.areaBarangay : '';
+});
+</script>
 <?= $this->endSection(); ?>

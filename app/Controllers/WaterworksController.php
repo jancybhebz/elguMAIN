@@ -23,14 +23,14 @@ class WaterworksController extends BaseController
     private function flash(Throwable $e): void { $this->session->setFlashdata('notif_error', $e->getMessage()); }
 
     public function dashboard() { return $this->page('waterworks/dashboard', 'Waterworks overview', ['stats' => $this->waterworks->dashboard(), 'requests' => array_slice($this->waterworks->requests(), 0, 8)]); }
-    public function customers() { return $this->page('waterworks/customers', 'Consumer accounts', ['customers' => $this->waterworks->customers((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q'), 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'customer' => null, 'customerFormTitle' => 'Register consumer account']); }
-    public function newCustomer() { return $this->page('waterworks/customer_form', 'Register consumer account', ['customer' => null, 'customerFormTitle' => 'Register consumer account', 'openOnLoad' => true, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray()]); }
+    public function customers() { return $this->page('waterworks/customers', 'Consumer accounts', ['customers' => $this->waterworks->customers((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q'), 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas(), 'customer' => null, 'customerFormTitle' => 'Register consumer account']); }
+    public function newCustomer() { return $this->page('waterworks/customer_form', 'Register consumer account', ['customer' => null, 'customerFormTitle' => 'Register consumer account', 'openOnLoad' => true, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas()]); }
     public function saveCustomer()
     {
         try { $account = $this->waterworks->saveCustomer($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Consumer account saved.'); return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account))); }
         catch (Throwable $e) { $this->flash($e); return redirect()->back()->withInput(); }
     }
-    public function editCustomer(string $account) { $customer = $this->waterworks->customer($account); return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', ['customer' => $customer, 'customerFormTitle' => 'Edit consumer account', 'openOnLoad' => true, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray()]); }
+    public function editCustomer(string $account) { $customer = $this->waterworks->customer($account); return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', ['customer' => $customer, 'customerFormTitle' => 'Edit consumer account', 'openOnLoad' => true, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas()]); }
     public function updateCustomer(string $account)
     {
         try { $this->waterworks->saveCustomer($this->request->getPost(), $account); $this->session->setFlashdata('notif_success', 'Consumer account updated.'); }
@@ -79,6 +79,7 @@ class WaterworksController extends BaseController
                 'customer' => $this->waterworks->ledger($account), 'preview' => $preview,
                 'suggestedPeriod' => $this->waterworks->suggestedPeriod($account),
                 'input' => $this->request->getPost(),
+                'showPreviewModal' => true,
             ]);
         } catch (Throwable $e) {
             $this->flash($e);
@@ -108,6 +109,30 @@ class WaterworksController extends BaseController
     public function saveRate()
     {
         try { $this->waterworks->saveRate($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Tariff added.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/rates'));
+    }
+    public function updateRate(int $id)
+    {
+        try { $this->waterworks->updateRate($id, $this->request->getPost()); $this->session->setFlashdata('notif_success', 'Tariff updated.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/rates'));
+    }
+    public function saveArea()
+    {
+        try { $this->waterworks->saveArea($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Area added.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/rates'));
+    }
+    public function updateArea(int $id)
+    {
+        try { $this->waterworks->saveArea($this->request->getPost(), $id); $this->session->setFlashdata('notif_success', 'Area updated.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/rates'));
+    }
+    public function deleteArea(int $id)
+    {
+        try { $this->waterworks->deleteArea($id); $this->session->setFlashdata('notif_success', 'Area deleted.'); }
         catch (Throwable $e) { $this->flash($e); }
         return redirect()->to(base_url('waterworks/rates'));
     }
