@@ -13,6 +13,44 @@ $routes->get('blocked', 'Auth::forbiddenPage');
 
 $routes->get('dashboard', 'Home::index');
 
+$routes->get('waterworks', 'WaterworksController::dashboard', ['filter' => 'waterworksPermission:dashboard.view']);
+$routes->group('waterworks', static function ($routes) {
+    $routes->get('dashboard', 'WaterworksController::dashboard', ['filter' => 'waterworksPermission:dashboard.view']);
+    $routes->get('customers', 'WaterworksController::customers', ['filter' => 'waterworksPermission:customers.view']);
+    $routes->get('customers/new', 'WaterworksController::newCustomer', ['filter' => 'waterworksPermission:customers.manage']);
+    $routes->post('customers', 'WaterworksController::saveCustomer', ['filter' => 'waterworksPermission:customers.manage']);
+    $routes->get('customers/(:segment)/edit', 'WaterworksController::editCustomer/$1', ['filter' => 'waterworksPermission:customers.manage']);
+    $routes->get('customers/(:segment)', 'WaterworksController::customer/$1', ['filter' => 'waterworksPermission:customers.view']);
+    $routes->post('customers/(:segment)', 'WaterworksController::updateCustomer/$1', ['filter' => 'waterworksPermission:customers.manage']);
+    $routes->get('requests', 'WaterworksController::requests', ['filter' => 'waterworksPermission:requests.view']);
+    $routes->post('requests', 'WaterworksController::submitRequest', ['filter' => 'waterworksPermission:requests.submit']);
+    $routes->post('requests/(:num)/building/approve', 'WaterworksController::decideRequest/$1/building/approve', ['filter' => 'waterworksPermission:requests.review.building']);
+    $routes->post('requests/(:num)/building/reject', 'WaterworksController::decideRequest/$1/building/reject', ['filter' => 'waterworksPermission:requests.review.building']);
+    $routes->post('requests/(:num)/waterworks/approve', 'WaterworksController::decideRequest/$1/waterworks/approve', ['filter' => 'waterworksPermission:requests.review.waterworks']);
+    $routes->post('requests/(:num)/waterworks/reject', 'WaterworksController::decideRequest/$1/waterworks/reject', ['filter' => 'waterworksPermission:requests.review.waterworks']);
+    $routes->post('requests/(:num)/engineer/approve', 'WaterworksController::decideRequest/$1/engineer/approve', ['filter' => 'waterworksPermission:requests.review.engineer']);
+    $routes->post('requests/(:num)/engineer/reject', 'WaterworksController::decideRequest/$1/engineer/reject', ['filter' => 'waterworksPermission:requests.review.engineer']);
+    $routes->post('requests/(:num)/payment', 'WaterworksController::workOrderPayment/$1', ['filter' => 'waterworksPermission:payments.manage']);
+    $routes->get('ledger', 'WaterworksController::ledger', ['filter' => 'waterworksPermission:billing.view']);
+    $routes->post('ledger/readings/preview', 'WaterworksController::previewReading', ['filter' => 'waterworksPermission:billing.manage']);
+    $routes->post('ledger/readings', 'WaterworksController::postReading', ['filter' => 'waterworksPermission:billing.manage']);
+    $routes->post('payments/(:num)', 'WaterworksController::postPayment/$1', ['filter' => 'waterworksPermission:payments.manage']);
+    $routes->get('rates', 'WaterworksController::rates', ['filter' => 'waterworksPermission:rates.manage']);
+    $routes->post('rates', 'WaterworksController::saveRate', ['filter' => 'waterworksPermission:rates.manage']);
+    $routes->post('surcharge', 'WaterworksController::saveSurcharge', ['filter' => 'waterworksPermission:rates.manage']);
+    $routes->post('officers', 'WaterworksController::saveOfficer', ['filter' => 'waterworksPermission:rates.manage']);
+    $routes->get('work-orders', 'WaterworksController::workOrders', ['filter' => 'waterworksPermission:requests.complete']);
+    $routes->get('work-orders/(:num)', 'WaterworksController::printWorkOrder/$1', ['filter' => 'waterworksPermission:requests.complete']);
+    $routes->post('work-orders/(:num)', 'WaterworksController::completeRequest/$1', ['filter' => 'waterworksPermission:requests.complete']);
+    $routes->get('imports', 'WaterworksController::imports', ['filter' => 'waterworksPermission:imports.manage']);
+    $routes->get('links', 'WaterworksController::links', ['filter' => 'waterworksPermission:links.review']);
+    $routes->post('links', 'WaterworksController::requestLink', ['filter' => 'waterworksPermission:customers.manage']);
+    $routes->post('links/(:num)/approve', 'WaterworksController::reviewLink/$1/approve', ['filter' => 'waterworksPermission:links.review']);
+    $routes->post('links/(:num)/reject', 'WaterworksController::reviewLink/$1/reject', ['filter' => 'waterworksPermission:links.review']);
+    $routes->get('permissions', 'WaterworksController::permissions', ['filter' => 'waterworksPermission:permissions.manage']);
+    $routes->post('permissions', 'WaterworksController::savePermissions', ['filter' => 'waterworksPermission:permissions.manage']);
+});
+
 $routes->group('cims', static function ($routes) {
     $routes->get('dashboard', 'CimsAdminController::dashboard', ['filter' => 'cimsPermission:cims.dashboard.view']);
     $routes->get('citizens', 'CimsAdminController::citizens', ['filter' => 'cimsPermission:cims.citizens.view']);
@@ -73,6 +111,9 @@ $routes->group('api/v1/cims', static function ($routes) {
 });
 
 $routes->get('cims/verify/(:segment)', 'CimsPublicVerificationController::citizen/$1', ['filter' => 'cimsEnabled']);
+
+$routes->get('citizen-portal/waterworks', 'WaterworksController::portalRequests');
+$routes->post('citizen-portal/waterworks', 'WaterworksController::portalSubmit');
 
 $routes->group('cims', ['filter' => 'cimsEnabled'], static function ($routes) {
     $routes->get('verification', 'CimsIdentityAdminController::verifications', ['filter' => 'cimsPermission:cims.verification.view']);

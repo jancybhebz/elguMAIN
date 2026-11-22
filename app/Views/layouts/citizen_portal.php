@@ -19,6 +19,7 @@
                 <a href="<?= base_url('citizen-portal/certificates'); ?>">Certificates</a>
                 <a href="<?= base_url('citizen-portal/notifications'); ?>">Notifications</a>
                 <a href="<?= base_url('citizen-portal/requests'); ?>">Requests</a>
+                <a href="<?= base_url('citizen-portal/waterworks'); ?>">Waterworks</a>
             </nav>
             <form action="<?= base_url('logout'); ?>" method="post"><?= csrf_field(); ?><button class="btn btn-sm btn-outline-secondary" type="submit">Sign out</button></form>
         </div>

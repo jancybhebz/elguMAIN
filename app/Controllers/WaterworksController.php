@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Controllers;
+
+use App\Services\Waterworks\WaterworksService;
+use Throwable;
+
+class WaterworksController extends BaseController
+{
+    private WaterworksService $waterworks;
+    public function __construct() { $this->waterworks = new WaterworksService(); }
+
+    private function page(string $view, string $title, array $data = [])
+    {
+        $permissionRows = db_connect()->table('waterworks_role_permissions rp')->select('p.permission_code')->join('waterworks_permissions p', 'p.id = rp.permission_id')
+            ->where('rp.role_id', (int) $this->session->get('role'))->get()->getResultArray();
+        $codes = array_column($permissionRows, 'permission_code');
+        return view($view, array_merge($this->data, ['title' => $title, 'waterworksPermissions' => $codes], $data));
+    }
+
+    private function actor(): int { return (int) $this->session->get('userID'); }
+    private function notFound() { return $this->response->setStatusCode(404)->setBody(view('errors/html/error_404')); }
+    private function flash(Throwable $e): void { $this->session->setFlashdata('notif_error', $e->getMessage()); }
+
+    public function dashboard() { return $this->page('waterworks/dashboard', 'Waterworks overview', ['stats' => $this->waterworks->dashboard(), 'requests' => array_slice($this->waterworks->requests(), 0, 8)]); }
+    public function customers() { return $this->page('waterworks/customers', 'Consumer accounts', ['customers' => $this->waterworks->customers((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q')]); }
+    public function newCustomer() { return $this->page('waterworks/customer_form', 'Register consumer account', ['customer' => null]); }
+    public function saveCustomer()
+    {
+        try { $account = $this->waterworks->saveCustomer($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Consumer account saved.'); return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account))); }
+        catch (Throwable $e) { $this->flash($e); return redirect()->back()->withInput(); }
+    }
+    public function editCustomer(string $account) { $customer = $this->waterworks->customer($account); return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', ['customer' => $customer]); }
+    public function updateCustomer(string $account)
+    {
+        try { $this->waterworks->saveCustomer($this->request->getPost(), $account); $this->session->setFlashdata('notif_success', 'Consumer account updated.'); }
+        catch (Throwable $e) { $this->flash($e); return redirect()->back()->withInput(); }
+        return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account)));
+    }
+    public function customer(string $account)
+    {
+        try { return $this->page('waterworks/customer_profile', 'Consumer account', ['customer' => $this->waterworks->ledger($account), 'citizens' => db_connect()->table('cims_citizens')->select('id, cid, first_name, last_name')->where('record_status', 'active')->orderBy('last_name')->get()->getResultArray()]); }
+        catch (Throwable) { return $this->notFound(); }
+    }
+
+    public function requests() { return $this->page('waterworks/requests', 'Service requests', ['requests' => $this->waterworks->requests((string) $this->request->getGet('status'), (string) $this->request->getGet('q')), 'types' => WaterworksService::REQUEST_TYPES]); }
+    public function submitRequest()
+    {
+        try { $id = $this->waterworks->submitRequest((string) $this->request->getPost('account_number'), (string) $this->request->getPost('type_of_service'), $this->request->getPost(), $this->actor()); $this->session->setFlashdata('notif_success', 'Service request submitted.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/requests'));
+    }
+    public function decideRequest(int $id, string $stage, string $decision)
+    {
+        try { $this->waterworks->decideRequest($id, $this->actor(), $decision, $stage); $this->session->setFlashdata('notif_success', 'Service request updated.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/requests'));
+    }
+    public function completeRequest(int $id)
+    {
+        try { $date = trim((string) $this->request->getPost('work_schedule')); $this->waterworks->markComplete($id, $this->actor(), $date === '' ? null : $date); $this->session->setFlashdata('notif_success', $date === '' ? 'Service request marked complete.' : 'Work order scheduled.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/work-orders'));
+    }
+
+    public function ledger()
+    {
+        $account = trim((string) $this->request->getGet('account_number'));
+        if ($account === '') return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => null, 'preview' => null, 'suggestedPeriod' => '']);
+        try { return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => $this->waterworks->ledger($account), 'preview' => null, 'suggestedPeriod' => $this->waterworks->suggestedPeriod($account)]); }
+        catch (Throwable $e) { $this->flash($e); return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => null, 'preview' => null, 'suggestedPeriod' => '']); }
+    }
+    public function previewReading()
+    {
+        $account = trim((string) $this->request->getPost('account_number'));
+        try {
+            $preview = $this->waterworks->previewReading($account, (string) $this->request->getPost('reading_date'), (float) $this->request->getPost('reading_meter'), (string) $this->request->getPost('period_covered'));
+            return $this->page('waterworks/ledger', 'Billing and ledger', [
+                'customer' => $this->waterworks->ledger($account), 'preview' => $preview,
+                'suggestedPeriod' => $this->waterworks->suggestedPeriod($account),
+                'input' => $this->request->getPost(),
+            ]);
+        } catch (Throwable $e) {
+            $this->flash($e);
+            return redirect()->to(base_url('waterworks/ledger?account_number=' . rawurlencode($account)))->withInput();
+        }
+    }
+    public function postReading()
+    {
+        try { $this->waterworks->postReading((string) $this->request->getPost('account_number'), (string) $this->request->getPost('reading_date'), (float) $this->request->getPost('reading_meter'), (string) $this->request->getPost('period_covered'), $this->actor()); $this->session->setFlashdata('notif_success', 'Water bill posted.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/ledger?account_number=' . rawurlencode((string) $this->request->getPost('account_number'))));
+    }
+    public function postPayment(int $id)
+    {
+        try { $this->waterworks->postPayment($id, trim((string) $this->request->getPost('or_no')), (float) $this->request->getPost('payment_amount'), (string) $this->request->getPost('payment_date'), $this->actor()); $this->session->setFlashdata('notif_success', 'Payment saved.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->back();
+    }
+    public function workOrderPayment(int $id)
+    {
+        try { $this->waterworks->payWorkOrder($id, trim((string) $this->request->getPost('or_no')), (float) $this->request->getPost('payment_amount'), (string) $this->request->getPost('remarks'), $this->actor()); $this->session->setFlashdata('notif_success', 'Work order payment saved.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/requests'));
+    }
+
+    public function rates() { return $this->page('waterworks/rates', 'Rates and officers', $this->waterworks->rates()); }
+    public function saveRate()
+    {
+        try { $this->waterworks->saveRate($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Tariff added.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/rates'));
+    }
+    public function saveSurcharge()
+    {
+        try { $rate = $this->request->getPost('rate'); if (! is_numeric($rate)) throw new \InvalidArgumentException('Enter a numeric surcharge rate.'); $this->waterworks->saveSurcharge((float) $rate); $this->session->setFlashdata('notif_success', 'Surcharge rate updated.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/rates'));
+    }
+    public function saveOfficer()
+    {
+        try { $this->waterworks->officer($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Officer added.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/rates'));
+    }
+    public function workOrders() { return $this->page('waterworks/work_orders', 'Work orders', ['requests' => $this->waterworks->requests('ready')]); }
+    public function printWorkOrder(int $id)
+    {
+        $workOrder = $this->waterworks->workOrder($id);
+        return $workOrder === null || ! in_array($workOrder['status'], ['ready', 'finished'], true) ? $this->notFound() : $this->page('waterworks/work_order_print', 'Work order ' . $workOrder['request_number'], ['workOrder' => $workOrder]);
+    }
+    public function imports() { return $this->page('waterworks/imports', 'Legacy data import', ['runs' => db_connect()->table('waterworks_import_runs')->orderBy('id', 'DESC')->limit(20)->get()->getResultArray()]); }
+    public function links() { return $this->page('waterworks/links', 'Citizen account links', ['links' => $this->waterworks->pendingLinks()]); }
+    public function reviewLink(int $id, string $decision)
+    {
+        try { $this->waterworks->reviewLink($id, $this->actor(), $decision === 'approve', (string) $this->request->getPost('review_note')); $this->session->setFlashdata('notif_success', 'Citizen account link reviewed.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/links'));
+    }
+    public function requestLink()
+    {
+        try { $this->waterworks->linkCustomerToCitizen((string) $this->request->getPost('account_number'), (int) $this->request->getPost('citizen_id'), $this->actor()); $this->session->setFlashdata('notif_success', 'Account link submitted for review.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->back();
+    }
+    public function permissions()
+    {
+        return $this->page('waterworks/permissions', 'Waterworks permissions', [
+            'roles' => db_connect()->table('user_role')->orderBy('id')->get()->getResultArray(),
+            'permissions' => db_connect()->table('waterworks_permissions')->orderBy('id')->get()->getResultArray(),
+            'selectedRole' => (int) $this->request->getGet('role'),
+            'grants' => db_connect()->table('waterworks_role_permissions')->select('permission_id')->where('role_id', (int) $this->request->getGet('role'))->get()->getResultArray(),
+        ]);
+    }
+    public function savePermissions()
+    {
+        $role = (int) $this->request->getPost('role_id');
+        if ($role < 1 || db_connect()->table('user_role')->where('id', $role)->countAllResults() !== 1) return $this->notFound();
+        $granted = array_map('intval', (array) $this->request->getPost('permissions'));
+        $db = db_connect(); $db->transBegin();
+        $db->table('waterworks_role_permissions')->where('role_id', $role)->delete();
+        foreach (array_unique($granted) as $permissionId) if ($db->table('waterworks_permissions')->where('id', $permissionId)->countAllResults() === 1) $db->table('waterworks_role_permissions')->insert(['role_id' => $role, 'permission_id' => $permissionId, 'created_at' => gmdate('Y-m-d H:i:s')]);
+        $menu = $db->table('user_menu')->where('url', 'waterworks')->get()->getRowArray();
+        $menuAccess = $menu !== null && $granted !== [] && $db->table('waterworks_role_permissions rp')->join('waterworks_permissions p', 'p.id = rp.permission_id')->where('rp.role_id', $role)->countAllResults() > 0;
+        if ($menu !== null) {
+            $db->table('user_access')->where(['role_id' => $role, 'menu_id' => $menu['id']])->delete();
+            if ($menuAccess) $db->table('user_access')->insert(['role_id' => $role, 'menu_id' => $menu['id']]);
+            $categoryAccess = $db->table('user_access')->where(['role_id' => $role, 'menu_category_id' => $menu['menu_category']])->countAllResults() > 0;
+            if ($menuAccess && ! $categoryAccess) $db->table('user_access')->insert(['role_id' => $role, 'menu_category_id' => $menu['menu_category']]);
+            if (! $menuAccess && $categoryAccess) $db->table('user_access')->where(['role_id' => $role, 'menu_category_id' => $menu['menu_category']])->delete();
+        }
+        if ($db->transStatus()) $db->transCommit(); else $db->transRollback();
+        return redirect()->to(base_url('waterworks/permissions?role=' . $role));
+    }
+
+    public function portalRequests()
+    {
+        $userId = $this->actor(); $portal = new \App\Services\Cims\CimsPortalService();
+        return view('citizen_portal/waterworks', [
+            'title' => 'Waterworks services', 'citizens' => $portal->linkedCitizens($userId),
+            'accounts' => $this->waterworks->portalAccounts($userId), 'requests' => $this->waterworks->portalRequests($userId),
+            'types' => WaterworksService::REQUEST_TYPES,
+        ]);
+    }
+    public function portalSubmit()
+    {
+        try { $this->waterworks->submitPortalRequest($this->actor(), (int) $this->request->getPost('citizen_id'), (string) $this->request->getPost('type_of_service'), $this->request->getPost()); $this->session->setFlashdata('notif_success', 'Waterworks request submitted.'); }
+        catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('citizen-portal/waterworks'));
+    }
+}

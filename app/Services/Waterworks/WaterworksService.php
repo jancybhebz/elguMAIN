@@ -1,0 +1,389 @@
+<?php
+
+namespace App\Services\Waterworks;
+
+use CodeIgniter\Database\BaseConnection;
+use DomainException;
+use InvalidArgumentException;
+
+class WaterworksService
+{
+    public const REQUEST_TYPES = [
+        'new_connection' => 'New connection', 'reconnection' => 'Reconnection',
+        'transfer_of_meter_different' => 'Transfer meter to another household',
+        'transfer_of_meter_same' => 'Transfer meter within household', 'change_of_meter' => 'Change meter',
+        'transfer_of_ownership' => 'Transfer ownership', 'disconnection' => 'Disconnection',
+        'repairs_of_damage_connection' => 'Repair damaged connection', 'report_of_no_water_low_pressure' => 'Report no water or low pressure',
+        'defective_meter_and_other_related_request' => 'Defective meter or related request', 'others' => 'Other request',
+    ];
+
+    private const FLOW = ['pending_building_inspection', 'pending_waterworks_inspection', 'pending_engineer_approval', 'pending_for_payment', 'ready', 'finished'];
+    private ?BaseConnection $db;
+
+    public function __construct(?BaseConnection $db = null) { $this->db = $db ?? db_connect(); }
+
+    public function dashboard(): array
+    {
+        return [
+            'customers' => $this->db->table('waterworks_customers')->countAllResults(),
+            'active' => $this->db->table('waterworks_customers')->where('connection_status', 'active')->countAllResults(),
+            'open_requests' => $this->db->table('waterworks_services')->whereNotIn('status', ['finished'])->countAllResults(),
+            'pending_payment' => $this->db->table('waterworks_services')->where('status', 'pending_for_payment')->countAllResults(),
+            'unpaid_balance' => (float) ($this->db->query('SELECT COALESCE(SUM(balance),0) AS amount FROM waterworks_transactions')->getRowArray()['amount'] ?? 0),
+        ];
+    }
+
+    public function customers(string $keyword = ''): array
+    {
+        $builder = $this->db->table('waterworks_customers');
+        if (trim($keyword) !== '') {
+            $needle = trim($keyword);
+            $builder->groupStart()->like('account_number', $needle)->orLike('first_name', $needle)->orLike('middle_name', $needle)->orLike('last_name', $needle)->orLike('contact_number', $needle)->groupEnd();
+        }
+        return $builder->orderBy('last_name')->orderBy('first_name')->limit(100)->get()->getResultArray();
+    }
+
+    public function customer(string $accountNumber): ?array
+    {
+        return $this->db->table('waterworks_customers')->where('account_number', trim($accountNumber))->get()->getRowArray();
+    }
+
+    public function saveCustomer(array $input, ?string $existing = null): string
+    {
+        $required = ['first_name', 'last_name', 'civil_status', 'purok', 'barangay', 'contact_number', 'connection_type', 'purchase_option'];
+        foreach ($required as $field) if (trim((string) ($input[$field] ?? '')) === '') throw new InvalidArgumentException('Complete all required consumer account fields.');
+        $data = [
+            'first_name' => trim((string) $input['first_name']), 'middle_name' => trim((string) ($input['middle_name'] ?? '')) ?: null,
+            'last_name' => trim((string) $input['last_name']), 'civil_status' => trim((string) $input['civil_status']),
+            'purok' => trim((string) $input['purok']), 'barangay' => trim((string) $input['barangay']),
+            'contact_number' => trim((string) $input['contact_number']), 'connection_type' => trim((string) $input['connection_type']),
+            'connection_status' => trim((string) ($input['connection_status'] ?? 'inactive')),
+            'purchase_option' => trim((string) $input['purchase_option']), 'organization_name' => trim((string) ($input['organization_name'] ?? '')) ?: null,
+            'meter_number' => trim((string) ($input['meter_number'] ?? '')) ?: null,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ];
+        if ($existing !== null) {
+            $this->db->table('waterworks_customers')->where('account_number', $existing)->update($data);
+            $this->audit((int) session()->get('userID'), 'customer.updated', 'customer', $existing);
+            return $existing;
+        }
+        $account = trim((string) ($input['account_number'] ?? ''));
+        if ($account === '') {
+            do { $account = 'WW-' . date('ym') . '-' . strtoupper(bin2hex(random_bytes(3))); }
+            while ($this->customer($account) !== null);
+        }
+        if ($this->customer($account) !== null) throw new InvalidArgumentException('That account number already exists.');
+        $data['account_number'] = $account;
+        $data['created_at'] = gmdate('Y-m-d H:i:s');
+        $this->db->table('waterworks_customers')->insert($data);
+        $this->audit((int) session()->get('userID'), 'customer.created', 'customer', $account);
+        return $account;
+    }
+
+    public function requests(?string $status = null, string $keyword = ''): array
+    {
+        $builder = $this->db->table('waterworks_services s')->select('s.*, c.first_name, c.middle_name, c.last_name, c.barangay, c.purok, c.contact_number')
+            ->join('waterworks_customers c', 'c.account_number = s.customer_id');
+        if ($status !== null && $status !== '') $builder->where('s.status', $status);
+        if (trim($keyword) !== '') $builder->groupStart()->like('s.request_number', trim($keyword))->orLike('s.customer_id', trim($keyword))->orLike('c.first_name', trim($keyword))->orLike('c.last_name', trim($keyword))->groupEnd();
+        return $builder->orderBy('s.created_at', 'DESC')->limit(150)->get()->getResultArray();
+    }
+
+    public function submitRequest(string $account, string $type, array $input, ?int $actorId): int
+    {
+        if (! isset(self::REQUEST_TYPES[$type])) throw new InvalidArgumentException('Choose a valid service request type.');
+        if ($this->customer($account) === null) throw new InvalidArgumentException('Waterworks account was not found.');
+        $status = match ($type) {
+            'new_connection', 'reconnection', 'transfer_of_meter_different' => self::FLOW[0],
+            'transfer_of_meter_same', 'change_of_meter' => self::FLOW[1],
+            'transfer_of_ownership', 'disconnection' => self::FLOW[2],
+            default => self::FLOW[3],
+        };
+        $requestNumber = date('mdY') . '-' . strtoupper(bin2hex(random_bytes(2)));
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->table('waterworks_services')->insert([
+            'customer_id' => $account, 'type_of_service' => $type,
+            'remarks' => trim((string) ($input['remarks'] ?? '')) ?: null,
+            'landmarks' => trim((string) ($input['landmarks'] ?? '')) ?: null,
+            'status' => $status, 'start_status' => $status, 'request_number' => $requestNumber,
+            'created_by' => $actorId, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $id = (int) $this->db->insertID();
+        $this->audit($actorId, 'request.submitted', 'service', (string) $id, ['request_number' => $requestNumber, 'type' => $type]);
+        return $id;
+    }
+
+    public function decideRequest(int $id, int $actorId, string $decision, string $stage): void
+    {
+        $row = $this->db->table('waterworks_services')->where('id', $id)->get()->getRowArray();
+        if ($row === null) throw new InvalidArgumentException('Service request was not found.');
+        $expected = match ($stage) {
+            'building' => self::FLOW[0], 'waterworks' => self::FLOW[1], 'engineer' => self::FLOW[2],
+            default => throw new InvalidArgumentException('Invalid approval stage.'),
+        };
+        if ($row['status'] !== $expected) throw new DomainException('This request is no longer awaiting your review.');
+        if ($decision === 'approve') $next = self::FLOW[array_search($expected, self::FLOW, true) + 1];
+        elseif ($decision === 'reject') {
+            if ($row['status'] === $row['start_status']) throw new DomainException('A request cannot be rejected at its initial stage.');
+            $next = self::FLOW[max(0, array_search($expected, self::FLOW, true) - 1)];
+        } else throw new InvalidArgumentException('Choose approve or return.');
+        $this->db->table('waterworks_services')->where(['id' => $id, 'status' => $expected])->update(['status' => $next, 'updated_at' => gmdate('Y-m-d H:i:s')]);
+        if ($this->db->affectedRows() !== 1) throw new DomainException('The request changed while it was being reviewed. Refresh and try again.');
+        $this->audit($actorId, 'request.' . $decision, 'service', (string) $id, ['from' => $expected, 'to' => $next]);
+    }
+
+    public function markComplete(int $id, int $actorId, ?string $schedule): void
+    {
+        $row = $this->db->table('waterworks_services')->where('id', $id)->get()->getRowArray();
+        if ($row === null || $row['status'] !== 'ready') throw new DomainException('Only paid, ready work orders can be scheduled or completed.');
+        if ($schedule !== null && $schedule !== '' && ! $this->validDate($schedule)) throw new InvalidArgumentException('Enter a valid work date.');
+        if ($schedule === null || $schedule === '') {
+            $this->db->transBegin();
+            $this->db->table('waterworks_services')->where(['id' => $id, 'status' => 'ready'])->update(['status' => 'finished', 'date_completed' => date('Y-m-d'), 'updated_at' => gmdate('Y-m-d H:i:s')]);
+            if ($row['type_of_service'] === 'new_connection') $this->db->table('waterworks_customers')->where('account_number', $row['customer_id'])->update(['connection_status' => 'active', 'updated_at' => gmdate('Y-m-d H:i:s')]);
+            if ($this->db->transStatus()) $this->db->transCommit();
+            else { $this->db->transRollback(); throw new DomainException('Service completion could not be saved.'); }
+            $this->audit($actorId, 'request.completed', 'service', (string) $id);
+        } else {
+            $this->db->table('waterworks_services')->where('id', $id)->update(['work_schedule' => $schedule, 'updated_at' => gmdate('Y-m-d H:i:s')]);
+            $this->audit($actorId, 'request.scheduled', 'service', (string) $id, ['date' => $schedule]);
+        }
+    }
+
+    public function ledger(string $account): array
+    {
+        $customer = $this->customer($account);
+        if ($customer === null) throw new InvalidArgumentException('Consumer account was not found.');
+        $transactions = $this->db->table('waterworks_transactions')->where('customer_id', $account)->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->limit(100)->get()->getResultArray();
+        $customer['transactions'] = $transactions;
+        $customer['services'] = $this->db->table('waterworks_services')->where('customer_id', $account)->orderBy('created_at', 'DESC')->limit(30)->get()->getResultArray();
+        return $customer;
+    }
+
+    public function suggestedPeriod(string $account): string
+    {
+        $previous = $this->db->table('waterworks_transactions')->where('customer_id', $account)->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->get()->getRowArray();
+        $start = new \DateTimeImmutable($previous['reading_date'] ?? date('Y-m-d'));
+        $end = $start->modify('+1 month');
+        return $start->format('M d') . ' – ' . $end->format('M d, Y');
+    }
+
+    public function previewReading(string $account, string $readingDate, float $meter, string $period): array
+    {
+        return $this->readingQuote($account, $readingDate, $meter, $period);
+    }
+
+    public function postReading(string $account, string $readingDate, float $meter, string $period, int $actorId): int
+    {
+        $this->db->transBegin();
+        try {
+            $this->db->query('SELECT account_number FROM waterworks_customers WHERE account_number = ? FOR UPDATE', [$account]);
+            $quote = $this->readingQuote($account, $readingDate, $meter, $period, true);
+            $now = gmdate('Y-m-d H:i:s');
+            $this->db->table('waterworks_transactions')->insert([
+                'customer_id' => $account, 'period_covered' => $quote['period'], 'reading_date' => $readingDate,
+                'previous_reading' => $quote['previous_reading'], 'reading_meter' => $meter, 'reading_consumption' => $quote['consumption'],
+                'billing_amount' => $quote['amount'], 'billing_surcharge' => $quote['surcharge'], 'billing_meter_ips' => 0,
+                'billing_total' => $quote['total'], 'balance' => $quote['total'], 'posted_by' => $actorId, 'user_id' => $actorId,
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+            if (! $this->db->transStatus()) throw new DomainException('Water bill could not be saved.');
+            $id = (int) $this->db->insertID();
+            $this->audit($actorId, 'billing.posted', 'transaction', (string) $id, ['account' => $account, 'amount' => $quote['amount']]);
+            $this->db->transCommit();
+            return $id;
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    private function readingQuote(string $account, string $readingDate, float $meter, string $period, bool $lock = false): array
+    {
+        $customer = $this->customer($account);
+        if ($customer === null) throw new InvalidArgumentException('Consumer account was not found.');
+        if (! $this->validDate($readingDate) || $readingDate > date('Y-m-d') || ! is_finite($meter) || $meter < 0 || trim($period) === '' || mb_strlen($period) > 255) throw new InvalidArgumentException('Enter a valid period, meter reading date, and value.');
+        $previous = $lock
+            ? $this->db->query('SELECT * FROM waterworks_transactions WHERE customer_id = ? ORDER BY reading_date DESC, id DESC LIMIT 1 FOR UPDATE', [$account])->getRowArray()
+            : $this->db->table('waterworks_transactions')->where('customer_id', $account)->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->get()->getRowArray();
+        $previousMeter = (float) ($previous['reading_meter'] ?? 0);
+        if ($meter <= $previousMeter) throw new InvalidArgumentException('Current meter reading must be greater than the previous reading.');
+        $consumption = $meter - $previousMeter;
+        $rate = $this->db->table('waterworks_rates')->where('type', $customer['connection_type'])->orderBy('consumption_max_range')->get()->getRowArray();
+        if ($rate === null) throw new DomainException('A water tariff is not configured for this connection type.');
+        $amount = $consumption <= (int) $rate['consumption_max_range'] ? (float) $rate['min_rate'] : (float) $rate['min_rate'] + ($consumption - (int) $rate['consumption_max_range']) * (float) $rate['excess_rate'];
+        $surchargeRate = (float) (($this->db->table('waterworks_surcharges')->orderBy('id', 'DESC')->get()->getRowArray()['rate'] ?? 0));
+        $oldBalance = (float) ($previous['balance'] ?? 0);
+        $surcharge = $oldBalance > 0 ? round($oldBalance * $surchargeRate, 2) : 0;
+        return [
+            'period' => trim($period), 'previous_reading' => $previousMeter, 'consumption' => $consumption,
+            'amount' => round($amount, 2), 'surcharge' => $surcharge,
+            'previous_balance' => $oldBalance,
+            'total' => round($oldBalance + $surcharge + (float) ($previous['billing_meter_ips'] ?? 0) + $amount, 2),
+        ];
+    }
+
+    public function postPayment(int $transactionId, string $or, float $amount, string $date, int $actorId): void
+    {
+        if ($amount <= 0 || $or === '' || ! $this->validDate($date) || $date > date('Y-m-d')) throw new InvalidArgumentException('Enter a valid receipt number, amount, and payment date.');
+        $this->db->transBegin();
+        try {
+            $transaction = $this->db->query('SELECT * FROM waterworks_transactions WHERE id = ? FOR UPDATE', [$transactionId])->getRowArray();
+            if ($transaction === null || (float) $transaction['balance'] <= 0) throw new DomainException('This transaction has no outstanding balance.');
+            if ($amount > (float) $transaction['balance']) throw new InvalidArgumentException('Payment cannot exceed the outstanding bill balance.');
+            $balance = round((float) $transaction['balance'] - $amount, 2);
+            $now = gmdate('Y-m-d H:i:s');
+            $paidBefore = (float) ($this->db->table('waterworks_payments')->selectSum('payment_amount', 'paid')->where('transaction_id', $transactionId)->get()->getRowArray()['paid'] ?? 0);
+            $this->db->table('waterworks_payments')->insert([
+                'transaction_id' => $transactionId, 'customer_id' => $transaction['customer_id'], 'or_no' => $or,
+                'payment_date' => $date, 'payment_amount' => $amount, 'balance' => $balance, 'user_id' => $actorId,
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+            $this->db->table('waterworks_transactions')->where('id', $transactionId)->update([
+                'payment_or_no' => $or, 'payment_date' => $date, 'payment_amount' => round($paidBefore + $amount, 2), 'balance' => $balance,
+                'updated_at' => $now,
+            ]);
+            if (! $this->db->transStatus()) throw new DomainException('Payment could not be saved.');
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+        $this->audit($actorId, 'payment.posted', 'transaction', (string) $transactionId, ['or_no' => $or, 'amount' => $amount]);
+    }
+
+    public function payWorkOrder(int $serviceId, string $or, float $amount, string $remarks, int $actorId): void
+    {
+        if ($or === '' || $amount <= 0) throw new InvalidArgumentException('Enter a receipt number and a payment amount greater than zero.');
+        $service = $this->db->table('waterworks_services')->where('id', $serviceId)->get()->getRowArray();
+        if ($service === null || $service['status'] !== 'pending_for_payment') throw new DomainException('This request is not awaiting a work order payment.');
+        $this->db->transBegin();
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->table('waterworks_work_order_payments')->insert([
+            'service_id' => $serviceId, 'customer_id' => $service['customer_id'], 'or_no' => $or,
+            'payment_amount' => $amount, 'remarks' => trim($remarks) ?: null, 'user_id' => $actorId,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $this->db->table('waterworks_services')->where(['id' => $serviceId, 'status' => 'pending_for_payment'])->update(['status' => 'ready', 'updated_at' => $now]);
+        if ($this->db->affectedRows() !== 1) { $this->db->transRollback(); throw new DomainException('The request has already moved to another stage.'); }
+        if ($this->db->transStatus()) $this->db->transCommit(); else { $this->db->transRollback(); throw new DomainException('Work order payment could not be recorded.'); }
+        $this->audit($actorId, 'work_order.payment_posted', 'service', (string) $serviceId, ['or_no' => $or, 'amount' => $amount]);
+    }
+
+    public function rates(): array
+    {
+        return ['rates' => $this->db->table('waterworks_rates')->orderBy('type')->orderBy('consumption_max_range')->get()->getResultArray(),
+            'surcharge' => $this->db->table('waterworks_surcharges')->orderBy('id', 'DESC')->get()->getRowArray(),
+            'officers' => $this->db->table('waterworks_officers')->orderBy('position')->get()->getResultArray()];
+    }
+
+    public function workOrder(int $serviceId): ?array
+    {
+        $row = $this->db->table('waterworks_services s')->select('s.*, c.account_number, c.first_name, c.middle_name, c.last_name, c.organization_name, c.contact_number, c.purok, c.barangay, c.connection_type, c.meter_number')
+            ->join('waterworks_customers c', 'c.account_number = s.customer_id')->where('s.id', $serviceId)->get()->getRowArray();
+        if ($row === null) return null;
+        $row['payments'] = $this->db->table('waterworks_work_order_payments')->where('service_id', $serviceId)->orderBy('id')->get()->getResultArray();
+        $row['officers'] = $this->db->table('waterworks_officers')->orderBy('id')->get()->getResultArray();
+        return $row;
+    }
+
+    public function saveRate(array $input): void
+    {
+        $type = trim((string) ($input['type'] ?? '')); $range = (int) ($input['consumption_max_range'] ?? 0);
+        $min = filter_var($input['min_rate'] ?? null, FILTER_VALIDATE_FLOAT); $excess = filter_var($input['excess_rate'] ?? null, FILTER_VALIDATE_FLOAT);
+        if ($type === '' || $range < 1 || $min === false || $min < 0 || $excess === false || $excess < 0) throw new InvalidArgumentException('Enter a valid tariff type, range, and rates.');
+        $this->db->table('waterworks_rates')->insert(['type' => $type, 'consumption_max_range' => $range, 'min_rate' => $min, 'excess_rate' => $excess, 'created_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    public function saveSurcharge(float $rate): void
+    {
+        if ($rate < 0 || $rate > 1) throw new InvalidArgumentException('Surcharge must be between 0 and 1 (0% to 100%).');
+        $this->db->table('waterworks_surcharges')->insert(['rate' => $rate, 'created_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    private function validDate(string $date): bool
+    {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts) !== 1) return false;
+        return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+    }
+
+    public function officer(array $input): void
+    {
+        $name = trim((string) ($input['fullname'] ?? '')); $position = trim((string) ($input['position'] ?? ''));
+        if ($name === '' || $position === '') throw new InvalidArgumentException('Enter the officer name and position.');
+        $this->db->table('waterworks_officers')->insert(['fullname' => $name, 'position' => $position, 'created_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    public function pendingLinks(): array
+    {
+        return $this->db->table('waterworks_citizen_links l')->select('l.*, c.first_name, c.middle_name, c.last_name, c.barangay, c.purok, w.first_name AS ww_first_name, w.last_name AS ww_last_name')
+            ->join('cims_citizens c', 'c.id = l.citizen_id')->join('waterworks_customers w', 'w.account_number = l.account_number')
+            ->where('l.status', 'pending')->orderBy('l.created_at')->get()->getResultArray();
+    }
+
+    public function reviewLink(int $linkId, int $actorId, bool $approve, string $note = ''): void
+    {
+        $link = $this->db->table('waterworks_citizen_links')->where(['id' => $linkId, 'status' => 'pending'])->get()->getRowArray();
+        if ($link === null) throw new DomainException('This account link has already been reviewed.');
+        $this->db->transBegin();
+        if ($approve) {
+            $this->db->table('waterworks_citizen_links')->where('account_number', $link['account_number'])->where('status', 'active')->update(['status' => 'revoked']);
+            $this->db->table('waterworks_citizen_links')->where('account_number', $link['account_number'])->where('status', 'pending')->where('id !=', $linkId)->update([
+                'status' => 'rejected', 'review_note' => 'Superseded by another approved account link.',
+                'reviewed_by' => $actorId, 'reviewed_at' => gmdate('Y-m-d H:i:s'),
+            ]);
+        }
+        $this->db->table('waterworks_citizen_links')->where('id', $linkId)->update([
+            'status' => $approve ? 'active' : 'rejected', 'review_note' => trim($note) ?: null,
+            'reviewed_by' => $actorId, 'reviewed_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+        if ($this->db->transStatus()) $this->db->transCommit(); else { $this->db->transRollback(); throw new DomainException('The account link review could not be saved.'); }
+        $this->audit($actorId, 'citizen_link.' . ($approve ? 'approved' : 'rejected'), 'citizen_link', (string) $linkId);
+    }
+
+    public function portalAccounts(int $userId): array
+    {
+        return $this->db->table('waterworks_citizen_links l')->select('l.account_number, c.first_name, c.middle_name, c.last_name, c.id AS citizen_id, (SELECT t.balance FROM waterworks_transactions t WHERE t.customer_id = l.account_number ORDER BY t.reading_date DESC, t.id DESC LIMIT 1) AS latest_balance', false)
+            ->join('cims_portal_links pl', 'pl.citizen_id = l.citizen_id AND pl.user_id = ' . (int) $userId . ' AND pl.link_status = "active"')
+            ->join('cims_citizens c', 'c.id = l.citizen_id')->where('l.status', 'active')->get()->getResultArray();
+    }
+
+    public function portalRequests(int $userId): array
+    {
+        $accounts = $this->portalAccounts($userId);
+        if ($accounts === []) return [];
+        $ids = array_column($accounts, 'account_number');
+        return $this->db->table('waterworks_services')->whereIn('customer_id', $ids)->orderBy('created_at', 'DESC')->limit(100)->get()->getResultArray();
+    }
+
+    public function submitPortalRequest(int $userId, int $citizenId, string $type, array $input): int
+    {
+        $accounts = $this->portalAccounts($userId);
+        foreach ($accounts as $account) {
+            if ((int) $account['citizen_id'] === $citizenId) return $this->submitRequest($account['account_number'], $type, $input, $userId);
+        }
+        throw new DomainException('A verified Waterworks account link is required to submit a request.');
+    }
+
+    public function linkCustomerToCitizen(string $account, int $citizenId, int $actorId): void
+    {
+        if ($this->customer($account) === null || $this->db->table('cims_citizens')->where(['id' => $citizenId, 'record_status' => 'active'])->countAllResults() !== 1) throw new InvalidArgumentException('Choose an existing account and active CIMS citizen.');
+        if ($this->db->table('waterworks_citizen_links')->where(['account_number' => $account, 'citizen_id' => $citizenId, 'status' => 'pending'])->countAllResults() > 0) return;
+        $this->db->table('waterworks_citizen_links')->insert(['account_number' => $account, 'citizen_id' => $citizenId, 'status' => 'pending', 'match_source' => 'manual', 'created_at' => gmdate('Y-m-d H:i:s')]);
+        $this->audit($actorId, 'citizen_link.requested', 'customer', $account, ['citizen_id' => $citizenId]);
+    }
+
+    public function recordImport(string $hash, array $summary, ?int $actorId): void
+    {
+        $this->db->table('waterworks_import_runs')->insert(['source_hash' => $hash, 'status' => 'completed', 'summary_json' => json_encode($summary), 'actor_id' => $actorId, 'created_at' => gmdate('Y-m-d H:i:s'), 'completed_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    private function audit(?int $actorId, string $action, string $subject, ?string $subjectId, array $details = []): void
+    {
+        $this->db->table('waterworks_audit_logs')->insert([
+            'actor_id' => $actorId && $this->db->table('users')->where('id', $actorId)->countAllResults() > 0 ? $actorId : null,
+            'action' => $action, 'subject_type' => $subject, 'subject_id' => $subjectId,
+            'details_json' => $details === [] ? null : json_encode($details), 'created_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+    }
+}
