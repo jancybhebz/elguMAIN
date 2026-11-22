@@ -23,7 +23,7 @@ class WaterworksController extends BaseController
     private function flash(Throwable $e): void { $this->session->setFlashdata('notif_error', $e->getMessage()); }
 
     public function dashboard() { return $this->page('waterworks/dashboard', 'Waterworks overview', ['stats' => $this->waterworks->dashboard(), 'requests' => array_slice($this->waterworks->requests(), 0, 8)]); }
-    public function customers() { return $this->page('waterworks/customers', 'Consumer accounts', ['customers' => $this->waterworks->customers((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q')]); }
+    public function customers() { return $this->page('waterworks/customers', 'Consumer accounts', ['customers' => $this->waterworks->customers((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q'), 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray()]); }
     public function newCustomer() { return $this->page('waterworks/customer_form', 'Register consumer account', ['customer' => null, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray()]); }
     public function saveCustomer()
     {

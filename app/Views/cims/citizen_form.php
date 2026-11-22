@@ -1,7 +1,6 @@
-<?= $this->extend('layouts/main'); ?>
-<?= $this->section('content'); ?>
+<?php if (empty($embeddedModal)) { $this->extend('layouts/main'); $this->section('content'); } ?>
 <?php $c = $citizen ?? []; $value = static fn ($key, $default = '') => old($key, $c[$key] ?? $default); ?>
-<div class="modal fade app-form-modal" id="cimsCitizenFormModal" tabindex="-1" aria-labelledby="cimsCitizenFormTitle" aria-hidden="true" data-open-on-load="true">
+<div class="modal fade app-form-modal" id="cimsCitizenFormModal" tabindex="-1" aria-labelledby="cimsCitizenFormTitle" aria-hidden="true" <?= empty($embeddedModal) || old('first_name') !== null ? 'data-open-on-load="true"' : ''; ?>>
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-md-down"><div class="modal-content">
     <div class="modal-header"><div><div class="text-uppercase small text-secondary">CIMS · Citizens</div><h1 class="modal-title fs-5" id="cimsCitizenFormTitle"><?= esc($title); ?></h1><?php if ($citizen !== null) : ?><div class="small text-secondary">Citizen ID: <?= esc($citizen['cid']); ?></div><?php endif; ?></div><a class="btn-close" href="<?= base_url('cims/citizens'); ?>" aria-label="Close"></a></div>
     <form id="cimsCitizenForm" method="post" action="<?= esc($action, 'attr'); ?>" class="needs-validation" novalidate><div class="modal-body">
@@ -33,4 +32,4 @@
     </form><div class="modal-footer"><a class="btn btn-outline-secondary" href="<?= base_url('cims/citizens'); ?>">Cancel</a><button class="btn btn-primary" type="submit" form="cimsCitizenForm">Save citizen</button></div>
     </div></div>
 </div>
-<?= $this->endSection(); ?>
+<?php if (empty($embeddedModal)) { $this->endSection(); } ?>
