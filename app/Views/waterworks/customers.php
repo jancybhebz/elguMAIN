@@ -15,5 +15,6 @@
     <?php if ($customers === []): ?><tr><td colspan="6" class="text-secondary">No consumer accounts found.</td></tr><?php endif; ?>
     </tbody></table></div>
 </div>
-<?= view('waterworks/customer_form', ['embeddedModal' => true, 'customer' => null, 'title' => 'Register consumer account', 'barangays' => $barangays]); ?>
+<?php $customer = null; $customerFormTitle = 'Register consumer account'; ?>
+<?= $this->include('waterworks/_customer_form_modal'); ?>
 <?= $this->endSection(); ?>
