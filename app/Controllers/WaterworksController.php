@@ -24,13 +24,13 @@ class WaterworksController extends BaseController
 
     public function dashboard() { return $this->page('waterworks/dashboard', 'Waterworks overview', ['stats' => $this->waterworks->dashboard(), 'requests' => array_slice($this->waterworks->requests(), 0, 8)]); }
     public function customers() { return $this->page('waterworks/customers', 'Consumer accounts', ['customers' => $this->waterworks->customers((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q')]); }
-    public function newCustomer() { return $this->page('waterworks/customer_form', 'Register consumer account', ['customer' => null]); }
+    public function newCustomer() { return $this->page('waterworks/customer_form', 'Register consumer account', ['customer' => null, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray()]); }
     public function saveCustomer()
     {
         try { $account = $this->waterworks->saveCustomer($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Consumer account saved.'); return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account))); }
         catch (Throwable $e) { $this->flash($e); return redirect()->back()->withInput(); }
     }
-    public function editCustomer(string $account) { $customer = $this->waterworks->customer($account); return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', ['customer' => $customer]); }
+    public function editCustomer(string $account) { $customer = $this->waterworks->customer($account); return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', ['customer' => $customer, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray()]); }
     public function updateCustomer(string $account)
     {
         try { $this->waterworks->saveCustomer($this->request->getPost(), $account); $this->session->setFlashdata('notif_success', 'Consumer account updated.'); }

@@ -35,33 +35,46 @@ class WaterworksService
 
     public function customers(string $keyword = ''): array
     {
-        $builder = $this->db->table('waterworks_customers');
+        $builder = $this->db->table('waterworks_customers w')->select('w.*, COALESCE(b.name, w.barangay) AS barangay', false)->join('cims_barangays b', 'b.id = w.barangay_id', 'left');
         if (trim($keyword) !== '') {
             $needle = trim($keyword);
-            $builder->groupStart()->like('account_number', $needle)->orLike('first_name', $needle)->orLike('middle_name', $needle)->orLike('last_name', $needle)->orLike('contact_number', $needle)->groupEnd();
+            $builder->groupStart()->like('w.account_number', $needle)->orLike('w.first_name', $needle)->orLike('w.middle_name', $needle)->orLike('w.last_name', $needle)->orLike('w.contact_number', $needle)->groupEnd();
         }
         return $builder->orderBy('last_name')->orderBy('first_name')->limit(100)->get()->getResultArray();
     }
 
     public function customer(string $accountNumber): ?array
     {
-        return $this->db->table('waterworks_customers')->where('account_number', trim($accountNumber))->get()->getRowArray();
+        return $this->db->table('waterworks_customers w')->select('w.*, COALESCE(b.name, w.barangay) AS barangay', false)->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->where('w.account_number', trim($accountNumber))->get()->getRowArray();
     }
 
     public function saveCustomer(array $input, ?string $existing = null): string
     {
-        $required = ['first_name', 'last_name', 'civil_status', 'purok', 'barangay', 'contact_number', 'connection_type', 'purchase_option'];
+        $required = ['first_name', 'last_name', 'civil_status', 'purok', 'contact_number', 'connection_type', 'purchase_option'];
         foreach ($required as $field) if (trim((string) ($input[$field] ?? '')) === '') throw new InvalidArgumentException('Complete all required consumer account fields.');
+        $barangayId = trim((string) ($input['barangay_id'] ?? ''));
+        if ($barangayId === 'legacy' && $existing !== null) {
+            $currentBarangay = $this->db->table('waterworks_customers')->where('account_number', $existing)->get()->getRowArray();
+            if ($currentBarangay === null || $currentBarangay['barangay_id'] !== null) throw new InvalidArgumentException('Choose an active barangay from System Preferences.');
+            $barangay = null;
+        } else {
+            $barangay = ctype_digit($barangayId) ? $this->db->table('cims_barangays')->where(['id' => (int) $barangayId, 'active' => 1])->get()->getRowArray() : null;
+            if ($barangay === null) throw new InvalidArgumentException('Choose an active barangay from System Preferences.');
+        }
         $data = [
             'first_name' => trim((string) $input['first_name']), 'middle_name' => trim((string) ($input['middle_name'] ?? '')) ?: null,
             'last_name' => trim((string) $input['last_name']), 'civil_status' => trim((string) $input['civil_status']),
-            'purok' => trim((string) $input['purok']), 'barangay' => trim((string) $input['barangay']),
+            'purok' => trim((string) $input['purok']),
             'contact_number' => trim((string) $input['contact_number']), 'connection_type' => trim((string) $input['connection_type']),
             'connection_status' => trim((string) ($input['connection_status'] ?? 'inactive')),
             'purchase_option' => trim((string) $input['purchase_option']), 'organization_name' => trim((string) ($input['organization_name'] ?? '')) ?: null,
             'meter_number' => trim((string) ($input['meter_number'] ?? '')) ?: null,
             'updated_at' => gmdate('Y-m-d H:i:s'),
         ];
+        if ($barangay !== null) {
+            $data['barangay_id'] = (int) $barangay['id'];
+            $data['barangay'] = $barangay['name'];
+        }
         if ($existing !== null) {
             $this->db->table('waterworks_customers')->where('account_number', $existing)->update($data);
             $this->audit((int) session()->get('userID'), 'customer.updated', 'customer', $existing);
@@ -82,8 +95,8 @@ class WaterworksService
 
     public function requests(?string $status = null, string $keyword = ''): array
     {
-        $builder = $this->db->table('waterworks_services s')->select('s.*, c.first_name, c.middle_name, c.last_name, c.barangay, c.purok, c.contact_number')
-            ->join('waterworks_customers c', 'c.account_number = s.customer_id');
+        $builder = $this->db->table('waterworks_services s')->select('s.*, c.first_name, c.middle_name, c.last_name, COALESCE(b.name, c.barangay) AS barangay, c.purok, c.contact_number', false)
+            ->join('waterworks_customers c', 'c.account_number = s.customer_id')->join('cims_barangays b', 'b.id = c.barangay_id', 'left');
         if ($status !== null && $status !== '') $builder->where('s.status', $status);
         if (trim($keyword) !== '') $builder->groupStart()->like('s.request_number', trim($keyword))->orLike('s.customer_id', trim($keyword))->orLike('c.first_name', trim($keyword))->orLike('c.last_name', trim($keyword))->groupEnd();
         return $builder->orderBy('s.created_at', 'DESC')->limit(150)->get()->getResultArray();
@@ -279,8 +292,8 @@ class WaterworksService
 
     public function workOrder(int $serviceId): ?array
     {
-        $row = $this->db->table('waterworks_services s')->select('s.*, c.account_number, c.first_name, c.middle_name, c.last_name, c.organization_name, c.contact_number, c.purok, c.barangay, c.connection_type, c.meter_number')
-            ->join('waterworks_customers c', 'c.account_number = s.customer_id')->where('s.id', $serviceId)->get()->getRowArray();
+        $row = $this->db->table('waterworks_services s')->select('s.*, c.account_number, c.first_name, c.middle_name, c.last_name, c.organization_name, c.contact_number, c.purok, COALESCE(b.name, c.barangay) AS barangay, c.connection_type, c.meter_number', false)
+            ->join('waterworks_customers c', 'c.account_number = s.customer_id')->join('cims_barangays b', 'b.id = c.barangay_id', 'left')->where('s.id', $serviceId)->get()->getRowArray();
         if ($row === null) return null;
         $row['payments'] = $this->db->table('waterworks_work_order_payments')->where('service_id', $serviceId)->orderBy('id')->get()->getResultArray();
         $row['officers'] = $this->db->table('waterworks_officers')->orderBy('id')->get()->getResultArray();
