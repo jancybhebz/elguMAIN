@@ -3,7 +3,7 @@
 <div class="container-fluid px-3 px-md-4 py-3">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
         <div><div class="text-uppercase small text-secondary">CIMS · Citizen profile</div><h1 class="h3 mb-1"><?= esc(trim(implode(' ', array_filter([$citizen['first_name'],$citizen['middle_name'],$citizen['last_name'],$citizen['suffix']])))); ?></h1><div class="text-secondary"><?= esc($citizen['cid']); ?> · <?= esc(ucfirst($citizen['record_status'])); ?></div></div>
-        <div class="d-flex gap-2"><?php if ($canUpdate) : ?><a class="btn btn-outline-primary" href="<?= base_url('cims/citizens/' . $citizen['id'] . '/edit'); ?>">Edit</a><?php endif; ?><?php if ($canArchive) : ?><form method="post" action="<?= base_url('cims/citizens/' . $citizen['id'] . '/archive'); ?>" data-confirm="Archive this citizen record?"><?= csrf_field(); ?><button class="btn btn-outline-danger" type="submit">Archive</button></form><?php endif; ?></div>
+        <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="<?= base_url('cims/citizens/' . $citizen['id'] . '/card'); ?>">Print ID card</a><?php if ($canUpdate) : ?><a class="btn btn-outline-primary" href="<?= base_url('cims/citizens/' . $citizen['id'] . '/edit'); ?>">Edit</a><?php endif; ?><?php if ($canArchive) : ?><form method="post" action="<?= base_url('cims/citizens/' . $citizen['id'] . '/archive'); ?>" data-confirm="Archive this citizen record?"><?= csrf_field(); ?><button class="btn btn-outline-danger" type="submit">Archive</button></form><?php endif; ?></div>
     </div>
     <div class="row g-4">
         <div class="col-12 col-xl-7">

@@ -1,62 +1,29 @@
-# CIMS Implementation Notes
+# CIMS Citizens Registry
 
-This delivery extends the existing CI4 application with an internal citizen and household registry, identity workflows, a configurable citizen service portal, and initial operational workspaces for Phases 4–7. It reuses the current login and menu access system and CIMS action-level role permissions.
+The CI4 registry adapts the source project's CI3 `citizens` module to `elguMAIN`'s controllers, services, database schema, Bootstrap 5 views, session login, and role permissions. The current `cims_*` citizen and household tables remain the system of record, so existing registry data stays in place. The additive registry tools migration adds staged imports and CBMS collection tables without dropping prior CIMS data.
 
-## Install
+## Registry workflows
 
-1. Confirm the application is connected to a development or staging database and make a backup.
-2. Set the existing CI4 encryption key and separate random `CIMS_CONTACT_LOOKUP_KEY` and `CIMS_ID_LOOKUP_KEY` values of at least 32 characters. Citizen contact fields and external identity references are encrypted; keyed lookup digests support matching without storing plaintext identifiers.
-3. Apply CI4 migrations with `php spark migrate`.
-4. Run the idempotent reference/menu/permission seeder with `php spark db:seed CimsReferenceSeeder`.
-5. Grant the intended staff roles CIMS menu access through the existing Users → Role Access page, then grant their action permissions from CIMS → Registry → Role Permissions.
+- Citizen search, registration, profiles, updates, archival, verification, classifications, and printable municipal ID cards.
+- Household profiles and membership management, duplicate review, and separately authorized duplicate merges.
+- CSV citizen import preview, validation, manual review, and posting. Existing matching active citizens and repeated rows in a file are blocked from posting until resolved.
+- Filtered CSV export. Export columns exclude encrypted contact and identity values.
+- CBMS collection rounds and household observations with separate collection and review permissions.
+- Existing session-authenticated citizen and household APIs at `/api/v1/cims` remain available.
 
-The seeder grants the existing role ID 1 access and CIMS permissions and idempotently seeds Paete's nine barangays with their PSGC codes. It does not create roles, citizens, or programs.
+The port does not rely on CI3 HMVC, `Modules::run`, or the source application's taxpayer tables. Legacy portal, appointment, certificate, notification, assistance, survey, mapping, and integration endpoints are retired. Their existing database tables remain untouched for data retention. The idempotent seed updates CIMS navigation and removes the retired built-in submenu links while preserving unrelated custom CIMS links.
 
-## Features
+## Install and access
 
-- Database-backed dashboard counts and barangay/residency summaries.
-- Citizen registration, profile, edit, archival, contact and address history.
-- Household registration, membership, removal, transfer, head changes, archival, and event snapshots.
-- Configurable classification values and unverified citizen classification assignments.
-- Server-side DataTables and authenticated `/api/v1/cims` endpoints.
-- CIMS audit history and role permission management.
-- Staff identity verification, private document scan/review, duplicate triage, approved merge requests, encrypted identity references, and evidence-backed relationships.
-- Citizen portal account enrollment with email verification, staff-reviewed record linking, profile correction and privacy requests, documents, appointments, certificate requests, and notification preferences.
-- Opaque revocable CIMS QR credentials, QR appointment check-in, certificate templates and separately reviewed issuance, plus rate-limited public verification pages.
-- Email delivery queue with encrypted payloads and retries, dispatched by `php spark cims:notifications:dispatch [limit]`.
-- Phase 4 foundation: versioned survey publishing, enumerator assignment, validated answer submission with offline client UUID deduplication, and staff review decisions.
-- Phase 5 foundation: program setup, application submission, eligibility review, separate approval, bounded releases, and acknowledgment digests.
-- Phase 6 foundation: permission-gated restricted household coordinate capture.
-- Phase 7 foundation: idempotent event IDs, payload hashes, inbox/outbox queue records, failure retry, and audit entries.
+1. Confirm the configured database is the intended development or staging database and create a verified backup before deployment.
+2. Run `php spark migrate` to apply `2026-11-22-000008_CreateCimsRegistryTools`.
+3. Run `php spark db:seed CimsReferenceSeeder` to seed registry permissions and the supported CIMS navigation.
+4. Grant the intended staff roles access through Users → Role Access, then grant registry actions through CIMS → Role Permissions.
 
-## Phase 2 and 3 configuration
+Imports accept UTF-8 CSV files with `first_name`, `last_name`, and `barangay` headers. Barangay may be the configured name or official code. Optional columns are `middle_name`, `suffix`, `birth_date`, `birth_place`, `sex`, `civil_status`, `nationality`, `occupation`, `educational_attainment`, `residency_status`, `purok`, `street`, `house_no`, `building`, `landmark`, and `postal_code`. The default size cap is 10 MB (`CIMS_IMPORT_MAX_MB`) and each batch is limited to 5,000 rows.
 
-All public features default to disabled. `CIMS_ENABLED` enables the module. Before enabling portal enrollment, configure `CIMS_PUBLIC_PORTAL_ENABLED=true`, an existing low-privilege `CIMS_PORTAL_ROLE_ID` (ID must be greater than 1), a valid `CIMS_PUBLIC_BASE_URL`, the CI4 encryption key, SMTP, and `CIMS_MAIL_ENABLED=true`. Require HTTPS in production. Citizen accounts cannot access records until email is verified and staff approve each record link after identity review.
+## API and limits
 
-Set `CIMS_PRIVATE_STORAGE_PATH` to a directory outside the public web root. Uploaded evidence is private, limited by `CIMS_DOCUMENT_MAX_MB`, signature-checked, and withheld from download until a staff scanner records a clean result and a separate reviewer approves it. The scanner attestation records a tool name; it is not a substitute for configuring an actual malware scanner or quarantine process.
+See [API_REFERENCE.md](API_REFERENCE.md). Registry APIs continue to require the existing authenticated session, route permissions, and CSRF protection for mutations. The server-side DataTables list responses retain their existing shape.
 
-QR cards require `CIMS_QR_ENABLED=true`, a random `CIMS_QR_SIGNING_KEY` of at least 32 characters, and an optional `CIMS_QR_KEY_ID`. Certificate verification also requires `CIMS_CERTIFICATE_VERIFY_ENABLED=true`. Public verification reveals only the minimum credential result and applies per-IP rate limits. The municipal CIMS card is not a PhilSys ID.
-
-Certificate types remain inactive unless a role with `cims.certificates.activate` activates them. Request review and issuance are separate permissions, and the service enforces separate reviewers/issuers. Appointment slots use Manila local time in staff forms and store UTC. SMS delivery and third-party API clients remain disabled pending provider credentials, client provisioning, scopes, and a sync worker.
-
-After migrations are applied, run `php spark db:seed CimsReferenceSeeder`, grant intended role access and permissions, configure services with approved templates and operating procedures, then run the focused CIMS test suite against the test database before using real data. Do not use `.env` production credentials in local test runs.
-
-## API
-
-See [API_REFERENCE.md](API_REFERENCE.md). Session authentication and the application CSRF protection are required. DataTables list endpoints use the native DataTables request and response format.
-
-## Phase 4–7 operational limits
-
-Apply the additive `2026-11-22-000007_CreateCimsPhasesFourToSeven` migration and rerun `php spark db:seed CimsReferenceSeeder` to provision Phase 4–7 tables, role permissions, and submenu entries. Assign permissions through the existing CIMS Role Permissions page.
-
-Survey capture currently accepts a single online submission (or a client UUID for duplicate detection); it does not cache encrypted drafts, register devices, implement batch synchronization, or resolve conflicts. Questionnaire alignment is configurable and does not assert PSA certification or formal CBMS compatibility.
-
-Assistance decisions and releases are traceable but do not replace municipal accounting, fund checks, program eligibility rules, payout integration, or legally approved acknowledgments. Reviewer and approver must be separate accounts.
-
-Mapping records precise household coordinates behind `cims.gis.view` and `cims.gis.manage`. There is no interactive tile map, public map, location generalization, aggregate dashboard, or export. Do not capture coordinates without an approved purpose and privacy notice.
-
-Integration events can be queued and retried from the staff workspace, but no API client issuance, bearer authentication, field-scoped API, background delivery worker, signature verification, or reconciliation protocol is enabled. Use approved test data until those controls are implemented.
-
-## Existing operational limits
-
-This implementation is not production sign-off for the full 26-area specification. Do not load real records until deployment versions, encryption, access purpose, privacy governance, scanner operations, backup/restore, Phase 4–7 controls, and UAT have been approved.
+The printable municipal ID view uses the existing CID; an optional separately configured QR credential can be issued from the citizen profile. Neither card is a PhilSys National ID. CBMS round/questionnaire compatibility must be reviewed with the municipality before treating collected observations as official CBMS submissions.

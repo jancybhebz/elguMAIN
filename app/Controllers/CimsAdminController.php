@@ -25,6 +25,9 @@ class CimsAdminController extends BaseController
     {
         return view('cims/dashboard', array_merge($this->data, [
             'title' => 'CIMS Dashboard', 'stats' => $this->registry->dashboardStats(),
+            'canViewImports' => $this->hasPermission('cims.citizens.view'),
+            'canViewCbms' => $this->hasPermission('cims.cbms.view'),
+            'canViewDuplicates' => $this->hasPermission('cims.identity.duplicates.view'),
         ]));
     }
 
@@ -33,6 +36,7 @@ class CimsAdminController extends BaseController
         return view('cims/citizens', array_merge($this->data, [
             'title' => 'Citizen Registry', 'canCreate' => $this->hasPermission('cims.citizens.create'),
             'canUpdate' => $this->hasPermission('cims.citizens.update'), 'canArchive' => $this->hasPermission('cims.citizens.archive'),
+            'canExport' => $this->hasPermission('cims.exports.manage'), 'canImport' => $this->hasPermission('cims.imports.manage'),
         ]));
     }
 

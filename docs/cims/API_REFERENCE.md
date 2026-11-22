@@ -29,4 +29,4 @@ Non-DataTables responses use:
 {"success":true,"data":{},"meta":{"request_id":"...","version":"v1"}}
 ```
 
-Errors use `success:false`, a stable error code/message, and an HTTP status. List sort columns are selected from server-side allowlists. Public QR and portal endpoints are not implemented in Phase 1.
+Errors use `success:false`, a stable error code/message, and an HTTP status. List sort columns are selected from server-side allowlists. Public citizen QR verification remains available at `/cims/verify/{token}` when enabled. Citizen portal, appointment, and certificate endpoints have been retired from the registry replacement.

@@ -7,7 +7,7 @@ class Auth extends BaseController
     public function index()
     {
         if ($this->session->get('isLoggedIn') === true) {
-            return redirect()->to(base_url($this->homeForRole((int) $this->session->get('role'))));
+            return redirect()->to(base_url($this->homeForRole()));
         }
 
         if (! $this->request->is('post')) {
@@ -33,15 +33,6 @@ class Auth extends BaseController
             return redirect()->to(base_url('login'))->withInput();
         }
 
-        $portalRoleId = (int) env('CIMS_PORTAL_ROLE_ID', 0);
-        if ($portalRoleId > 1 && (int) $user['role'] === $portalRoleId) {
-            if (! $this->db()->tableExists('cims_portal_email_verifications')
-                || ! (new \App\Services\Cims\CimsPortalService())->emailVerified((int) $user['userID'])) {
-                $this->session->setFlashdata('notif_error', 'Verify your email before signing in to the citizen portal.');
-                return redirect()->to(base_url('login'));
-            }
-        }
-
         $this->session->regenerate(true);
         $this->session->set([
             'userID'      => (int) $user['userID'],
@@ -50,7 +41,7 @@ class Auth extends BaseController
             'isLoggedIn'  => true,
         ]);
 
-        return redirect()->to(base_url($this->homeForRole((int) $user['role'])));
+        return redirect()->to(base_url($this->homeForRole()));
     }
 
     public function logout()
@@ -67,14 +58,8 @@ class Auth extends BaseController
         ])));
     }
 
-    private function homeForRole(int $roleId): string
+    private function homeForRole(): string
     {
-        $portalRoleId = (int) env('CIMS_PORTAL_ROLE_ID', 0);
-        return $portalRoleId > 1 && $roleId === $portalRoleId ? 'citizen-portal' : 'dashboard';
-    }
-
-    private function db()
-    {
-        return db_connect();
+        return 'dashboard';
     }
 }

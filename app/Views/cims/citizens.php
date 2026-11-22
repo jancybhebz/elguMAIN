@@ -3,7 +3,7 @@
 <div class="container-fluid px-3 px-md-4 py-3">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div><div class="text-uppercase small text-secondary">CIMS</div><h1 class="h3 mb-0">Citizen Registry</h1></div>
-        <?php if ($canCreate) : ?><a class="btn btn-primary" href="<?= base_url('cims/citizens/new'); ?>">Register citizen</a><?php endif; ?>
+        <div class="d-flex flex-wrap gap-2"><?php if ($canImport) : ?><a class="btn btn-outline-secondary" href="<?= base_url('cims/imports'); ?>">Imports</a><?php endif; ?><?php if ($canExport) : ?><a id="export-citizens" class="btn btn-outline-secondary" href="<?= base_url('cims/citizens/export'); ?>">Export CSV</a><?php endif; ?><?php if ($canCreate) : ?><a class="btn btn-primary" href="<?= base_url('cims/citizens/new'); ?>">Register citizen</a><?php endif; ?></div>
     </div>
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
         <select id="filter-residency" class="form-select" style="max-width:200px" aria-label="Filter by residency"><option value="">All residency statuses</option><option value="permanent">Permanent</option><option value="temporary">Temporary</option><option value="non_resident">Non-resident</option></select>
@@ -39,6 +39,15 @@ $(function () {
         ]
     });
     $('#filter-residency,#filter-verification,#filter-barangay').on('change', function(){ table.ajax.reload(); });
+    $('#export-citizens').on('click', function (event) {
+        event.preventDefault();
+        const url = new URL(this.href, window.location.origin);
+        url.searchParams.set('search', table.search());
+        url.searchParams.set('residency_status', $('#filter-residency').val());
+        url.searchParams.set('verification_status', $('#filter-verification').val());
+        url.searchParams.set('barangay_id', $('#filter-barangay').val());
+        window.location.assign(url.toString());
+    });
 });
 </script>
 <?= $this->endSection(); ?>

@@ -81,8 +81,8 @@ class Filters extends BaseFilters
      */
     public array $globals = [
         'before' => [
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'citizen-portal/register', 'citizen-portal/verify-email/*', 'cims/verify/*', 'cims/certificates/verify/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'citizen-portal/register', 'citizen-portal/verify-email/*', 'cims/verify/*', 'cims/certificates/verify/*']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'cims/verify/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'cims/verify/*']],
             'csrf',
             // 'invalidchars',
         ],

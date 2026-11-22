@@ -19,6 +19,11 @@ class CimsReferenceSeeder extends Seeder
         'cims.classifications.manage' => 'Assign citizen classifications',
         'cims.permissions.manage' => 'Manage CIMS role permissions',
         'cims.audit.view' => 'View CIMS audit history',
+        'cims.imports.manage' => 'Stage, validate and post citizen CSV imports',
+        'cims.exports.manage' => 'Export filtered citizen registry data',
+        'cims.cbms.view' => 'View CBMS rounds and household observations',
+        'cims.cbms.manage' => 'Create CBMS rounds and collect household observations',
+        'cims.cbms.review' => 'Review CBMS household observations',
         'cims.verification.view' => 'View the citizen verification queue',
         'cims.verification.review' => 'Review citizen verification requests',
         'cims.documents.view' => 'View document review metadata and approved files',
@@ -36,29 +41,7 @@ class CimsReferenceSeeder extends Seeder
         'cims.relationships.view' => 'View citizen relationships',
         'cims.relationships.manage' => 'Record citizen relationships',
         'cims.relationships.review' => 'Verify citizen relationships',
-        'cims.portal.links.review' => 'Review citizen portal account link requests',
-        'cims.portal.requests.review' => 'Review portal profile and data requests',
         'cims.qr.manage' => 'Issue and revoke CIMS QR credentials',
-        'cims.certificates.view' => 'View certificate requests and issuance ledger',
-        'cims.certificates.manage' => 'Configure approved certificate types and templates',
-        'cims.certificates.approve' => 'Approve or reject certificate requests',
-        'cims.certificates.issue' => 'Issue and revoke approved certificates',
-        'cims.certificates.activate' => 'Activate certificate types approved by their issuing office',
-        'cims.appointments.view' => 'View appointment schedules and bookings',
-        'cims.appointments.manage' => 'Manage appointment bookings and check-ins',
-        'cims.appointments.configure' => 'Configure appointment services and slots',
-        'cims.notifications.manage' => 'View notification delivery status',
-        'cims.surveys.manage' => 'Build and assign household surveys',
-        'cims.surveys.collect' => 'Collect and submit assigned household surveys',
-        'cims.surveys.review' => 'Review submitted household surveys',
-        'cims.assistance.manage' => 'Configure social assistance programs',
-        'cims.assistance.apply' => 'Submit social assistance applications',
-        'cims.assistance.review' => 'Review assistance applications',
-        'cims.assistance.approve' => 'Approve assistance applications',
-        'cims.assistance.release' => 'Record approved assistance releases',
-        'cims.gis.view' => 'View restricted household mapping data',
-        'cims.gis.manage' => 'Record and correct restricted household locations',
-        'cims.integration.manage' => 'Manage integration clients and event reconciliation',
     ];
 
     public function run()
@@ -106,6 +89,7 @@ class CimsReferenceSeeder extends Seeder
                     $permissionIds[$code] = (int) $permission['id'];
                 }
             }
+            $this->removeRetiredPermissions();
 
             $category = $this->db->table('user_menu_category')->where('menu_category', 'CIMS')->get()->getRowArray();
             if ($category === null) {
@@ -123,14 +107,13 @@ class CimsReferenceSeeder extends Seeder
             } else {
                 $menuId = (int) $menu['id'];
             }
+            $this->removeRetiredSubmenus($menuId);
             $hasAdministratorRole = $this->db->table('user_role')->where('id', 1)->countAllResults() > 0;
             foreach ([
                 'dashboard' => 'Dashboard', 'citizens' => 'Citizen Registry', 'households' => 'Households',
                 'classifications' => 'Classifications', 'permissions' => 'Role Permissions', 'audit' => 'Audit Log',
                 'verification' => 'Verification Queue', 'documents' => 'Supporting Documents', 'duplicates' => 'Duplicate Review',
-                'merges' => 'Merge Review', 'relationship-review' => 'Relationship Review', 'portal-links' => 'Portal Link Review',
-                'portal-requests' => 'Portal Requests', 'certificates' => 'Certificates', 'appointments' => 'Appointments', 'notifications' => 'Notifications',
-                'surveys' => 'Field Surveys', 'assistance' => 'Social Assistance', 'assistance/mine' => 'My Applications', 'mapping' => 'Household Mapping', 'integrations' => 'Integrations',
+                'merges' => 'Merge Review', 'imports' => 'Citizen Imports', 'cbms' => 'CBMS Rounds',
             ] as $url => $title) {
                 $submenu = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => $url])->get()->getRowArray();
                 if ($submenu === null) {
@@ -200,5 +183,32 @@ class CimsReferenceSeeder extends Seeder
                 'role_id' => $roleId, 'menu_category_id' => null, 'menu_id' => null, 'submenu_id' => null, $column => $id,
             ]);
         }
+    }
+
+    private function removeRetiredSubmenus(int $menuId): void
+    {
+        $retired = ['portal-links', 'portal-requests', 'certificates', 'appointments', 'notifications', 'surveys', 'assistance', 'assistance/mine', 'mapping', 'integrations', 'relationship-review'];
+        $query = $this->db->table('user_submenu')->select('id')->where('menu', $menuId)->whereIn('url', $retired)->get();
+        $ids = array_map('intval', array_column($query->getResultArray(), 'id'));
+        if ($ids === []) return;
+        $this->db->table('user_access')->whereIn('submenu_id', $ids)->delete();
+        $this->db->table('user_submenu')->whereIn('id', $ids)->delete();
+    }
+
+    private function removeRetiredPermissions(): void
+    {
+        $retired = [
+            'cims.portal.links.review', 'cims.portal.requests.review',
+            'cims.certificates.view', 'cims.certificates.manage', 'cims.certificates.approve', 'cims.certificates.issue', 'cims.certificates.activate',
+            'cims.appointments.view', 'cims.appointments.manage', 'cims.appointments.configure', 'cims.notifications.manage',
+            'cims.surveys.manage', 'cims.surveys.collect', 'cims.surveys.review',
+            'cims.assistance.manage', 'cims.assistance.apply', 'cims.assistance.review', 'cims.assistance.approve', 'cims.assistance.release',
+            'cims.gis.view', 'cims.gis.manage', 'cims.integration.manage',
+        ];
+        $rows = $this->db->table('cims_permissions')->select('id')->whereIn('permission_code', $retired)->get()->getResultArray();
+        $ids = array_map('intval', array_column($rows, 'id'));
+        if ($ids === []) return;
+        $this->db->table('cims_role_permissions')->whereIn('permission_id', $ids)->delete();
+        $this->db->table('cims_permissions')->whereIn('id', $ids)->delete();
     }
 }

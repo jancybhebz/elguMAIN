@@ -55,6 +55,18 @@ class CimsRegistryModel
         return ['draw' => $draw, 'recordsTotal' => $recordsTotal, 'recordsFiltered' => (int) $filtered, 'data' => $rows];
     }
 
+    /** Return a deliberately limited export projection; encrypted contacts and identifiers are never exported. */
+    public function citizensForExport(array $request = []): array
+    {
+        $builder = $this->db->table('cims_citizens c')->select('c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.birth_date, c.sex, c.civil_status, c.nationality, c.occupation, c.educational_attainment, c.residency_status, c.verification_status, c.record_status, b.name AS barangay, h.household_no')
+            ->join('cims_citizen_addresses ca', 'ca.citizen_id = c.id AND ca.is_current = 1', 'left')
+            ->join('cims_addresses a', 'a.id = ca.address_id', 'left')->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
+            ->join('cims_household_members hm', 'hm.citizen_id = c.id AND hm.is_primary = 1 AND hm.left_at IS NULL', 'left')
+            ->join('cims_households h', "h.id = hm.household_id AND h.status = 'active'", 'left')->where('c.record_status', 'active');
+        $this->applyCitizenFilters($builder, $request);
+        return $builder->orderBy('c.last_name')->orderBy('c.first_name')->get()->getResultArray();
+    }
+
     public function citizen(int $id): ?array
     {
         $citizen = $this->db->table('cims_citizens c')->select('c.*, a.purok, a.street, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province, a.barangay_id, b.name AS barangay_name')

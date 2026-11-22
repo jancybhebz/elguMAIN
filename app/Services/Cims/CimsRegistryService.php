@@ -19,9 +19,12 @@ class CimsRegistryService
         $this->audit = new CimsAuditService($this->db);
     }
 
-    public function registerCitizen(array $input, int $actorId): int
+    public function registerCitizen(array $input, int $actorId, string $recordSource = 'admin'): int
     {
         $this->validateCitizen($input);
+        if (! in_array($recordSource, ['admin', 'import'], true)) {
+            throw new InvalidArgumentException('Choose a valid citizen record source.');
+        }
         $this->db->transBegin();
         try {
             $now = gmdate('Y-m-d H:i:s');
@@ -42,7 +45,7 @@ class CimsRegistryService
                 'occupation' => $this->nullable($input['occupation'] ?? null),
                 'educational_attainment' => $this->nullable($input['educational_attainment'] ?? null),
                 'residency_status' => $input['residency_status'] ?? 'permanent',
-                'record_source' => 'admin',
+                'record_source' => $recordSource,
                 'created_by' => $actorId,
                 'updated_by' => $actorId,
                 'created_at' => $now,

@@ -1,6 +1,7 @@
 <?php
 
 use App\Database\Migrations\CreateCimsRegistry;
+use App\Database\Migrations\CreateCimsRegistryTools;
 use App\Database\Migrations\UserManagement;
 use App\Database\Seeds\CimsReferenceSeeder;
 use App\Services\Cims\CitizenNumberService;
@@ -19,7 +20,7 @@ final class CimsRegistryTest extends CIUnitTestCase
         require_once APPPATH . 'Database/Migrations/2025-06-15-114014_UserManagement.php';
         require_once APPPATH . 'Database/Migrations/2026-11-22-000004_CreateCimsRegistry.php';
         $this->testDb = db_connect('tests');
-        foreach (['cims_role_permissions','cims_permissions','cims_audit_logs','cims_number_sequences','cims_citizen_classifications','cims_household_history','cims_household_profiles','cims_household_members','cims_households','cims_citizen_addresses','cims_citizen_contacts','cims_citizens','cims_addresses','cims_classifications','cims_classification_groups','cims_barangays','user_access','user_submenu','user_menu','user_menu_category','users','user_role'] as $table) {
+        foreach (['cims_cbms_observations','cims_cbms_rounds','cims_import_rows','cims_import_batches','cims_role_permissions','cims_permissions','cims_audit_logs','cims_number_sequences','cims_citizen_classifications','cims_household_history','cims_household_profiles','cims_household_members','cims_households','cims_citizen_addresses','cims_citizen_contacts','cims_citizens','cims_addresses','cims_classifications','cims_classification_groups','cims_barangays','user_access','user_submenu','user_menu','user_menu_category','users','user_role'] as $table) {
             $this->testDb->query('DROP TABLE IF EXISTS ' . $this->testDb->escapeIdentifiers($this->testDb->prefixTable($table)));
         }
         (new UserManagement(\Config\Database::forge('tests')))->up();
@@ -30,12 +31,14 @@ final class CimsRegistryTest extends CIUnitTestCase
             'created_at' => gmdate('Y-m-d H:i:s'), 'updated_at' => gmdate('Y-m-d H:i:s'),
         ]);
         (new CreateCimsRegistry(\Config\Database::forge('tests')))->up();
+        require_once APPPATH . 'Database/Migrations/2026-11-22-000008_CreateCimsRegistryTools.php';
+        (new CreateCimsRegistryTools(\Config\Database::forge('tests')))->up();
         (new CimsReferenceSeeder(new \Config\Database(), $this->testDb))->run();
     }
 
     protected function tearDown(): void
     {
-        foreach (['cims_role_permissions','cims_permissions','cims_audit_logs','cims_number_sequences','cims_citizen_classifications','cims_household_history','cims_household_profiles','cims_household_members','cims_households','cims_citizen_addresses','cims_citizen_contacts','cims_citizens','cims_addresses','cims_classifications','cims_classification_groups','cims_barangays','user_access','user_submenu','user_menu','user_menu_category','users','user_role'] as $table) {
+        foreach (['cims_cbms_observations','cims_cbms_rounds','cims_import_rows','cims_import_batches','cims_role_permissions','cims_permissions','cims_audit_logs','cims_number_sequences','cims_citizen_classifications','cims_household_history','cims_household_profiles','cims_household_members','cims_households','cims_citizen_addresses','cims_citizen_contacts','cims_citizens','cims_addresses','cims_classifications','cims_classification_groups','cims_barangays','user_access','user_submenu','user_menu','user_menu_category','users','user_role'] as $table) {
             $this->testDb->query('DROP TABLE IF EXISTS ' . $this->testDb->escapeIdentifiers($this->testDb->prefixTable($table)));
         }
         parent::tearDown();
@@ -59,6 +62,27 @@ final class CimsRegistryTest extends CIUnitTestCase
         $this->assertSame(9, $this->testDb->table('cims_barangays')->countAllResults());
         $this->assertSame(9, $this->testDb->table('cims_barangays')->where('active', 1)->countAllResults());
         $this->assertSame('0403418001', $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray()['official_code']);
+    }
+
+    public function testSeederRemovesRetiredBuiltInNavigationAndPermissionsOnly(): void
+    {
+        $this->testDb->table('cims_permissions')->insert(['permission_code' => 'cims.appointments.view', 'description' => 'Old appointment access']);
+        $permissionId = (int) $this->testDb->insertID();
+        $this->testDb->table('cims_role_permissions')->insert(['role_id' => 1, 'permission_id' => $permissionId, 'created_at' => gmdate('Y-m-d H:i:s')]);
+        $menuId = (int) $this->testDb->table('user_menu')->where('url', 'cims')->get()->getRowArray()['id'];
+        $this->testDb->table('user_submenu')->insert(['menu' => $menuId, 'title' => 'Appointments', 'url' => 'appointments']);
+        $retiredSubmenuId = (int) $this->testDb->insertID();
+        $this->testDb->table('user_access')->insert(['role_id' => 1, 'submenu_id' => $retiredSubmenuId]);
+        $this->testDb->table('user_submenu')->insert(['menu' => $menuId, 'title' => 'Custom reports', 'url' => 'local-reports']);
+        $customSubmenuId = (int) $this->testDb->insertID();
+
+        (new CimsReferenceSeeder(new \Config\Database(), $this->testDb))->run();
+
+        $this->assertSame(0, $this->testDb->table('cims_permissions')->where('permission_code', 'cims.appointments.view')->countAllResults());
+        $this->assertSame(0, $this->testDb->table('cims_role_permissions')->where('permission_id', $permissionId)->countAllResults());
+        $this->assertSame(0, $this->testDb->table('user_submenu')->where('id', $retiredSubmenuId)->countAllResults());
+        $this->assertSame(0, $this->testDb->table('user_access')->where('submenu_id', $retiredSubmenuId)->countAllResults());
+        $this->assertSame(1, $this->testDb->table('user_submenu')->where('id', $customSubmenuId)->countAllResults());
     }
 
     public function testCitizenRegistrationAndHouseholdTransferKeepStableIdsAndHistory(): void
@@ -169,5 +193,70 @@ final class CimsRegistryTest extends CIUnitTestCase
         }
         $this->assertSame(1, $this->testDb->table('cims_citizens')->countAllResults());
         $this->assertTrue($this->testDb->tableExists('cims_citizens'));
+    }
+
+    public function testCsvImportStagesRowsAndPostsOnlyValidCitizenRecords(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'cims-import-');
+        $stream = fopen($file, 'wb');
+        fputcsv($stream, ['first_name', 'middle_name', 'last_name', 'birth_date', 'residency_status', 'barangay']);
+        fputcsv($stream, ['Lea', '', 'Cruz', '1990-04-12', 'permanent', 'Bagumbayan']);
+        fputcsv($stream, ['', '', 'NoName', '', 'permanent', 'Bagumbayan']);
+        fputcsv($stream, ['Lea', '', 'Cruz', '1990-04-12', 'permanent', 'Bagumbayan']);
+        fclose($stream);
+
+        try {
+            $service = new \App\Services\Cims\CimsCitizenImportService($this->testDb, new CimsRegistryService($this->testDb));
+            $batchId = $service->stage($file, 'citizens.csv', 1);
+            $batch = $service->batch($batchId);
+            $this->assertSame(3, (int) $batch['row_count']);
+            $this->assertSame(1, (int) $batch['valid_count']);
+            $this->assertSame(2, (int) $batch['invalid_count']);
+            $this->assertSame(1, $service->post($batchId, 1));
+            $this->assertSame('posted', $this->testDb->table('cims_import_batches')->where('id', $batchId)->get()->getRowArray()['status']);
+            $citizen = $this->testDb->table('cims_citizens')->where('first_name', 'Lea')->where('last_name', 'Cruz')->get()->getRowArray();
+            $this->assertNotNull($citizen);
+            $this->assertSame('import', $citizen['record_source']);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testCbmsRoundsAndObservationsAreAuditedAndReviewable(): void
+    {
+        $registry = new CimsRegistryService($this->testDb);
+        $barangayId = (int) $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray()['id'];
+        $citizenId = $registry->registerCitizen(['first_name' => 'Nora', 'last_name' => 'Dela Cruz', 'barangay_id' => $barangayId], 1);
+        $householdId = $registry->createHousehold(['reference_label' => 'CBMS household', 'head_citizen_id' => $citizenId, 'barangay_id' => $barangayId], 1);
+        $service = new \App\Services\Cims\CimsCbmsService($this->testDb);
+        $roundId = $service->createRound(['round_code' => 'CBMS-26', 'name' => '2026 Household Survey', 'collection_date' => '2026-11-22', 'barangay_id' => $barangayId], 1);
+        $service->saveObservation($roundId, ['household_id' => $householdId, 'indicator_code' => 'WATER_SOURCE', 'value_text' => 'Piped water'], 1);
+        $observation = $this->testDb->table('cims_cbms_observations')->where('round_id', $roundId)->get()->getRowArray();
+        $this->assertSame('unverified', $observation['verification_status']);
+        $service->reviewObservation((int) $observation['id'], 'verified', 1);
+        $this->assertSame('verified', $this->testDb->table('cims_cbms_observations')->where('id', $observation['id'])->get()->getRowArray()['verification_status']);
+        $this->assertSame(2, $this->testDb->table('cims_audit_logs')->where('subject_type', 'cbms_observation')->countAllResults());
+        $service->closeRound($roundId, 1);
+        $this->assertSame('closed', $this->testDb->table('cims_cbms_rounds')->where('id', $roundId)->get()->getRowArray()['status']);
+        try {
+            $service->saveObservation($roundId, ['household_id' => $householdId, 'indicator_code' => 'POWER', 'value_text' => 'Yes'], 1);
+            $this->fail('Closed rounds must reject observations.');
+        } catch (\DomainException $exception) {
+            $this->assertStringContainsString('closed', $exception->getMessage());
+        }
+        $this->assertSame(2, $this->testDb->table('cims_audit_logs')->where('subject_type', 'cbms_round')->countAllResults());
+    }
+
+    public function testCitizenExportHonorsFiltersAndOmitsContactValues(): void
+    {
+        $registry = new CimsRegistryService($this->testDb);
+        $barangayId = (int) $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray()['id'];
+        $registry->registerCitizen(['first_name' => 'Exported', 'last_name' => 'Citizen', 'residency_status' => 'temporary', 'barangay_id' => $barangayId], 1);
+        $registry->registerCitizen(['first_name' => 'Other', 'last_name' => 'Citizen', 'residency_status' => 'permanent', 'barangay_id' => $barangayId], 1);
+        $rows = (new CimsRegistryModel($this->testDb))->citizensForExport(['residency_status' => 'temporary']);
+        $this->assertCount(1, $rows);
+        $this->assertSame('Exported', $rows[0]['first_name']);
+        $this->assertArrayNotHasKey('contact_value', $rows[0]);
+        $this->assertArrayNotHasKey('value_encrypted', $rows[0]);
     }
 }
