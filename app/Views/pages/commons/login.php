@@ -39,11 +39,11 @@
                                         <?= csrf_field(); ?>
                                         <div class="mb-3">
                                             <label class="form-label">Email</label>
-                                            <input class="form-control form-control-lg" type="email" name="inputEmail" placeholder="Enter your email" />
+                                            <input class="form-control form-control-lg" type="email" name="inputEmail" placeholder="Enter your email" autocomplete="username" />
                                         </div>
                                         <div class="mb-3">
                                             <label class="form-label">Password</label>
-                                            <input class="form-control form-control-lg" type="password" name="inputPassword" placeholder="Enter your password" />
+                                            <input class="form-control form-control-lg" type="password" name="inputPassword" placeholder="Enter your password" autocomplete="current-password" />
                                             <small>
                                             </small>
                                         </div>

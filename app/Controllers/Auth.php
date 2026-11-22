@@ -10,7 +10,7 @@ class Auth extends BaseController
             return redirect()->to(base_url('dashboard'));
         }
 
-        if ($this->request->getMethod() !== 'post') {
+        if (! $this->request->is('post')) {
             return view('pages/commons/login', ['title' => 'Sign in']);
         }
 
