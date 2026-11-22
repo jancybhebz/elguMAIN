@@ -16,7 +16,7 @@ class BusinessPermitService
         'business_address' => 'Business Address', 'owner_address' => 'Address of the Owner', 'application_date' => 'Application Date',
         'application_type' => 'Type of Application', 'tax_year' => 'Tax Year', 'capital_investment' => 'Capital Investment', 'gross_sales' => 'Gross Sales',
         'mode_of_payment' => 'Mode of Payment', 'type_of_business' => 'Type of Business', 'total_amount_paid' => 'Total Amount Paid',
-        'or_number' => 'O.R. Number', 'or_date' => 'O.R. Date', 'tin' => 'TIN', 'registration_no' => 'Registration No.',
+        'or_number' => 'O.R. Number', 'or_date' => 'O.R. Date', 'or_date_2' => 'O.R. Date 2', 'or_date_3' => 'O.R. Date 3', 'or_date_4' => 'O.R. Date 4', 'tin' => 'TIN', 'registration_no' => 'Registration No.',
         'male_employees' => 'No of Male Employee', 'female_employees' => 'No of Female Employee', 'employee_count' => 'No of Employee',
         'contact_number' => 'Contact Number', 'email_address' => 'Email Address', 'nature_of_business' => 'Nature of Business', 'remarks' => 'Remarks',
         'plate_no' => 'Plate No.', 'application_method' => 'Application Method', 'date_issued' => 'Date Issued',
@@ -26,7 +26,7 @@ class BusinessPermitService
         'valid_until' => 'Valid Until', 'trade_name' => 'Trade Name',
     ];
     private const NUMERIC = ['capital_investment', 'gross_sales', 'total_amount_paid', 'male_employees', 'female_employees', 'employee_count', 'business_area', 'floor_area', 'gross_sales_essential', 'gross_sales_non_essential', 'surcharge', 'interest'];
-    private const DATE_FIELDS = ['application_date', 'or_date', 'date_issued', 'valid_until'];
+    private const DATE_FIELDS = ['application_date', 'or_date', 'or_date_2', 'or_date_3', 'or_date_4', 'date_issued', 'valid_until'];
     private const TYPES = ['compliance', 'case', 'notice', 'issuance'];
     private BaseConnection $db;
 
@@ -224,13 +224,39 @@ class BusinessPermitService
     private function mapHeaders(array $headers): array
     {
         $lookup = []; foreach (self::FIELDS as $key => $label) { $lookup[$this->normalizeHeader($label)] = $key; $lookup[$this->normalizeHeader($key)] = $key; }
-        $mapped = []; foreach ($headers as $i => $header) { $normalized = $this->normalizeHeader((string) $header); if (isset($lookup[$normalized])) $mapped[$i] = $lookup[$normalized]; }
+        $mapped = []; $orDateColumn = 0;
+        foreach ($headers as $i => $header) {
+            $normalized = $this->normalizeHeader((string) $header);
+            if ($normalized === 'ordate') {
+                $orDateColumn++;
+                $mapped[$i] = $orDateColumn <= 4 ? ($orDateColumn === 1 ? 'or_date' : 'or_date_' . $orDateColumn) : 'or_date_overflow';
+                continue;
+            }
+            if (preg_match('/^ordate([1-9][0-9]*)$/', $normalized, $match) === 1) {
+                $number = (int) $match[1];
+                $mapped[$i] = $number <= 4 ? ($number === 1 ? 'or_date' : 'or_date_' . $number) : 'or_date_overflow';
+                continue;
+            }
+            if (isset($lookup[$normalized])) $mapped[$i] = $lookup[$normalized];
+        }
         if (! in_array('business_identification_number', $mapped, true) || ! in_array('business_name', $mapped, true)) throw new InvalidArgumentException('The header row must include Business Identification Number and Business Name.');
         return $mapped;
     }
     private function mapValues(array $mapped, array $values): array
     {
-        $row = array_fill_keys(array_keys(self::FIELDS), ''); foreach ($mapped as $i => $key) { $value = trim((string) ($values[$i] ?? '')); if ($value !== '' && in_array($key, self::DATE_FIELDS, true)) $value = $this->normalizeDate($value); $row[$key] = $value; }
+        $row = array_fill_keys(array_keys(self::FIELDS), '');
+        foreach ($mapped as $i => $key) {
+            $value = trim((string) ($values[$i] ?? ''));
+            if ($key === 'or_date' && preg_match('/[;|\r\n]/', $value) === 1) {
+                $dates = array_values(array_filter(array_map('trim', preg_split('/[;|\r\n]+/', $value) ?: []), static fn ($date) => $date !== ''));
+                foreach (array_slice($dates, 0, 4) as $dateIndex => $date) $row[$dateIndex === 0 ? 'or_date' : 'or_date_' . ($dateIndex + 1)] = $this->normalizeDate($date);
+                if (count($dates) > 4) $row['or_date_overflow'] = (string) (count($dates) - 4);
+                continue;
+            }
+            if ($key === 'or_date_overflow') { if ($value !== '') $row['or_date_overflow'] = $value; continue; }
+            if ($value !== '' && in_array($key, self::DATE_FIELDS, true)) $value = $this->normalizeDate($value);
+            $row[$key] = $value;
+        }
         return $row;
     }
     private function validateRow(array &$row): array
@@ -239,6 +265,10 @@ class BusinessPermitService
         if (trim((string) ($row['business_name'] ?? '')) === '') $errors[] = 'Business Name is required.';
         foreach (self::NUMERIC as $field) { $value = trim((string) ($row[$field] ?? '')); if ($value === '') continue; $normalized = str_replace([',', '₱', ' '], '', $value); if (! is_numeric($normalized) || (float) $normalized < 0) $errors[] = self::FIELDS[$field] . ' must be a non-negative number.'; else $row[$field] = $normalized; }
         foreach (self::DATE_FIELDS as $field) { $value = trim((string) ($row[$field] ?? '')); if ($value === '') continue; $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value); if ($date === false || $date->format('Y-m-d') !== $value) $errors[] = self::FIELDS[$field] . ' must be a valid date (YYYY-MM-DD).'; }
+        $orDates = array_filter(array_map(static fn ($field) => trim((string) ($row[$field] ?? '')), ['or_date', 'or_date_2', 'or_date_3', 'or_date_4']), static fn ($date) => $date !== '');
+        $paymentMode = strtolower((string) preg_replace('/[^a-z0-9]+/i', '', (string) ($row['mode_of_payment'] ?? '')));
+        $maxOrDates = str_contains($paymentMode, 'quarter') ? 4 : ((str_contains($paymentMode, 'biannual') || str_contains($paymentMode, 'semiannual')) ? 2 : 1);
+        if (isset($row['or_date_overflow']) || count($orDates) > $maxOrDates) $errors[] = match ($maxOrDates) { 4 => 'Quarterly mode supports up to four O.R. Dates.', 2 => 'Bi-annual mode supports up to two O.R. Dates.', default => 'Only one O.R. Date is allowed for this payment mode.' };
         foreach (['business_identification_number'=>100,'permit_no'=>100,'business_name'=>255,'last_name'=>120,'first_name'=>120,'middle_name'=>120,'extension_name'=>40,'sex'=>30,'business_address'=>500,'owner_address'=>500,'business_barangay'=>150,'application_type'=>100,'tax_year'=>10,'nature_of_business'=>255,'contact_number'=>80,'email_address'=>180] as $field => $limit) if (mb_strlen(trim((string) ($row[$field] ?? ''))) > $limit) $errors[] = self::FIELDS[$field] . ' exceeds ' . $limit . ' characters.';
         $email = trim((string) ($row['email_address'] ?? '')); if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) $errors[] = 'Email Address must be valid.';
         return $errors;
