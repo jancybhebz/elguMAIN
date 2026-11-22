@@ -167,6 +167,9 @@ $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($
     $routes->post('offices/create', 'Settings::createOffice');
     $routes->post('offices/update', 'Settings::updateOffice');
     $routes->delete('offices/delete/(:num)', 'Settings::deleteOffice/$1');
+    $routes->post('barangays/create', 'Settings::createBarangay');
+    $routes->post('barangays/update', 'Settings::updateBarangay');
+    $routes->delete('barangays/delete/(:num)', 'Settings::deleteBarangay/$1');
 });
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

@@ -7,7 +7,7 @@
 3. Run `php spark migrate`.
 4. Run `php spark db:seed CimsReferenceSeeder`.
 
-`CimsReferenceSeeder` is idempotent. It adds six baseline classification groups and values, Phase 0–3 CIMS action permission definitions, the CIMS navigation tree, and role ID 1 grants when that role exists. It does not insert barangays or citizen examples. Migrations 000004–000006 create the registry, identity workflow, and citizen service tables respectively.
+`CimsReferenceSeeder` is idempotent. It adds six baseline classification groups and values, Paete's nine barangays with PSA PSGC codes, Phase 0–3 CIMS action permission definitions, the CIMS navigation tree, and role ID 1 grants when that role exists. It does not insert citizen examples. Migrations 000004–000006 create the registry, identity workflow, and citizen service tables respectively. Barangay names and codes follow the [PSA PSGC Paete listing](https://psa.gov.ph/classification/psgc/barangays/0403418000).
 
 ## Rollback
 

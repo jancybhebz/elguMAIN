@@ -80,6 +80,62 @@ class ApplicationModel extends Model
         return $this->db->table('offices')->where('id', $officeID)->delete();
     }
 
+    public function getBarangays(bool $activeOnly = false): array
+    {
+        $builder = $this->db->table('cims_barangays')->orderBy('name', 'ASC');
+        if ($activeOnly) {
+            $builder->where('active', 1);
+        }
+        return $builder->get()->getResultArray();
+    }
+
+    public function getBarangay(int $barangayID): ?array
+    {
+        return $this->db->table('cims_barangays')->where('id', $barangayID)->get()->getRowArray();
+    }
+
+    public function barangayExists(string $name, ?string $code, int $exceptID = 0): bool
+    {
+        $builder = $this->db->table('cims_barangays')->groupStart()->where('name', trim($name));
+        if ($code !== null && $code !== '') {
+            $builder->orWhere('official_code', trim($code));
+        }
+        $builder->groupEnd();
+        if ($exceptID > 0) {
+            $builder->where('id !=', $exceptID);
+        }
+        return $builder->countAllResults() > 0;
+    }
+
+    public function createBarangay(array $data): bool
+    {
+        return $this->db->table('cims_barangays')->insert([
+            'official_code' => trim((string) ($data['barangayCode'] ?? '')) ?: null,
+            'name' => trim($data['barangayName']), 'active' => $data['barangayStatus'] === 'active' ? 1 : 0,
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function updateBarangay(array $data): bool
+    {
+        return $this->db->table('cims_barangays')->where('id', $data['barangayID'])->update([
+            'official_code' => trim((string) ($data['barangayCode'] ?? '')) ?: null,
+            'name' => trim($data['barangayName']), 'active' => $data['barangayStatus'] === 'active' ? 1 : 0,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function deleteBarangay(int $barangayID): bool
+    {
+        $used = $this->db->table('cims_addresses')->where('barangay_id', $barangayID)->countAllResults() > 0;
+        if ($used) {
+            return $this->db->table('cims_barangays')->where('id', $barangayID)->update([
+                'active' => 0, 'updated_at' => gmdate('Y-m-d H:i:s'),
+            ]);
+        }
+        return $this->db->table('cims_barangays')->where('id', $barangayID)->delete();
+    }
+
     public function getMenuCategory($menuCategoryID = false)
     {
         if ($menuCategoryID) {

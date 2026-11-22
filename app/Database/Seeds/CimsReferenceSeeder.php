@@ -54,6 +54,7 @@ class CimsReferenceSeeder extends Seeder
     {
         $this->db->transBegin();
         try {
+            $this->seedPaeteBarangays();
             $groups = [
                 'residency' => ['name' => 'Residency', 'values' => ['permanent' => 'Permanent', 'temporary' => 'Temporary', 'non_resident' => 'Non-resident']],
                 'civil_status' => ['name' => 'Civil Status', 'values' => ['single' => 'Single', 'married' => 'Married', 'widowed' => 'Widowed', 'separated' => 'Separated']],
@@ -153,6 +154,29 @@ class CimsReferenceSeeder extends Seeder
         } catch (\Throwable $exception) {
             $this->db->transRollback();
             throw $exception;
+        }
+    }
+
+    private function seedPaeteBarangays(): void
+    {
+        $barangays = [
+            ['0403418001', 'Bagumbayan'], ['0403418002', 'Bangkusay'], ['0403418003', 'Ermita'],
+            ['0403418004', 'Ibaba del Norte'], ['0403418005', 'Ibaba del Sur'],
+            ['0403418006', 'Ilaya del Norte'], ['0403418007', 'Ilaya del Sur'],
+            ['0403418008', 'Maytoong'], ['0403418009', 'Quinale'],
+        ];
+        foreach ($barangays as [$code, $name]) {
+            $existing = $this->db->table('cims_barangays')->groupStart()
+                ->where('official_code', $code)->orWhere('name', $name)->groupEnd()->get()->getRowArray();
+            if ($existing === null) {
+                $this->db->table('cims_barangays')->insert([
+                    'official_code' => $code, 'name' => $name, 'active' => 1, 'created_at' => gmdate('Y-m-d H:i:s'),
+                ]);
+            } elseif (empty($existing['official_code']) && $existing['name'] === $name) {
+                $this->db->table('cims_barangays')->where('id', $existing['id'])->update([
+                    'official_code' => $code, 'updated_at' => gmdate('Y-m-d H:i:s'),
+                ]);
+            }
         }
     }
 

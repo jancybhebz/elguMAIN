@@ -56,20 +56,24 @@ final class CimsRegistryTest extends CIUnitTestCase
         ];
         $this->assertSame($before, $after);
         $this->assertSame($before[0], $this->testDb->table('cims_role_permissions')->where('role_id', 1)->countAllResults());
-        $this->assertSame(0, $this->testDb->table('cims_barangays')->countAllResults());
+        $this->assertSame(9, $this->testDb->table('cims_barangays')->countAllResults());
+        $this->assertSame(9, $this->testDb->table('cims_barangays')->where('active', 1)->countAllResults());
+        $this->assertSame('0403418001', $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray()['official_code']);
     }
 
     public function testCitizenRegistrationAndHouseholdTransferKeepStableIdsAndHistory(): void
     {
         $service = new CimsRegistryService($this->testDb);
-        $firstCitizen = $service->registerCitizen(['first_name' => 'Mina', 'last_name' => 'Santos'], 1);
-        $secondCitizen = $service->registerCitizen(['first_name' => 'Rico', 'last_name' => 'Santos'], 1);
+        $barangayId = (int) $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray()['id'];
+        $firstCitizen = $service->registerCitizen(['first_name' => 'Mina', 'last_name' => 'Santos', 'barangay_id' => $barangayId], 1);
+        $secondCitizen = $service->registerCitizen(['first_name' => 'Rico', 'last_name' => 'Santos', 'barangay_id' => $barangayId], 1);
         $firstCid = $this->testDb->table('cims_citizens')->where('id', $firstCitizen)->get()->getRowArray()['cid'];
         $service->updateCitizen($firstCitizen, ['first_name' => 'Mina', 'last_name' => 'Santos', 'residency_status' => 'temporary', 'version' => 1], 1);
         $this->assertSame($firstCid, $this->testDb->table('cims_citizens')->where('id', $firstCitizen)->get()->getRowArray()['cid']);
 
-        $firstHousehold = $service->createHousehold(['reference_label' => 'Household A', 'head_citizen_id' => $firstCitizen], 1);
-        $secondHousehold = $service->createHousehold(['reference_label' => 'Household B'], 1);
+        $barangayId = (int) $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray()['id'];
+        $firstHousehold = $service->createHousehold(['reference_label' => 'Household A', 'head_citizen_id' => $firstCitizen, 'barangay_id' => $barangayId], 1);
+        $secondHousehold = $service->createHousehold(['reference_label' => 'Household B', 'barangay_id' => $barangayId], 1);
         $householdVersion = (int) $this->testDb->table('cims_households')->where('id', $secondHousehold)->get()->getRowArray()['version'];
         $service->updateHousehold($secondHousehold, ['reference_label' => 'Household B Updated', 'version' => $householdVersion], 1);
         try {
@@ -105,13 +109,38 @@ final class CimsRegistryTest extends CIUnitTestCase
         $this->assertSame('HH-' . $year . '-000001', $numbers->next('household', 'HH'));
     }
 
+    public function testNewAddressRequiresActiveBarangayAndUsedBarangayDeletionDeactivates(): void
+    {
+        $service = new CimsRegistryService($this->testDb);
+        try {
+            $service->registerCitizen(['first_name' => 'Missing', 'last_name' => 'Barangay'], 1);
+            $this->fail('A citizen address must have an active barangay.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertSame('Select an active barangay.', $exception->getMessage());
+        }
+        try {
+            $service->createHousehold(['reference_label' => 'Missing barangay'], 1);
+            $this->fail('A household address must have an active barangay.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertSame('Select an active barangay.', $exception->getMessage());
+        }
+
+        $barangay = $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray();
+        $service->createHousehold(['reference_label' => 'Assigned address', 'barangay_id' => $barangay['id']], 1);
+        $model = new \App\Models\ApplicationModel($this->testDb);
+        $this->assertTrue($model->deleteBarangay((int) $barangay['id']));
+        $this->assertSame(0, (int) $this->testDb->table('cims_barangays')->where('id', $barangay['id'])->get()->getRowArray()['active']);
+        $this->assertSame((int) $barangay['id'], (int) $this->testDb->table('cims_addresses')->get()->getRowArray()['barangay_id']);
+    }
+
     public function testDashboardAndDataTablesReadPersistedRegistryRecords(): void
     {
         $service = new CimsRegistryService($this->testDb);
+        $barangayId = (int) $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray()['id'];
         $citizenId = $service->registerCitizen([
-            'first_name' => 'Ari', 'last_name' => 'Rivera', 'sex' => 'female', 'residency_status' => 'permanent',
+            'first_name' => 'Ari', 'last_name' => 'Rivera', 'sex' => 'female', 'residency_status' => 'permanent', 'barangay_id' => $barangayId,
         ], 1);
-        $householdId = $service->createHousehold(['reference_label' => 'Rivera household', 'head_citizen_id' => $citizenId], 1);
+        $householdId = $service->createHousehold(['reference_label' => 'Rivera household', 'head_citizen_id' => $citizenId, 'barangay_id' => $barangayId], 1);
         $model = new CimsRegistryModel($this->testDb);
 
         $citizens = $model->citizensData(['draw' => 3, 'start' => 0, 'length' => 10, 'search' => ['value' => 'Rivera']]);
@@ -129,7 +158,8 @@ final class CimsRegistryTest extends CIUnitTestCase
     public function testMigrationRollbackRefusesToDropSeededOrRegisteredData(): void
     {
         $service = new CimsRegistryService($this->testDb);
-        $service->registerCitizen(['first_name' => 'Tala', 'last_name' => 'Dela Cruz'], 1);
+        $barangayId = (int) $this->testDb->table('cims_barangays')->where('name', 'Bagumbayan')->get()->getRowArray()['id'];
+        $service->registerCitizen(['first_name' => 'Tala', 'last_name' => 'Dela Cruz', 'barangay_id' => $barangayId], 1);
 
         try {
             (new CreateCimsRegistry(\Config\Database::forge('tests')))->down();

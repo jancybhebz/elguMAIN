@@ -10,7 +10,7 @@
             <div class="col-12 col-md-6"><label class="form-label" for="housing_tenure">Housing tenure</label><input class="form-control" id="housing_tenure" name="housing_tenure" maxlength="60"></div>
         </div></section>
         <section class="border-top py-3"><h2 class="h5 mb-3">Dwelling address</h2><div class="row g-3">
-            <div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="barangay_id">Barangay</label><select class="form-select" id="barangay_id" name="barangay_id"><option value="">Select</option><?php foreach ($barangays as $barangay) : ?><option value="<?= esc($barangay['id'], 'attr'); ?>"><?= esc($barangay['name']); ?></option><?php endforeach; ?></select></div>
+            <div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="barangay_id">Barangay</label><select class="form-select" id="barangay_id" name="barangay_id" required><option value="">Select barangay</option><?php foreach ($barangays as $barangay) : ?><option value="<?= esc($barangay['id'], 'attr'); ?>"><?= esc($barangay['name']); ?></option><?php endforeach; ?></select></div>
             <?php foreach (['purok'=>'Purok / sitio','street'=>'Street','house_no'=>'House / building number','building'=>'Building','landmark'=>'Subdivision / landmark','postal_code'=>'Postal code'] as $field=>$label) : ?><div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="<?= esc($field, 'attr'); ?>"><?= esc($label); ?></label><input class="form-control" id="<?= esc($field, 'attr'); ?>" name="<?= esc($field, 'attr'); ?>" maxlength="180"></div><?php endforeach; ?>
             <input type="hidden" name="municipality" value="Paete"><input type="hidden" name="province" value="Laguna">
         </div></section>

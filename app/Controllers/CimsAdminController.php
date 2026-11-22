@@ -147,6 +147,7 @@ class CimsAdminController extends BaseController
         }
         return view('cims/household_profile', array_merge($this->data, [
             'title' => 'Household Profile', 'household' => $household, 'citizens' => $this->registry->activeCitizens(),
+            'barangays' => $this->registry->barangays(),
             'canManage' => $this->hasPermission('cims.households.manage'), 'canTransfer' => $this->hasPermission('cims.households.transfer'),
         ]));
     }

@@ -12,7 +12,73 @@ class Settings extends BaseController
         return view('pages/settings/system_preferences', array_merge($this->data, [
             'title' => 'System Preferences',
             'Offices' => $this->ApplicationModel->getOffices(),
+            'Barangays' => $this->ApplicationModel->getBarangays(),
         ]));
+    }
+
+    public function createBarangay()
+    {
+        $data = $this->request->getPost();
+        if (! $this->validateBarangay($data)) {
+            return redirect()->to(base_url('system-preferences') . '#barangays')->withInput();
+        }
+        if ($this->ApplicationModel->createBarangay($data)) {
+            session()->setFlashdata('notif_success', 'Barangay created.');
+        } else {
+            session()->setFlashdata('notif_error', 'Barangay could not be created.');
+        }
+        return redirect()->to(base_url('system-preferences') . '#barangays');
+    }
+
+    public function updateBarangay()
+    {
+        $data = $this->request->getPost();
+        $id = (int) ($data['barangayID'] ?? 0);
+        if ($id < 1 || $this->ApplicationModel->getBarangay($id) === null) {
+            session()->setFlashdata('notif_error', 'Barangay was not found.');
+            return redirect()->to(base_url('system-preferences') . '#barangays');
+        }
+        if (! $this->validateBarangay($data, $id)) {
+            return redirect()->to(base_url('system-preferences') . '#barangays')->withInput();
+        }
+        if ($this->ApplicationModel->updateBarangay($data)) {
+            session()->setFlashdata('notif_success', 'Barangay updated.');
+        } else {
+            session()->setFlashdata('notif_error', 'Barangay could not be updated.');
+        }
+        return redirect()->to(base_url('system-preferences') . '#barangays');
+    }
+
+    public function deleteBarangay($barangayID)
+    {
+        if (! ctype_digit((string) $barangayID) || $this->ApplicationModel->getBarangay((int) $barangayID) === null) {
+            session()->setFlashdata('notif_error', 'Barangay was not found.');
+            return redirect()->to(base_url('system-preferences') . '#barangays');
+        }
+        if ($this->ApplicationModel->deleteBarangay((int) $barangayID)) {
+            session()->setFlashdata('notif_success', 'Barangay removed, or deactivated because existing addresses use it.');
+        } else {
+            session()->setFlashdata('notif_error', 'Barangay could not be removed.');
+        }
+        return redirect()->to(base_url('system-preferences') . '#barangays');
+    }
+
+    private function validateBarangay(array $data, int $exceptID = 0): bool
+    {
+        $rules = [
+            'barangayName' => 'required|max_length[120]',
+            'barangayCode' => 'permit_empty|max_length[30]|regex_match[/\\A[0-9A-Za-z._-]+\\z/]',
+            'barangayStatus' => 'required|in_list[active,inactive]',
+        ];
+        if (! $this->validateData($data, $rules)) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validator->getErrors()));
+            return false;
+        }
+        if ($this->ApplicationModel->barangayExists((string) $data['barangayName'], (string) ($data['barangayCode'] ?? ''), $exceptID)) {
+            session()->setFlashdata('notif_error', 'Barangay name and PSGC code must be unique.');
+            return false;
+        }
+        return true;
     }
 
     public function createOffice()

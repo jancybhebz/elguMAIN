@@ -10,7 +10,7 @@ This delivery adds an internal citizen and household registry, identity workflow
 4. Run the idempotent reference/menu/permission seeder with `php spark db:seed CimsReferenceSeeder`.
 5. Grant the intended staff roles CIMS menu access through the existing Users → Role Access page, then grant their action permissions from CIMS → Registry → Role Permissions.
 
-The seeder grants the existing role ID 1 access and CIMS permissions. It does not create roles, citizens, programs, or barangays.
+The seeder grants the existing role ID 1 access and CIMS permissions and idempotently seeds Paete's nine barangays with their PSGC codes. It does not create roles, citizens, or programs.
 
 ## Features
 
