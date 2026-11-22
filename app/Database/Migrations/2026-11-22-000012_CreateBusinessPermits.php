@@ -21,7 +21,7 @@ class CreateBusinessPermits extends Migration
             'sex' => ['type' => 'VARCHAR', 'constraint' => 30, 'null' => true], 'business_address' => ['type' => 'VARCHAR', 'constraint' => 500, 'null' => true],
             'owner_address' => ['type' => 'VARCHAR', 'constraint' => 500, 'null' => true], 'barangay' => ['type' => 'VARCHAR', 'constraint' => 150, 'null' => true],
             'application_date' => ['type' => 'DATE', 'null' => true], 'application_type' => ['type' => 'VARCHAR', 'constraint' => 100, 'null' => true],
-            'tax_year' => ['type' => 'VARCHAR', 'constraint' => 10, 'null' => true], 'nature_of_business' => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
+            'tax_year' => ['type' => 'VARCHAR', 'constraint' => 10, 'null' => true], 'nature_of_business' => ['type' => 'VARCHAR', 'constraint' => 2000, 'null' => true],
             'date_issued' => ['type' => 'DATE', 'null' => true], 'valid_until' => ['type' => 'DATE', 'null' => true],
             'contact_number' => ['type' => 'VARCHAR', 'constraint' => 80, 'null' => true], 'email_address' => ['type' => 'VARCHAR', 'constraint' => 180, 'null' => true],
             'total_amount_paid' => ['type' => 'DECIMAL', 'constraint' => '14,2', 'null' => true],
