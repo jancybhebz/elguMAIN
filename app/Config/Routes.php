@@ -39,5 +39,9 @@ $routes->group('menu-management', ['filter' => 'isAdmin'], static function ($rou
     $routes->post('create-submenu', 'Settings::createSubMenu');
     $routes->post('update-submenu', 'Settings::updateSubMenu');
 });
+$routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($routes) {
+    $routes->get('/', 'Settings::systemPreferences');
+    $routes->post('save', 'Settings::saveSystemPreferences');
+});
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

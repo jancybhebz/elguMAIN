@@ -51,6 +51,13 @@ class Users extends Seeder
 				'icon'    		=> 'command',
 				'parent'   		=> 0
 			],
+			[
+				'menu_category' => 2,
+				'title' 		=> 'System Preferences',
+				'url'    		=> 'system-preferences',
+				'icon'    		=> 'sliders',
+				'parent'   		=> 0
+			],
 		]);
 
 		// Database seeding for user role
@@ -98,6 +105,12 @@ class Users extends Seeder
 				'role_id'    		=>  1,
 				'menu_category_id'  => null,
 				'menu_id'    		=>  3,
+				'submenu_id'		=> null
+			],
+			[
+				'role_id'    		=>  1,
+				'menu_category_id'  => null,
+				'menu_id'    		=>  4,
 				'submenu_id'		=> null
 			],
 		]);

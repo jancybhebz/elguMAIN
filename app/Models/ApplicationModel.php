@@ -6,6 +6,30 @@ use CodeIgniter\Model;
 
 class ApplicationModel extends Model
 {
+    public function getSystemPreferences(): array
+    {
+        $defaults = [
+            'application_name' => 'Municipal Government of Paete',
+            'version_number'   => '1.0.0',
+            'logo_path'        => null,
+            'favicon_path'     => null,
+            'footer_text'      => 'Municipal Government of Paete',
+        ];
+
+        try {
+            $preferences = $this->db->table('system_preferences')->where('id', 1)->get()->getRowArray();
+        } catch (\Throwable $exception) {
+            return $defaults;
+        }
+
+        return $preferences === null ? $defaults : array_merge($defaults, $preferences);
+    }
+
+    public function updateSystemPreferences(array $preferences): bool
+    {
+        return $this->db->table('system_preferences')->where('id', 1)->update($preferences);
+    }
+
     public function getMenuCategory($menuCategoryID = false)
     {
         if ($menuCategoryID) {

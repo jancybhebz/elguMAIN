@@ -75,7 +75,8 @@ abstract class BaseController extends Controller
             'segment'        => $segment,
             'subsegment'     => $subsegment,
             'user'           => $user,
-            'MenuCategory'   => $menuCategories
+            'MenuCategory'   => $menuCategories,
+            'SystemPreferences' => $this->ApplicationModel->getSystemPreferences(),
         ];
     }
 }

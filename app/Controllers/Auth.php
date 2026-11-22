@@ -11,7 +11,7 @@ class Auth extends BaseController
         }
 
         if (! $this->request->is('post')) {
-            return view('pages/commons/login', ['title' => 'Sign in']);
+            return view('pages/commons/login', array_merge($this->data, ['title' => 'Sign in']));
         }
 
         if (! $this->validate([

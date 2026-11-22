@@ -1,7 +1,8 @@
 <nav id="sidebar" class="sidebar js-sidebar">
     <div class="sidebar-content js-simplebar">
         <a class="sidebar-brand" href="<?= base_url(); ?> ">
-            <span class="align-middle"><i>eLGU GOVapp</i></span>
+            <?php if (! empty($SystemPreferences['logo_path'])) : ?><img src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt="" style="max-height:32px;max-width:48px;object-fit:contain;margin-right:8px"><?php endif; ?>
+            <span class="align-middle"><?= esc($SystemPreferences['application_name'] ?? 'Municipal Government of Paete'); ?></span>
         </a>
         <ul class="sidebar-nav">
             <?php foreach ($MenuCategory as $mCategory) : ?>

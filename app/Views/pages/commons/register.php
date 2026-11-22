@@ -9,10 +9,11 @@
     <meta name="author" content="Gilang Heavy">
     <meta name="keywords" content="Gilang Heavy, bootstrap, bootstrap 5, admin, dashboard, template, responsive, css, sass, html, theme, front-end, ui kit, web">
 
-    <title>Municipal Government of Paete</title>
+    <?php $preferences = $SystemPreferences ?? ['application_name' => 'Municipal Government of Paete', 'favicon_path' => null, 'logo_path' => null]; ?>
+    <title><?= esc($preferences['application_name']); ?></title>
 
     <link rel="preconnect" href="https://fonts.gstatic.com">
-    <link rel="shortcut icon" href="favicon.ico" />
+    <link rel="shortcut icon" href="<?= esc(! empty($preferences['favicon_path']) ? base_url($preferences['favicon_path']) : base_url('favicon.ico'), 'attr'); ?>" />
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.1/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-+0n0xVW2eSR5OomGNYDnhzAbDsOXxcvSN1TPprVMTNDbiYZCxYbOOl7+AMvyTG2x" crossorigin="anonymous">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
     <link href="<?= base_url('assets/css/app.css') ?>" rel="stylesheet">
@@ -32,7 +33,8 @@
                                     <?= $this->include('components/alerts'); ?>
 
                                     <div class="text-center mt-4">
-                                        <h1 class="h2">Welcome to Municipal Government of Paete</h1>
+                                        <?php if (! empty($preferences['logo_path'])) : ?><img src="<?= esc(base_url($preferences['logo_path']), 'attr'); ?>" alt="<?= esc($preferences['application_name'], 'attr'); ?>" class="img-fluid mb-3" style="max-height:96px"><?php endif; ?>
+                                        <h1 class="h2">Welcome to <?= esc($preferences['application_name']); ?></h1>
                                         <p class="lead"> Register New Account </p>
                                     </div>
 

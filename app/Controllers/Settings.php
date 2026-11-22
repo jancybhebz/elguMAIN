@@ -7,6 +7,130 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 class Settings extends BaseController
 {
+    public function systemPreferences()
+    {
+        return view('pages/settings/system_preferences', array_merge($this->data, [
+            'title' => 'System Preferences',
+        ]));
+    }
+
+    public function saveSystemPreferences()
+    {
+        if (! $this->validate([
+            'applicationName' => 'required|max_length[150]',
+            'versionNumber'   => 'required|max_length[30]|regex_match[/\\A[a-zA-Z0-9][a-zA-Z0-9.+_-]*\\z/]',
+            'footerText'      => 'permit_empty|max_length[500]',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('system-preferences'))->withInput();
+        }
+
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $logo = $this->request->getFile('applicationLogo');
+        $newLogoPath = null;
+        $newFaviconPath = null;
+        $createdFiles = [];
+
+        if ($logo !== null && $logo->getError() !== UPLOAD_ERR_NO_FILE) {
+            if (! $logo->isValid() || $logo->hasMoved() || $logo->getSize() > 2 * 1024 * 1024) {
+                session()->setFlashdata('notif_error', 'Choose a valid image no larger than 2 MB.');
+                return redirect()->to(base_url('system-preferences'))->withInput();
+            }
+
+            $imageInfo = @getimagesize($logo->getTempName());
+            $allowedMimeTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+            if ($imageInfo === false || ! in_array($imageInfo['mime'] ?? '', $allowedMimeTypes, true)
+                || $imageInfo[0] < 1 || $imageInfo[1] < 1 || $imageInfo[0] > 5000 || $imageInfo[1] > 5000) {
+                session()->setFlashdata('notif_error', 'Logo must be a PNG, JPEG, GIF, or WebP image no larger than 5000 × 5000 pixels.');
+                return redirect()->to(base_url('system-preferences'))->withInput();
+            }
+
+            $sourceData = @file_get_contents($logo->getTempName());
+            $source = is_string($sourceData) ? @imagecreatefromstring($sourceData) : false;
+            if ($source === false) {
+                session()->setFlashdata('notif_error', 'The selected logo could not be processed.');
+                return redirect()->to(base_url('system-preferences'))->withInput();
+            }
+
+            $uploadDirectory = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'system';
+            if (! is_dir($uploadDirectory) && ! mkdir($uploadDirectory, 0755, true) && ! is_dir($uploadDirectory)) {
+                imagedestroy($source);
+                session()->setFlashdata('notif_error', 'Logo storage is unavailable.');
+                return redirect()->to(base_url('system-preferences'))->withInput();
+            }
+
+            try {
+                $filename = bin2hex(random_bytes(16));
+            } catch (\Throwable $exception) {
+                imagedestroy($source);
+                session()->setFlashdata('notif_error', 'A secure filename could not be generated.');
+                return redirect()->to(base_url('system-preferences'))->withInput();
+            }
+
+            $logoFile = $uploadDirectory . DIRECTORY_SEPARATOR . $filename . '.png';
+            $faviconFile = $uploadDirectory . DIRECTORY_SEPARATOR . $filename . '-favicon.png';
+            if (! @imagepng($source, $logoFile, 6)) {
+                imagedestroy($source);
+                @unlink($logoFile);
+                session()->setFlashdata('notif_error', 'The logo could not be saved.');
+                return redirect()->to(base_url('system-preferences'))->withInput();
+            }
+            $createdFiles[] = $logoFile;
+
+            $favicon = imagecreatetruecolor(64, 64);
+            imagealphablending($favicon, false);
+            imagesavealpha($favicon, true);
+            $transparent = imagecolorallocatealpha($favicon, 255, 255, 255, 127);
+            imagefill($favicon, 0, 0, $transparent);
+            $scale = min(64 / imagesx($source), 64 / imagesy($source));
+            $width = max(1, (int) round(imagesx($source) * $scale));
+            $height = max(1, (int) round(imagesy($source) * $scale));
+            imagecopyresampled($favicon, $source, (64 - $width) >> 1, (64 - $height) >> 1, 0, 0, $width, $height, imagesx($source), imagesy($source));
+            $faviconSaved = @imagepng($favicon, $faviconFile, 6);
+            imagedestroy($source);
+            imagedestroy($favicon);
+            if (! $faviconSaved) {
+                @unlink($logoFile);
+                session()->setFlashdata('notif_error', 'The favicon could not be generated.');
+                return redirect()->to(base_url('system-preferences'))->withInput();
+            }
+            $createdFiles[] = $faviconFile;
+            $newLogoPath = 'uploads/system/' . $filename . '.png';
+            $newFaviconPath = 'uploads/system/' . $filename . '-favicon.png';
+        }
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'application_name' => trim((string) $this->request->getPost('applicationName')),
+            'version_number'   => trim((string) $this->request->getPost('versionNumber')),
+            'footer_text'      => trim((string) $this->request->getPost('footerText')),
+            'logo_path'        => $newLogoPath ?? $current['logo_path'],
+            'favicon_path'     => $newFaviconPath ?? $current['favicon_path'],
+            'updated_at'       => date('Y-m-d H:i:s'),
+        ]);
+
+        if (! $updated) {
+            foreach ($createdFiles as $createdFile) {
+                @unlink($createdFile);
+            }
+            session()->setFlashdata('notif_error', 'System preferences could not be saved.');
+            return redirect()->to(base_url('system-preferences'))->withInput();
+        }
+
+        if ($newLogoPath !== null) {
+            foreach ([$current['logo_path'], $current['favicon_path']] as $oldPath) {
+                if (is_string($oldPath) && preg_match('/\Auploads\/system\/[a-f0-9]{32}(?:-favicon)?\.png\z/', $oldPath) === 1) {
+                    $oldFile = FCPATH . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $oldPath);
+                    if (is_file($oldFile)) {
+                        @unlink($oldFile);
+                    }
+                }
+            }
+        }
+
+        session()->setFlashdata('notif_success', 'System preferences saved.');
+        return redirect()->to(base_url('system-preferences'));
+    }
+
     public function createRole()
     {
         if (! $this->validate(['inputRoleName' => 'required|max_length[100]|is_unique[user_role.role_name]'])) {
