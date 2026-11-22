@@ -1,0 +1,257 @@
+<?php
+
+namespace App\Services;
+
+use CodeIgniter\Database\BaseConnection;
+use DomainException;
+use InvalidArgumentException;
+use RuntimeException;
+use ZipArchive;
+
+class BusinessPermitService
+{
+    public const FIELDS = [
+        'business_identification_number' => 'Business Identification Number', 'permit_no' => 'Permit No.', 'business_name' => 'Business Name',
+        'last_name' => 'Last Name', 'first_name' => 'First Name', 'middle_name' => 'Middle Name', 'extension_name' => 'Extension Name', 'sex' => 'Sex',
+        'business_address' => 'Business Address', 'owner_address' => 'Address of the Owner', 'application_date' => 'Application Date',
+        'application_type' => 'Type of Application', 'tax_year' => 'Tax Year', 'capital_investment' => 'Capital Investment', 'gross_sales' => 'Gross Sales',
+        'mode_of_payment' => 'Mode of Payment', 'type_of_business' => 'Type of Business', 'total_amount_paid' => 'Total Amount Paid',
+        'or_number' => 'O.R. Number', 'or_date' => 'O.R. Date', 'tin' => 'TIN', 'registration_no' => 'Registration No.',
+        'male_employees' => 'No of Male Employee', 'female_employees' => 'No of Female Employee', 'employee_count' => 'No of Employee',
+        'contact_number' => 'Contact Number', 'email_address' => 'Email Address', 'nature_of_business' => 'Nature of Business', 'remarks' => 'Remarks',
+        'plate_no' => 'Plate No.', 'application_method' => 'Application Method', 'date_issued' => 'Date Issued',
+        'business_barangay' => 'Barangay (Business Address)', 'online_payment' => 'Online Payment', 'business_area' => 'Business Area',
+        'floor_area' => 'Floor Area', 'capital_investment_breakdown' => 'Capital Investment Breakdown', 'gross_sales_essential' => 'Gross Sales Essential',
+        'gross_sales_non_essential' => 'Gross Sales Non-Essential', 'surcharge' => 'Surcharge', 'interest' => 'Interest',
+        'valid_until' => 'Valid Until', 'trade_name' => 'Trade Name',
+    ];
+    private const NUMERIC = ['capital_investment', 'gross_sales', 'total_amount_paid', 'male_employees', 'female_employees', 'employee_count', 'business_area', 'floor_area', 'gross_sales_essential', 'gross_sales_non_essential', 'surcharge', 'interest'];
+    private const DATE_FIELDS = ['application_date', 'or_date', 'date_issued', 'valid_until'];
+    private const TYPES = ['compliance', 'case', 'notice', 'issuance'];
+    private BaseConnection $db;
+
+    public function __construct(?BaseConnection $db = null) { $this->db = $db ?? db_connect(); }
+
+    public function dashboard(): array
+    {
+        $today = date('Y-m-d');
+        return [
+            'establishments' => $this->db->table('business_establishments')->countAllResults(),
+            'active_permits' => $this->db->table('business_establishments')->where('valid_until >=', $today)->countAllResults(),
+            'expired_permits' => $this->db->table('business_establishments')->where('valid_until <', $today)->where('valid_until IS NOT NULL', null, false)->countAllResults(),
+            'open_cases' => $this->db->table('business_records')->where(['record_type' => 'case', 'status' => 'open'])->countAllResults(),
+            'open_compliance' => $this->db->table('business_records')->where(['record_type' => 'compliance', 'status' => 'open'])->countAllResults(),
+            'pending_imports' => $this->db->table('business_import_batches')->where('status', 'staged')->countAllResults(),
+        ];
+    }
+
+    public function establishments(string $query = ''): array
+    {
+        $builder = $this->db->table('business_establishments')->orderBy('business_name');
+        if (trim($query) !== '') $builder->groupStart()->like('business_name', trim($query))->orLike('trade_name', trim($query))->orLike('business_identification_number', trim($query))->orLike('permit_no', trim($query))->orLike('last_name', trim($query))->orLike('barangay', trim($query))->groupEnd();
+        return $builder->limit(2000)->get()->getResultArray();
+    }
+
+    public function establishment(int $id): ?array
+    {
+        $row = $this->db->table('business_establishments')->where('id', $id)->get()->getRowArray();
+        if ($row !== null) $row['data'] = json_decode($row['raw_data_json'], true) ?: [];
+        return $row;
+    }
+
+    public function saveEstablishment(array $input, int $actor, ?int $id = null): int
+    {
+        $bin = trim((string) ($input['business_identification_number'] ?? ''));
+        $name = trim((string) ($input['business_name'] ?? ''));
+        if ($bin === '' || $name === '') throw new InvalidArgumentException('Business Identification Number and Business Name are required.');
+        $data = [];
+        if ($id !== null) {
+            $old = $this->establishment($id);
+            if ($old === null) throw new DomainException('Establishment not found.');
+            $data = $old['data'];
+        }
+        foreach (self::FIELDS as $key => $label) if (array_key_exists($key, $input)) $data[$key] = trim((string) $input[$key]); else $data[$key] ??= '';
+        $errors = $this->validateRow($data);
+        if ($errors !== []) throw new InvalidArgumentException(implode(' ', $errors));
+        $dbData = $this->establishmentColumns($data) + ['raw_data_json' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'updated_by' => $actor, 'updated_at' => gmdate('Y-m-d H:i:s')];
+        if ($id === null) {
+            $dbData['created_by'] = $actor; $dbData['created_at'] = gmdate('Y-m-d H:i:s'); $this->db->table('business_establishments')->insert($dbData); return (int) $this->db->insertID();
+        }
+        if ($this->db->table('business_establishments')->where('id', $id)->countAllResults() === 0) throw new DomainException('Establishment not found.');
+        $duplicate = $this->db->table('business_establishments')->where('business_identification_number', $bin)->where('id !=', $id)->countAllResults();
+        if ($duplicate > 0) throw new InvalidArgumentException('That Business Identification Number already exists.');
+        $this->db->table('business_establishments')->where('id', $id)->update($dbData); return $id;
+    }
+
+    public function stage(string $path, string $name, int $actor): int
+    {
+        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $rows = $extension === 'csv' ? $this->readCsv($path) : ($extension === 'xlsx' ? $this->readXlsx($path) : throw new InvalidArgumentException('Upload a CSV or XLSX file.'));
+        if ($rows === []) throw new InvalidArgumentException('The file contains no establishment rows.');
+        if (count($rows) > 10000) throw new InvalidArgumentException('The file exceeds the 10,000 row limit.');
+        $bins = array_values(array_unique(array_filter(array_map(static fn ($row) => trim((string) ($row['business_identification_number'] ?? '')), $rows))));
+        $existing = [];
+        foreach (array_chunk($bins, 500) as $chunk) foreach ($this->db->table('business_establishments')->select('business_identification_number')->whereIn('business_identification_number', $chunk)->get()->getResultArray() as $found) $existing[mb_strtolower($found['business_identification_number'])] = true;
+        $seen = []; $staged = []; $valid = 0;
+        foreach ($rows as $index => $row) {
+            $errors = $this->validateRow($row);
+            $bin = mb_strtolower(trim((string) ($row['business_identification_number'] ?? '')));
+            if ($bin !== '' && isset($seen[$bin])) $errors[] = 'Duplicate Business Identification Number in row ' . $seen[$bin] . '.';
+            elseif ($bin !== '') $seen[$bin] = $index + 2;
+            if ($bin !== '' && isset($existing[$bin])) $errors[] = 'Business Identification Number already exists in the establishment list.';
+            $valid += $errors === [] ? 1 : 0;
+            $staged[] = ['row_number' => $index + 2, 'row_json' => json_encode($row, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'status' => $errors === [] ? 'valid' : 'invalid', 'error_message' => $errors === [] ? null : mb_substr(implode(' ', $errors), 0, 500)];
+        }
+        $now = gmdate('Y-m-d H:i:s'); $this->db->transBegin();
+        try {
+            $this->db->table('business_import_batches')->insert(['original_name' => basename($name), 'sha256' => hash_file('sha256', $path), 'status' => 'staged', 'row_count' => count($staged), 'valid_count' => $valid, 'invalid_count' => count($staged) - $valid, 'created_by' => $actor, 'created_at' => $now]);
+            $id = (int) $this->db->insertID();
+            foreach ($staged as $item) $this->db->table('business_import_rows')->insert(['batch_id' => $id] + $item + ['created_at' => $now]);
+            if (! $this->db->transStatus()) throw new RuntimeException('The import preview could not be saved.');
+            $this->db->transCommit(); return $id;
+        } catch (\Throwable $e) { $this->db->transRollback(); throw $e; }
+    }
+
+    public function batch(int $id): ?array
+    {
+        $batch = $this->db->table('business_import_batches')->where('id', $id)->get()->getRowArray();
+        if ($batch === null) return null;
+        $batch['rows'] = $this->db->table('business_import_rows')->where('batch_id', $id)->orderBy('row_number')->limit(10000)->get()->getResultArray();
+        foreach ($batch['rows'] as &$row) $row['data'] = json_decode($row['row_json'], true) ?: [];
+        return $batch;
+    }
+
+    public function batches(): array { return $this->db->table('business_import_batches')->orderBy('created_at', 'DESC')->limit(100)->get()->getResultArray(); }
+
+    public function postBatch(int $id): int
+    {
+        $batch = $this->db->table('business_import_batches')->where('id', $id)->get()->getRowArray();
+        if ($batch === null || $batch['status'] !== 'staged') throw new DomainException('Only a staged import can be posted.');
+        if ((int) $batch['invalid_count'] > 0 || (int) $batch['valid_count'] !== (int) $batch['row_count']) throw new DomainException('This batch has invalid rows. Correct the source file and stage it again; no records were imported.');
+        $rows = $this->db->table('business_import_rows')->where(['batch_id' => $id, 'status' => 'valid'])->orderBy('row_number')->get()->getResultArray();
+        $this->db->transBegin();
+        try {
+            foreach ($rows as $row) {
+                $data = json_decode($row['row_json'], true) ?: []; $columns = $this->establishmentColumns($data);
+                $columns += ['raw_data_json' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'source_batch_id' => $id, 'created_by' => $batch['created_by'], 'created_at' => gmdate('Y-m-d H:i:s')];
+                $this->db->table('business_establishments')->insert($columns); $establishmentId = (int) $this->db->insertID();
+                $this->db->table('business_import_rows')->where('id', $row['id'])->update(['status' => 'posted', 'establishment_id' => $establishmentId]);
+            }
+            $this->db->table('business_import_batches')->where('id', $id)->update(['status' => 'posted', 'posted_at' => gmdate('Y-m-d H:i:s')]);
+            if (! $this->db->transStatus()) throw new RuntimeException('The import could not be posted.');
+            $this->db->transCommit(); return count($rows);
+        } catch (\Throwable $e) { $this->db->transRollback(); throw new DomainException('The import was rolled back: ' . $e->getMessage(), 0, $e); }
+    }
+
+    public function cancelBatch(int $id): void
+    {
+        $batch = $this->db->table('business_import_batches')->where('id', $id)->get()->getRowArray();
+        if ($batch === null || $batch['status'] !== 'staged') throw new DomainException('Only staged imports can be cancelled.');
+        $this->db->table('business_import_batches')->where('id', $id)->update(['status' => 'cancelled']);
+    }
+
+    public function records(string $type): array
+    {
+        if (! in_array($type, self::TYPES, true)) throw new InvalidArgumentException('Unknown record type.');
+        return $this->db->table('business_records r')->select('r.*, e.business_name, e.business_identification_number, e.permit_no')->join('business_establishments e', 'e.id = r.establishment_id')->where('r.record_type', $type)->orderBy('r.created_at', 'DESC')->limit(2000)->get()->getResultArray();
+    }
+
+    public function saveRecord(string $type, array $input, int $actor, ?int $id = null): int
+    {
+        if (! in_array($type, self::TYPES, true)) throw new InvalidArgumentException('Unknown record type.');
+        $establishmentId = (int) ($input['establishment_id'] ?? 0); $title = trim((string) ($input['title'] ?? ''));
+        if ($establishmentId < 1 || $title === '') throw new InvalidArgumentException('Select a business and enter a record title.');
+        if ($this->db->table('business_establishments')->where('id', $establishmentId)->countAllResults() === 0) throw new InvalidArgumentException('The selected business was not found.');
+        $allowed = match ($type) { 'compliance' => ['open', 'compliant', 'non_compliant', 'follow_up'], 'case' => ['open', 'under_review', 'resolved', 'closed'], 'notice' => ['draft', 'issued', 'served', 'cancelled'], default => ['draft', 'issued', 'active', 'revoked'] };
+        $status = trim((string) ($input['status'] ?? ($type === 'notice' || $type === 'issuance' ? 'draft' : 'open')));
+        if (! in_array($status, $allowed, true)) throw new InvalidArgumentException('Choose a valid status.');
+        $row = ['establishment_id' => $establishmentId, 'title' => $title, 'status' => $status, 'start_date' => $this->nullableDate($input['start_date'] ?? ''), 'due_date' => $this->nullableDate($input['due_date'] ?? ''), 'closed_date' => $this->nullableDate($input['closed_date'] ?? ''), 'recipient' => trim((string) ($input['recipient'] ?? '')) ?: null, 'reference_no' => trim((string) ($input['reference_no'] ?? '')) ?: null, 'notes' => trim((string) ($input['notes'] ?? '')) ?: null, 'updated_by' => $actor, 'updated_at' => gmdate('Y-m-d H:i:s')];
+        if ($id !== null) {
+            $existing = $this->db->table('business_records')->where(['id' => $id, 'record_type' => $type])->get()->getRowArray();
+            if ($existing === null) throw new DomainException('Record not found.');
+            $this->db->table('business_records')->where('id', $id)->update($row); return $id;
+        }
+        $row['record_type'] = $type; $row['created_by'] = $actor; $row['created_at'] = gmdate('Y-m-d H:i:s');
+        $this->db->table('business_records')->insert($row); return (int) $this->db->insertID();
+    }
+
+    public function record(string $type, int $id): ?array { return $this->db->table('business_records')->where(['id' => $id, 'record_type' => $type])->get()->getRowArray(); }
+
+    private function readCsv(string $path): array
+    {
+        $stream = fopen($path, 'rb'); if ($stream === false) throw new InvalidArgumentException('The CSV file could not be read.');
+        try {
+            $headers = fgetcsv($stream); if (! is_array($headers)) throw new InvalidArgumentException('The CSV file is empty.');
+            $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]); $mapped = $this->mapHeaders($headers); $rows = [];
+            while (($values = fgetcsv($stream)) !== false) { if ($values === [null] || $values === []) continue; $rows[] = $this->mapValues($mapped, $values); }
+            return $rows;
+        } finally { fclose($stream); }
+    }
+
+    private function readXlsx(string $path): array
+    {
+        if (! class_exists(ZipArchive::class)) throw new RuntimeException('XLSX support requires the PHP zip extension.');
+        $zip = new ZipArchive(); if ($zip->open($path) !== true) throw new InvalidArgumentException('The XLSX workbook could not be opened.');
+        try {
+            $strings = [];
+            if (($shared = $zip->getFromName('xl/sharedStrings.xml')) !== false) { $xml = simplexml_load_string($shared); if ($xml !== false) foreach ($xml->si as $si) { $si->registerXPathNamespace('a', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'); $parts = []; foreach ($si->xpath('.//a:t') ?: [] as $text) $parts[] = (string) $text; $strings[] = implode('', $parts); } }
+            $sheet = $zip->getFromName('xl/worksheets/sheet1.xml'); if ($sheet === false) throw new InvalidArgumentException('The XLSX workbook has no first worksheet.');
+            $xml = simplexml_load_string($sheet); if ($xml === false) throw new InvalidArgumentException('The XLSX worksheet is invalid.');
+            $xml->registerXPathNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'); $rows = [];
+            foreach ($xml->xpath('//x:sheetData/x:row') ?: [] as $row) {
+                $values = []; foreach ($row->c as $cell) { $ref = (string) $cell['r']; preg_match('/^[A-Z]+/', $ref, $m); $column = $this->columnIndex($m[0] ?? 'A'); $value = (string) ($cell->v ?? '');
+                    if ((string) $cell['t'] === 's') $value = $strings[(int) $value] ?? ''; elseif ((string) $cell['t'] === 'inlineStr') { $cell->registerXPathNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'); $parts = []; foreach ($cell->xpath('.//x:t') ?: [] as $text) $parts[] = (string) $text; $value = implode('', $parts); }
+                $values[$column] = $value;
+                }
+                if ($values !== []) { ksort($values); $rows[] = array_replace(array_fill(0, max(array_keys($values)) + 1, ''), $values); }
+            }
+            if ($rows === []) throw new InvalidArgumentException('The XLSX workbook is empty.');
+            $mapped = $this->mapHeaders(array_shift($rows)); $result = [];
+            foreach ($rows as $row) $result[] = $this->mapValues($mapped, $row);
+            return $result;
+        } finally { $zip->close(); }
+    }
+
+    private function mapHeaders(array $headers): array
+    {
+        $lookup = []; foreach (self::FIELDS as $key => $label) { $lookup[$this->normalizeHeader($label)] = $key; $lookup[$this->normalizeHeader($key)] = $key; }
+        $mapped = []; foreach ($headers as $i => $header) { $normalized = $this->normalizeHeader((string) $header); if (isset($lookup[$normalized])) $mapped[$i] = $lookup[$normalized]; }
+        if (! in_array('business_identification_number', $mapped, true) || ! in_array('business_name', $mapped, true)) throw new InvalidArgumentException('The header row must include Business Identification Number and Business Name.');
+        return $mapped;
+    }
+    private function mapValues(array $mapped, array $values): array
+    {
+        $row = array_fill_keys(array_keys(self::FIELDS), ''); foreach ($mapped as $i => $key) { $value = trim((string) ($values[$i] ?? '')); if ($value !== '' && in_array($key, self::DATE_FIELDS, true)) $value = $this->normalizeDate($value); $row[$key] = $value; }
+        return $row;
+    }
+    private function validateRow(array &$row): array
+    {
+        $errors = []; if (trim((string) ($row['business_identification_number'] ?? '')) === '') $errors[] = 'Business Identification Number is required.';
+        if (trim((string) ($row['business_name'] ?? '')) === '') $errors[] = 'Business Name is required.';
+        foreach (self::NUMERIC as $field) { $value = trim((string) ($row[$field] ?? '')); if ($value === '') continue; $normalized = str_replace([',', '₱', ' '], '', $value); if (! is_numeric($normalized) || (float) $normalized < 0) $errors[] = self::FIELDS[$field] . ' must be a non-negative number.'; else $row[$field] = $normalized; }
+        foreach (self::DATE_FIELDS as $field) { $value = trim((string) ($row[$field] ?? '')); if ($value === '') continue; $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value); if ($date === false || $date->format('Y-m-d') !== $value) $errors[] = self::FIELDS[$field] . ' must be a valid date (YYYY-MM-DD).'; }
+        foreach (['business_identification_number'=>100,'permit_no'=>100,'business_name'=>255,'last_name'=>120,'first_name'=>120,'middle_name'=>120,'extension_name'=>40,'sex'=>30,'business_address'=>500,'owner_address'=>500,'business_barangay'=>150,'application_type'=>100,'tax_year'=>10,'nature_of_business'=>255,'contact_number'=>80,'email_address'=>180] as $field => $limit) if (mb_strlen(trim((string) ($row[$field] ?? ''))) > $limit) $errors[] = self::FIELDS[$field] . ' exceeds ' . $limit . ' characters.';
+        $email = trim((string) ($row['email_address'] ?? '')); if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) $errors[] = 'Email Address must be valid.';
+        return $errors;
+    }
+    private function establishmentColumns(array $data): array
+    {
+        return ['business_identification_number' => trim((string) ($data['business_identification_number'] ?? '')), 'permit_no' => $this->nullIfEmpty($data['permit_no'] ?? ''), 'business_name' => trim((string) ($data['business_name'] ?? '')), 'trade_name' => $this->nullIfEmpty($data['trade_name'] ?? ''), 'last_name' => $this->nullIfEmpty($data['last_name'] ?? ''), 'first_name' => $this->nullIfEmpty($data['first_name'] ?? ''), 'middle_name' => $this->nullIfEmpty($data['middle_name'] ?? ''), 'extension_name' => $this->nullIfEmpty($data['extension_name'] ?? ''), 'sex' => $this->nullIfEmpty($data['sex'] ?? ''), 'business_address' => $this->nullIfEmpty($data['business_address'] ?? ''), 'owner_address' => $this->nullIfEmpty($data['owner_address'] ?? ''), 'barangay' => $this->nullIfEmpty($data['business_barangay'] ?? ''), 'application_date' => $this->nullableDate($data['application_date'] ?? ''), 'application_type' => $this->nullIfEmpty($data['application_type'] ?? ''), 'tax_year' => $this->nullIfEmpty($data['tax_year'] ?? ''), 'nature_of_business' => $this->nullIfEmpty($data['nature_of_business'] ?? ''), 'date_issued' => $this->nullableDate($data['date_issued'] ?? ''), 'valid_until' => $this->nullableDate($data['valid_until'] ?? ''), 'contact_number' => $this->nullIfEmpty($data['contact_number'] ?? ''), 'email_address' => $this->nullIfEmpty($data['email_address'] ?? ''), 'total_amount_paid' => $this->numericOrNull($data['total_amount_paid'] ?? ''), 'source_batch_id' => null];
+    }
+    private function normalizeHeader(string $value): string { return strtolower((string) preg_replace('/[^a-z0-9]+/i', '', trim($value))); }
+    private function columnIndex(string $letters): int { $n = 0; foreach (str_split($letters) as $letter) $n = $n * 26 + ord($letter) - 64; return max(0, $n - 1); }
+    private function nullableDate(mixed $value): ?string { $value = trim((string) $value); if ($value === '') return null; $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value); if ($date === false || $date->format('Y-m-d') !== $value) throw new InvalidArgumentException('Dates must be valid and use YYYY-MM-DD.'); return $value; }
+    private function nullIfEmpty(mixed $value): ?string { $value = trim((string) $value); return $value === '' ? null : $value; }
+    private function numericOrNull(mixed $value): ?string { $value = trim((string) $value); return $value === '' ? null : str_replace([',', '₱', ' '], '', $value); }
+    private function normalizeDate(string $value): string
+    {
+        if (preg_match('/^\d{8}$/', $value) === 1) { $date = \DateTimeImmutable::createFromFormat('!Ymd', $value); if ($date !== false && $date->format('Ymd') === $value) return $date->format('Y-m-d'); }
+        if (is_numeric($value) && (float) $value < 100000) return (new \DateTimeImmutable('1899-12-30'))->modify('+' . (int) floor((float) $value) . ' days')->format('Y-m-d');
+        foreach (['!Y-m-d', '!m/d/Y', '!n/j/Y', '!d-m-Y', '!d/m/Y', '!j/n/Y', '!d-M-Y', '!M j, Y'] as $format) {
+            $date = \DateTimeImmutable::createFromFormat($format, $value);
+            $errors = \DateTimeImmutable::getLastErrors();
+            if ($date !== false && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))) return $date->format('Y-m-d');
+        }
+        return $value;
+    }
+}

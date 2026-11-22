@@ -1,0 +1,4 @@
+<nav class="d-flex flex-wrap gap-2 mb-3 border-bottom pb-3" aria-label="Business Permits sections">
+<?php foreach ([['dashboard.view','Overview','business-permits'],['establishments.view','Establishments','business-permits/establishments'],['imports.manage','Imports','business-permits/imports'],['compliance.view','Compliance','business-permits/compliance'],['cases.view','Cases','business-permits/cases'],['notices.view','Notices','business-permits/notices'],['issuances.view','Issuances','business-permits/issuances']] as [$permission,$label,$url]): if (in_array($permission,$businessPermissions ?? [],true)): ?><a class="btn btn-sm btn-outline-secondary" href="<?= base_url($url); ?>"><?= esc($label); ?></a><?php endif; endforeach; ?>
+<?php if ((int) service('session')->get('role') === 1): ?><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('business-permits/permissions'); ?>">Role access</a><?php endif; ?>
+</nav>

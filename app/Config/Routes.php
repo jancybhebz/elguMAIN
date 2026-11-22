@@ -13,6 +13,27 @@ $routes->get('blocked', 'Auth::forbiddenPage');
 
 $routes->get('dashboard', 'Home::index');
 
+$routes->group('business-permits', static function ($routes) {
+    $routes->get('/', 'BusinessPermitController::dashboard', ['filter' => 'businessPermitPermission:dashboard.view']);
+    $routes->get('dashboard', 'BusinessPermitController::dashboard', ['filter' => 'businessPermitPermission:dashboard.view']);
+    $routes->get('establishments', 'BusinessPermitController::establishments', ['filter' => 'businessPermitPermission:establishments.view']);
+    $routes->post('establishments', 'BusinessPermitController::saveEstablishment', ['filter' => 'businessPermitPermission:establishments.manage']);
+    $routes->post('establishments/(:num)', 'BusinessPermitController::saveEstablishment/$1', ['filter' => 'businessPermitPermission:establishments.manage']);
+    $routes->get('imports', 'BusinessPermitController::imports', ['filter' => 'businessPermitPermission:imports.manage']);
+    $routes->post('imports', 'BusinessPermitController::stageImport', ['filter' => 'businessPermitPermission:imports.manage']);
+    $routes->get('imports/(:num)', 'BusinessPermitController::importBatch/$1', ['filter' => 'businessPermitPermission:imports.manage']);
+    $routes->post('imports/(:num)/post', 'BusinessPermitController::postImport/$1', ['filter' => 'businessPermitPermission:imports.manage']);
+    $routes->post('imports/(:num)/cancel', 'BusinessPermitController::cancelImport/$1', ['filter' => 'businessPermitPermission:imports.manage']);
+    foreach (['compliance' => 'compliance', 'cases' => 'case', 'notices' => 'notice', 'issuances' => 'issuance'] as $path => $type) {
+        $permission = $path === 'cases' ? 'cases' : $path;
+        $routes->get($path, 'BusinessPermitController::records/' . $type, ['filter' => 'businessPermitPermission:' . $permission . '.view']);
+        $routes->post($path, 'BusinessPermitController::saveRecord/' . $type, ['filter' => 'businessPermitPermission:' . $permission . '.manage']);
+        $routes->post($path . '/(:num)', 'BusinessPermitController::saveRecord/' . $type . '/$1', ['filter' => 'businessPermitPermission:' . $permission . '.manage']);
+    }
+    $routes->get('permissions', 'BusinessPermitController::permissions', ['filter' => 'isAdmin']);
+    $routes->post('permissions', 'BusinessPermitController::savePermissions', ['filter' => 'isAdmin']);
+});
+
 $routes->get('waterworks', 'WaterworksController::dashboard', ['filter' => 'waterworksPermission:dashboard.view']);
 $routes->group('waterworks', static function ($routes) {
     $routes->get('dashboard', 'WaterworksController::dashboard', ['filter' => 'waterworksPermission:dashboard.view']);
