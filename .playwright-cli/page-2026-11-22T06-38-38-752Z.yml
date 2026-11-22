@@ -1,0 +1,48 @@
+- generic [active] [ref=e1]:
+  - main [ref=e2]:
+    - region "Messaging operations" [ref=e3]:
+      - generic [ref=e4]:
+        - img "Application logo" [ref=e5]
+        - generic [ref=e6]:
+          - text: eLGU Paete
+          - generic [ref=e7]: Messaging Management
+      - paragraph [ref=e8]: MUNICIPAL STAFF ACCESS
+      - heading "Messaging operations" [level=2] [ref=e9]
+      - paragraph [ref=e10]: Tools for coordinated municipal SMS communication.
+      - region "Messaging features" [ref=e11]:
+        - article [ref=e12]:
+          - paragraph [ref=e13]:
+            - generic [aria-hidden] [ref=e14]: "01"
+            - text: Campaigns
+          - heading "Plan and send updates" [level=3] [ref=e15]
+          - paragraph [ref=e16]: Prepare messages, review recipients, and manage scheduled sends.
+        - article [ref=e17]:
+          - paragraph [ref=e18]:
+            - generic [aria-hidden] [ref=e19]: "02"
+            - text: SMS inbox
+          - heading "Handle incoming messages" [level=3] [ref=e20]
+          - paragraph [ref=e21]: Review replies and keep office follow-up in one shared queue.
+        - article [ref=e22]:
+          - paragraph [ref=e23]:
+            - generic [aria-hidden] [ref=e24]: "03"
+            - text: Delivery logs
+          - heading "Check message status" [level=3] [ref=e25]
+          - paragraph [ref=e26]: See campaign outcomes and investigate messages that need attention.
+        - article [ref=e27]:
+          - paragraph [ref=e28]:
+            - generic [aria-hidden] [ref=e29]: "04"
+            - text: Contacts
+          - heading "Maintain recipient lists" [level=3] [ref=e30]
+          - paragraph [ref=e31]: Organize contacts and groups with consent and opt-out details.
+    - region "Sign in" [ref=e32]:
+      - paragraph [ref=e33]: STAFF ACCESS
+      - heading "Sign in" [level=1] [ref=e34]
+      - paragraph [ref=e35]: Use your municipal account to continue.
+      - generic [ref=e36]:
+        - generic [ref=e37]: Username
+        - textbox "Username" [ref=e38]
+        - generic [ref=e39]: Password
+        - textbox "Password" [ref=e40]
+        - button "Sign in" [ref=e41]
+      - paragraph [ref=e42]: Municipal Government of Paete · Asia/Manila
+  - generic [ref=e43] [cursor=pointer]
