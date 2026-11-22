@@ -8,6 +8,9 @@ use CodeIgniter\Format\XMLFormatter;
 
 class Format extends BaseConfig
 {
+    /** Maximum nesting depth when encoding JSON responses. */
+    public int $jsonEncodeDepth = 512;
+
     /**
      * --------------------------------------------------------------------------
      * Available Response Formats
