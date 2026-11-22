@@ -3,6 +3,7 @@
 namespace Config;
 
 use CodeIgniter\Config\BaseConfig;
+use CodeIgniter\Debug\ExceptionHandler;
 use CodeIgniter\Debug\ExceptionHandlerInterface;
 use Psr\Log\LogLevel;
 use Throwable;
@@ -55,13 +56,11 @@ class Exceptions extends BaseConfig
      *
      * @var list<string>
      */
-    public array $sensitiveDataInTrace = [
-        'password',
-        'database.default.password',
-        'encryption.key',
-        'Authorization',
-        'Cookie',
-    ];
+    // CI4 4.7.6 assumes every trace frame has an `args` key when this list is
+    // non-empty. PHP can omit that key, causing the handler to fatal and hide
+    // the original exception. Keep the upstream default until CI4 handles
+    // incomplete frames safely.
+    public array $sensitiveDataInTrace = [];
 
     /**
      * --------------------------------------------------------------------------
@@ -106,6 +105,6 @@ class Exceptions extends BaseConfig
      */
     public function handler(int $statusCode, Throwable $exception): ExceptionHandlerInterface
     {
-        return new \App\Debug\CimsExceptionHandler($this);
+        return new ExceptionHandler($this);
     }
 }
