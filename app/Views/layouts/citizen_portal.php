@@ -1,3 +1,4 @@
+<?php $portalPreferences = (new \App\Models\ApplicationModel())->getSystemPreferences(); ?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -10,7 +11,7 @@
 <body class="bg-light">
     <header class="bg-white border-bottom">
         <div class="container py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <a class="text-decoration-none text-dark fw-semibold" href="<?= base_url('citizen-portal'); ?>">Municipal Citizen Portal</a>
+            <a class="text-decoration-none text-dark fw-semibold d-inline-flex align-items-center" href="<?= base_url('citizen-portal'); ?>"><?php if (!empty($portalPreferences['logo_path'])) : ?><img class="application-logo application-logo--portal me-2" src="<?= esc(base_url($portalPreferences['logo_path']), 'attr'); ?>" alt=""><?php endif; ?><?= esc($portalPreferences['application_name'] ?? 'Municipal Citizen Portal'); ?></a>
             <nav class="d-flex flex-wrap gap-3" aria-label="Citizen portal">
                 <a href="<?= base_url('citizen-portal'); ?>">Overview</a>
                 <a href="<?= base_url('citizen-portal/profile'); ?>">Profile</a>

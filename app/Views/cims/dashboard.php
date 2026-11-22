@@ -7,8 +7,9 @@ $residency = array_column($stats['residency'] ?? [], 'total', 'residency_status'
 <div class="container-fluid px-3 px-md-4 py-3">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div><div class="text-uppercase small text-secondary">Citizens Information Management System</div><h1 class="h3 mb-0">Dashboard</h1></div>
-        <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="<?= base_url('cims/households'); ?>">Households</a><a class="btn btn-primary" href="<?= base_url('cims/citizens'); ?>">Citizen registry</a></div>
+        <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-primary" href="<?= base_url('cims/households'); ?>">Households</a><a class="btn btn-primary" href="<?= base_url('cims/citizens'); ?>">Citizen registry</a></div>
     </div>
+    <nav class="d-flex flex-wrap gap-2 pb-3 border-bottom" aria-label="CIMS workspaces"><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('cims/surveys'); ?>">Field surveys</a><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('cims/assistance'); ?>">Social assistance</a><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('cims/mapping'); ?>">Household mapping</a><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('cims/integrations'); ?>">Integration events</a></nav>
     <div class="row g-3 mb-4">
         <?php foreach ([['Citizens', $citizenStats['total'] ?? 0], ['Active records', $citizenStats['active'] ?? 0], ['Verified', $citizenStats['verified'] ?? 0], ['Unverified', $citizenStats['unverified'] ?? 0], ['Households', $stats['households'] ?? 0]] as [$label, $value]) : ?>
             <div class="col-6 col-xl"><div class="card h-100"><div class="card-body"><div class="small text-secondary"><?= esc($label); ?></div><div class="h3 mb-0 mt-2"><?= number_format((int) $value); ?></div></div></div></div>

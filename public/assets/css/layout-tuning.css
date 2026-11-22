@@ -4,6 +4,34 @@
   max-width: 100%;
 }
 
+.application-logo {
+  display: inline-block;
+  object-fit: contain;
+  object-position: center;
+  flex: 0 0 auto;
+}
+
+.application-logo--sidebar {
+  width: 56px;
+  height: 40px;
+  margin-right: 8px;
+}
+
+.application-logo--auth {
+  width: min(100%, 240px);
+  height: 88px;
+}
+
+.application-logo--preview {
+  width: 240px;
+  height: 96px;
+}
+
+.application-logo--portal {
+  width: 48px;
+  height: 36px;
+}
+
 .content > .container-fluid {
   width: 100%;
   max-width: 100%;

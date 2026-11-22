@@ -27,7 +27,7 @@
                 <input class="form-control" type="file" id="applicationLogo" name="applicationLogo" accept="image/png,image/jpeg,image/gif,image/webp">
                 <div class="form-text">PNG, JPEG, GIF, or WebP; maximum 2 MB. A favicon is generated automatically.</div>
                 <?php if (! empty($SystemPreferences['logo_path'])) : ?>
-                    <div class="mt-3"><img src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt="Current application logo" style="max-width:240px;max-height:96px;object-fit:contain"></div>
+                    <div class="mt-3"><img src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt="Current application logo" class="application-logo application-logo--preview"></div>
                 <?php endif; ?>
             </div>
             <div class="mb-4">

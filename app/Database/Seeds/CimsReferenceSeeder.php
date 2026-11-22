@@ -48,6 +48,17 @@ class CimsReferenceSeeder extends Seeder
         'cims.appointments.manage' => 'Manage appointment bookings and check-ins',
         'cims.appointments.configure' => 'Configure appointment services and slots',
         'cims.notifications.manage' => 'View notification delivery status',
+        'cims.surveys.manage' => 'Build and assign household surveys',
+        'cims.surveys.collect' => 'Collect and submit assigned household surveys',
+        'cims.surveys.review' => 'Review submitted household surveys',
+        'cims.assistance.manage' => 'Configure social assistance programs',
+        'cims.assistance.apply' => 'Submit social assistance applications',
+        'cims.assistance.review' => 'Review assistance applications',
+        'cims.assistance.approve' => 'Approve assistance applications',
+        'cims.assistance.release' => 'Record approved assistance releases',
+        'cims.gis.view' => 'View restricted household mapping data',
+        'cims.gis.manage' => 'Record and correct restricted household locations',
+        'cims.integration.manage' => 'Manage integration clients and event reconciliation',
     ];
 
     public function run()
@@ -119,6 +130,7 @@ class CimsReferenceSeeder extends Seeder
                 'verification' => 'Verification Queue', 'documents' => 'Supporting Documents', 'duplicates' => 'Duplicate Review',
                 'merges' => 'Merge Review', 'relationship-review' => 'Relationship Review', 'portal-links' => 'Portal Link Review',
                 'portal-requests' => 'Portal Requests', 'certificates' => 'Certificates', 'appointments' => 'Appointments', 'notifications' => 'Notifications',
+                'surveys' => 'Field Surveys', 'assistance' => 'Social Assistance', 'assistance/mine' => 'My Applications', 'mapping' => 'Household Mapping', 'integrations' => 'Integrations',
             ] as $url => $title) {
                 $submenu = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => $url])->get()->getRowArray();
                 if ($submenu === null) {

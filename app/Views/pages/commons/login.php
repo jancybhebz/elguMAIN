@@ -17,6 +17,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.1/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-+0n0xVW2eSR5OomGNYDnhzAbDsOXxcvSN1TPprVMTNDbiYZCxYbOOl7+AMvyTG2x" crossorigin="anonymous">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
     <link href="<?= base_url('assets/css/app.css') ?>" rel="stylesheet">
+    <link href="<?= base_url('assets/css/layout-tuning.css') ?>" rel="stylesheet">
 
 </head>
 
@@ -30,7 +31,7 @@
                         <div class="card">
                             <div class="card-body">
                                 <div class="text-center mt-4">
-                                    <?php if (! empty($preferences['logo_path'])) : ?><img src="<?= esc(base_url($preferences['logo_path']), 'attr'); ?>" alt="<?= esc($preferences['application_name'], 'attr'); ?>" class="img-fluid mb-3" style="max-height:96px"><?php endif; ?>
+                                    <?php if (! empty($preferences['logo_path'])) : ?><img src="<?= esc(base_url($preferences['logo_path']), 'attr'); ?>" alt="<?= esc($preferences['application_name'], 'attr'); ?>" class="application-logo application-logo--auth mb-3"><?php endif; ?>
                                     <h1 class="h2">Welcome to <?= esc($preferences['application_name']); ?></h1>
                                     <p class="lead">
                                         Sign in to your account to continue

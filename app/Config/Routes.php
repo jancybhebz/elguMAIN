@@ -14,6 +14,22 @@ $routes->get('blocked', 'Auth::forbiddenPage');
 $routes->get('dashboard', 'Home::index');
 
 $routes->group('cims', static function ($routes) {
+    $routes->get('surveys', 'CimsPhaseController::index/surveys', ['filter' => 'cimsPermission:cims.surveys.collect']);
+    $routes->post('surveys', 'CimsPhaseController::create/surveys', ['filter' => 'cimsPermission:cims.surveys.manage']);
+    $routes->post('surveys/responses', 'CimsPhaseController::collectSurvey', ['filter' => 'cimsPermission:cims.surveys.collect']);
+    $routes->post('surveys/responses/(:num)/(:segment)', 'CimsPhaseController::transition/surveys/$1/$2', ['filter' => 'cimsPermission:cims.surveys.review']);
+    $routes->get('assistance', 'CimsPhaseController::index/assistance', ['filter' => 'cimsPermission:cims.assistance.review']);
+    $routes->get('assistance/mine', 'CimsPhaseController::myAssistance', ['filter' => 'cimsPermission:cims.assistance.apply']);
+    $routes->post('assistance/programs', 'CimsPhaseController::create/assistance', ['filter' => 'cimsPermission:cims.assistance.manage']);
+    $routes->post('assistance/applications', 'CimsPhaseController::create/assistance', ['filter' => 'cimsPermission:cims.assistance.apply']);
+    $routes->post('assistance/(:num)/review', 'CimsPhaseController::transition/assistance/$1/review', ['filter' => 'cimsPermission:cims.assistance.review']);
+    $routes->post('assistance/(:num)/approve', 'CimsPhaseController::transition/assistance/$1/approve', ['filter' => 'cimsPermission:cims.assistance.approve']);
+    $routes->post('assistance/(:num)/release', 'CimsPhaseController::transition/assistance/$1/release', ['filter' => 'cimsPermission:cims.assistance.release']);
+    $routes->get('mapping', 'CimsPhaseController::index/mapping', ['filter' => 'cimsPermission:cims.gis.view']);
+    $routes->post('mapping', 'CimsPhaseController::create/mapping', ['filter' => 'cimsPermission:cims.gis.manage']);
+    $routes->get('integrations', 'CimsPhaseController::index/integrations', ['filter' => 'cimsPermission:cims.integration.manage']);
+    $routes->post('integrations', 'CimsPhaseController::create/integrations', ['filter' => 'cimsPermission:cims.integration.manage']);
+    $routes->post('integrations/(:num)/retry', 'CimsPhaseController::transition/integrations/$1/retry', ['filter' => 'cimsPermission:cims.integration.manage']);
     $routes->get('dashboard', 'CimsAdminController::dashboard', ['filter' => 'cimsPermission:cims.dashboard.view']);
     $routes->get('citizens', 'CimsAdminController::citizens', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->get('citizens/new', 'CimsAdminController::citizenForm', ['filter' => 'cimsPermission:cims.citizens.create']);
