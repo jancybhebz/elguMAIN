@@ -42,6 +42,9 @@ $routes->group('menu-management', ['filter' => 'isAdmin'], static function ($rou
 $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->get('/', 'Settings::systemPreferences');
     $routes->post('save', 'Settings::saveSystemPreferences');
+    $routes->post('offices/create', 'Settings::createOffice');
+    $routes->post('offices/update', 'Settings::updateOffice');
+    $routes->delete('offices/delete/(:num)', 'Settings::deleteOffice/$1');
 });
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

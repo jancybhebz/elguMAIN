@@ -11,7 +11,64 @@ class Settings extends BaseController
     {
         return view('pages/settings/system_preferences', array_merge($this->data, [
             'title' => 'System Preferences',
+            'Offices' => $this->ApplicationModel->getOffices(),
         ]));
+    }
+
+    public function createOffice()
+    {
+        if (! $this->validate([
+            'officeName'   => 'required|max_length[150]|is_unique[offices.office_name]',
+            'officeStatus' => 'required|in_list[active,inactive]',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('system-preferences'))->withInput();
+        }
+
+        if ($this->ApplicationModel->createOffice($this->request->getPost())) {
+            session()->setFlashdata('notif_success', 'Office created.');
+        } else {
+            session()->setFlashdata('notif_error', 'Office could not be created.');
+        }
+        return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function updateOffice()
+    {
+        $officeID = (int) $this->request->getPost('officeID');
+        if (! $this->validate([
+            'officeID'     => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+            'officeName'   => 'required|max_length[150]|is_unique[offices.office_name,id,' . $officeID . ']',
+            'officeStatus' => 'required|in_list[active,inactive]',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
+        }
+
+        if ($this->ApplicationModel->updateOffice($this->request->getPost())) {
+            session()->setFlashdata('notif_success', 'Office updated.');
+        } else {
+            session()->setFlashdata('notif_error', 'Office could not be updated.');
+        }
+        return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function deleteOffice($officeID)
+    {
+        if (! ctype_digit((string) $officeID) || $this->ApplicationModel->getOffice((int) $officeID) === null) {
+            session()->setFlashdata('notif_error', 'Office was not found.');
+            return redirect()->to(base_url('system-preferences') . '#offices');
+        }
+        if ($this->ApplicationModel->officeHasUsers((int) $officeID)) {
+            session()->setFlashdata('notif_error', 'Reassign accounts before deleting this office.');
+            return redirect()->to(base_url('system-preferences') . '#offices');
+        }
+        if ($this->ApplicationModel->deleteOffice((int) $officeID)) {
+            session()->setFlashdata('notif_success', 'Office deleted.');
+        } else {
+            session()->setFlashdata('notif_error', 'Office could not be deleted.');
+        }
+        return redirect()->to(base_url('system-preferences') . '#offices');
     }
 
     public function saveSystemPreferences()
@@ -192,8 +249,14 @@ class Settings extends BaseController
             'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username]',
             'inputPassword' => 'required|min_length[12]|max_length[72]',
             'inputRole'     => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+            'inputOffice'   => 'required|is_natural_no_zero|is_not_unique[offices.id]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $office = $this->ApplicationModel->getOffice((int) $this->request->getPost('inputOffice'));
+        if ($office === null || $office['status'] !== 'active') {
+            session()->setFlashdata('notif_error', 'Choose an active office for this account.');
             return redirect()->to(base_url('users'))->withInput();
         }
         $createUser = $this->ApplicationModel->createUser($this->request->getPost(null, FILTER_UNSAFE_RAW));
@@ -211,7 +274,8 @@ class Settings extends BaseController
         $data = array_merge($this->data, [
             'title'     => 'Users Page',
             'Users'     => $this->ApplicationModel->getUser(),
-            'UserRole'  => $this->ApplicationModel->getUserRole()
+            'UserRole'  => $this->ApplicationModel->getUserRole(),
+            'Offices'   => $this->ApplicationModel->getOffices(true),
         ]);
         return view('pages/settings/users', $data);
     }
@@ -230,8 +294,14 @@ class Settings extends BaseController
             'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
             'inputPassword' => 'permit_empty|min_length[12]|max_length[72]',
             'inputRole'     => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+            'inputOffice'   => 'required|is_natural_no_zero|is_not_unique[offices.id]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $office = $this->ApplicationModel->getOffice((int) $this->request->getPost('inputOffice'));
+        if ($office === null || $office['status'] !== 'active') {
+            session()->setFlashdata('notif_error', 'Choose an active office for this account.');
             return redirect()->to(base_url('users'))->withInput();
         }
         $updateUser = $this->ApplicationModel->updateUser($this->request->getPost(null));

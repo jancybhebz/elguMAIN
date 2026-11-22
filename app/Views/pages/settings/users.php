@@ -16,15 +16,15 @@
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle data-table" id="usersTable" width="100%">
-            <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Created</th><th class="actions-column">Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Office</th><th>Created</th><th class="actions-column">Actions</th></tr></thead>
             <tbody>
                 <?php foreach ($Users as $userRow) : ?>
                     <tr>
                         <td><?= esc($userRow['fullname']); ?></td><td><?= esc($userRow['username']); ?></td>
-                        <td><?= esc($userRow['role_name']); ?></td><td><?= esc($userRow['created_at']); ?></td>
+                        <td><?= esc($userRow['role_name']); ?></td><td><?= esc($userRow['office_name'] ?? 'Unassigned'); ?></td><td><?= esc($userRow['created_at']); ?></td>
                         <td class="text-nowrap">
                             <button type="button" class="btn btn-outline-primary btn-sm edit-user" data-bs-toggle="modal" data-bs-target="#userModal"
-                                data-id="<?= esc($userRow['userID']); ?>" data-fullname="<?= esc($userRow['fullname'], 'attr'); ?>" data-username="<?= esc($userRow['username'], 'attr'); ?>" data-role="<?= esc($userRow['role'], 'attr'); ?>">Edit</button>
+                                data-id="<?= esc($userRow['userID']); ?>" data-fullname="<?= esc($userRow['fullname'], 'attr'); ?>" data-username="<?= esc($userRow['username'], 'attr'); ?>" data-role="<?= esc($userRow['role'], 'attr'); ?>" data-office="<?= esc($userRow['office_id'] ?? '', 'attr'); ?>">Edit</button>
                             <?php if ($userRow['username'] !== session()->get('username')) : ?>
                                 <form action="<?= base_url('users/delete-user/' . $userRow['userID']); ?>" method="post" class="d-inline" data-confirm="Delete this user?">
                                     <?= csrf_field(); ?>
@@ -78,6 +78,7 @@
                 <div class="mb-3"><label for="inputUsername" class="form-label">Username</label><input class="form-control" type="text" name="inputUsername" id="inputUsername" required></div>
                 <div class="mb-3"><label for="inputPassword" class="form-label">Password <span class="text-muted" id="passwordHint"></span></label><input class="form-control" type="password" name="inputPassword" id="inputPassword" autocomplete="new-password"></div>
                 <div><label for="inputRole" class="form-label">Role</label><select class="form-select" name="inputRole" id="inputRole" required><option value="">Choose a role</option><?php foreach ($UserRole as $roleRow) : ?><option value="<?= esc($roleRow['id']); ?>"><?= esc($roleRow['role_name']); ?></option><?php endforeach; ?></select></div>
+                <div class="mt-3"><label for="inputOffice" class="form-label">Office</label><select class="form-select" name="inputOffice" id="inputOffice" required><option value="">Choose an office</option><?php foreach ($Offices as $office) : ?><option value="<?= esc($office['id']); ?>"><?= esc($office['office_name']); ?></option><?php endforeach; ?></select></div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="userSubmit">Create user</button></div>
         </form>
@@ -102,14 +103,14 @@ $(function () {
     $('#addUserButton').on('click', function () {
         $('#userForm').attr('action', '<?= base_url('users/create-user'); ?>')[0].reset();
         $('#userModalTitle').text('Create user'); $('#userSubmit').text('Create user');
-        $('#inputUsername').prop('readonly', false); $('#inputPassword').prop('required', true); $('#passwordHint').text('');
+        $('#inputUsername').prop('readonly', false); $('#inputPassword').prop('required', true); $('#passwordHint').text(''); $('#inputOffice').val('');
     });
     $('.edit-user').on('click', function () {
         const row = $(this).data();
         $('#userForm').attr('action', '<?= base_url('users/update-user'); ?>');
         $('#userModalTitle').text('Edit user'); $('#userSubmit').text('Save changes');
         $('#userID').val(row.id); $('#inputFullname').val(row.fullname); $('#inputUsername').val(row.username).prop('readonly', true);
-        $('#inputPassword').val('').prop('required', false); $('#passwordHint').text('(leave blank to keep current password)'); $('#inputRole').val(row.role);
+        $('#inputPassword').val('').prop('required', false); $('#passwordHint').text('(leave blank to keep current password)'); $('#inputRole').val(row.role); $('#inputOffice').val(row.office);
     });
     $('#addRoleButton').on('click', function () {
         $('#roleForm').attr('action', '<?= base_url('users/create-role'); ?>')[0].reset();

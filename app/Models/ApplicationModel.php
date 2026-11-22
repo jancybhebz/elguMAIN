@@ -30,6 +30,56 @@ class ApplicationModel extends Model
         return $this->db->table('system_preferences')->where('id', 1)->update($preferences);
     }
 
+    public function getOffices(bool $activeOnly = false): array
+    {
+        $builder = $this->db->table('offices')
+            ->select('offices.*, COUNT(users.id) AS account_count', false)
+            ->join('users', 'users.office_id = offices.id', 'left')
+            ->groupBy('offices.id')
+            ->orderBy('office_name', 'ASC');
+        if ($activeOnly) {
+            $builder->where('status', 'active');
+        }
+        return $builder->get()->getResultArray();
+    }
+
+    public function getOffice(int $officeID): ?array
+    {
+        return $this->db->table('offices')->where('id', $officeID)->get()->getRowArray();
+    }
+
+    public function createOffice(array $data): bool
+    {
+        return $this->db->table('offices')->insert([
+            'office_name' => trim($data['officeName']),
+            'status'      => $data['officeStatus'],
+            'created_at'  => date('Y-m-d H:i:s'),
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function updateOffice(array $data): bool
+    {
+        return $this->db->table('offices')->where('id', $data['officeID'])->update([
+            'office_name' => trim($data['officeName']),
+            'status'      => $data['officeStatus'],
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function officeHasUsers(int $officeID): bool
+    {
+        return $this->db->table('users')->where('office_id', $officeID)->countAllResults() > 0;
+    }
+
+    public function deleteOffice(int $officeID): bool
+    {
+        if ($this->officeHasUsers($officeID)) {
+            return false;
+        }
+        return $this->db->table('offices')->where('id', $officeID)->delete();
+    }
+
     public function getMenuCategory($menuCategoryID = false)
     {
         if ($menuCategoryID) {
@@ -168,20 +218,23 @@ class ApplicationModel extends Model
     {
         if ($username) {
             return $this->db->table('users')
-                ->select('users.id AS userID,users.fullname,users.username,users.password,users.role,users.created_at,user_role.role_name,user_role.id AS role_id')
+                ->select('users.id AS userID,users.fullname,users.username,users.password,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
                 ->join('user_role', 'users.role = user_role.id')
+                ->join('offices', 'users.office_id = offices.id', 'left')
                 ->where(['username' => $username])
                 ->get()->getRowArray();
         } elseif ($userID) {
             return $this->db->table('users')
-                ->select('users.id AS userID,users.fullname,users.username,users.password,users.role,users.created_at,user_role.role_name,user_role.id AS role_id')
+                ->select('users.id AS userID,users.fullname,users.username,users.password,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
                 ->join('user_role', 'users.role = user_role.id')
+                ->join('offices', 'users.office_id = offices.id', 'left')
                 ->where(['users.id' => $userID])
                 ->get()->getRowArray();
         } else {
             return $this->db->table('users')
-                ->select('users.id AS userID,users.fullname,users.username,users.role,users.created_at,user_role.role_name,user_role.id AS role_id')
+                ->select('users.id AS userID,users.fullname,users.username,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
                 ->join('user_role', 'users.role = user_role.id')
+                ->join('offices', 'users.office_id = offices.id', 'left')
                 ->get()->getResultArray();
         }
     }
@@ -189,8 +242,9 @@ class ApplicationModel extends Model
     public function getUserForSession(string $username): ?array
     {
         return $this->db->table('users')
-            ->select('users.id AS userID,users.fullname,users.username,users.role,users.created_at,user_role.role_name,user_role.id AS role_id')
+            ->select('users.id AS userID,users.fullname,users.username,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
             ->join('user_role', 'users.role = user_role.id')
+            ->join('offices', 'users.office_id = offices.id', 'left')
             ->where('users.username', $username)
             ->get()->getRowArray();
     }
@@ -268,6 +322,7 @@ class ApplicationModel extends Model
             'username'    => $dataUser['inputUsername'],
             'password'    => password_hash($dataUser['inputPassword'], PASSWORD_DEFAULT),
             'role'        => $dataUser['inputRole'],
+            'office_id'   => $dataUser['inputOffice'],
             'created_at'  => date('Y-m-d H:i:s')
         ]);
     }
@@ -294,6 +349,7 @@ class ApplicationModel extends Model
             'username'         => $dataUser['inputUsername'],
             'password'         => $password,
             'role'             => $dataUser['inputRole'],
+            'office_id'        => $dataUser['inputOffice'],
         ], ['id' => $dataUser['userID']]);
     }
 
