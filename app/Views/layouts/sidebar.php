@@ -1,8 +1,8 @@
-<nav id="sidebar" class="sidebar js-sidebar">
+<nav id="sidebar" class="sidebar js-sidebar admin-sidebar" aria-label="Main navigation">
     <div class="sidebar-content js-simplebar">
-        <a class="sidebar-brand" href="<?= base_url(); ?> ">
-            <?php if (! empty($SystemPreferences['logo_path'])) : ?><img class="application-logo application-logo--sidebar" src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt=""><?php endif; ?>
-            <span class="align-middle"><?= esc($SystemPreferences['application_name'] ?? 'Municipal Government of Paete'); ?></span>
+        <a class="sidebar-brand admin-sidebar__brand" href="<?= base_url(); ?>">
+            <?php if (! empty($SystemPreferences['logo_path'])) : ?><img class="application-logo application-logo--sidebar" src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt=""><?php else : ?><span class="admin-sidebar__brand-mark" aria-hidden="true">P</span><?php endif; ?>
+            <span class="admin-sidebar__brand-name"><?= esc($SystemPreferences['application_name'] ?? 'Municipal Government of Paete'); ?><small>ADMINISTRATION</small></span>
         </a>
         <ul class="sidebar-nav">
             <?php foreach ($MenuCategory as $mCategory) : ?>

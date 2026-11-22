@@ -1,40 +1,25 @@
-<nav class="navbar navbar-expand navbar-light navbar-bg">
-    <a class="sidebar-toggle js-sidebar-toggle">
-        <i class="hamburger align-self-center"></i>
+<?php $shellName = $SystemPreferences['application_name'] ?? 'Municipal Government of Paete'; ?>
+<header class="admin-topbar">
+    <button class="admin-topbar__toggle sidebar-toggle js-sidebar-toggle" type="button" aria-label="Toggle navigation" title="Toggle navigation">
+        <i class="hamburger align-self-center" aria-hidden="true"></i>
+    </button>
+    <a class="admin-topbar__brand" href="<?= base_url(); ?>">
+        <?php if (! empty($SystemPreferences['logo_path'])) : ?><img src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt="" class="application-logo application-logo--topbar"><?php endif; ?>
+        <span><?= esc($shellName); ?></span>
     </a>
-
-    <div class="navbar-collapse collapse">
-        <ul class="navbar-nav navbar-align">
-            <li class="nav-item dropdown">
-                <a class="nav-icon dropdown-toggle" href="#" id="alertsDropdown" data-bs-toggle="dropdown">
-                    <div class="position-relative">
-                        <i class="align-middle" data-feather="bell"></i>
-                    </div>
-                </a>
-                <div class="dropdown-menu dropdown-menu-lg dropdown-menu-end py-0" aria-labelledby="alertsDropdown">
-                    <div class="dropdown-menu-header">
-                        0 New Notifications
-                    </div>
-                    <div class="dropdown-menu-footer">
-                        <a href="#" class="text-muted">Show all notifications</a>
-                    </div>
-                </div>
-            </li>
-
-            <li class="nav-item dropdown">
-                <a class="nav-icon dropdown-toggle d-inline-block d-sm-none" href="#" data-bs-toggle="dropdown">
-                    <i class="align-middle" data-feather="settings"></i>
-                </a>
-                <a class="nav-link dropdown-toggle d-none d-sm-inline-block" href="#" data-bs-toggle="dropdown">
-                    <img src="<?= base_url('assets/images/avatar.png') ?>" class="avatar img-fluid rounded me-1" alt="<?= esc($user['fullname'] ?? 'User', 'attr'); ?>" /> <span class="text-dark"><?= esc($user['fullname'] ?? 'User'); ?></span>
-                </a>
-                <div class="dropdown-menu dropdown-menu-end">
-                    <form action="<?= base_url('logout'); ?>" method="post" class="px-3">
-                        <?= csrf_field(); ?>
-                        <button class="dropdown-item" type="submit">Log out</button>
-                    </form>
-                </div>
-            </li>
-        </ul>
+    <div class="admin-topbar__spacer"></div>
+    <div class="dropdown">
+        <button class="admin-user dropdown-toggle" type="button" id="userMenu" data-bs-toggle="dropdown" aria-expanded="false">
+            <img src="<?= base_url('assets/images/avatar.png') ?>" class="admin-user__avatar" alt="">
+            <span class="admin-user__details"><strong><?= esc($user['fullname'] ?? 'User'); ?></strong><small><?= esc($user['role'] ?? ''); ?></small></span>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end admin-user__menu" aria-labelledby="userMenu">
+            <div class="admin-user__menu-heading"><strong><?= esc($user['fullname'] ?? 'User'); ?></strong><span><?= esc($user['role'] ?? ''); ?></span></div>
+            <div class="dropdown-divider"></div>
+            <form action="<?= base_url('logout'); ?>" method="post">
+                <?= csrf_field(); ?>
+                <button class="dropdown-item" type="submit"><i data-feather="log-out" aria-hidden="true"></i><span>Log out</span></button>
+            </form>
+        </div>
     </div>
-</nav>
+</header>

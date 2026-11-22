@@ -5,9 +5,7 @@
 	<meta charset="utf-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
 	<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-	<meta name="description" content="Responsive Admin &amp; Dashboard Template based on Bootstrap 5">
-	<meta name="author" content="Gilang Heavy">
-	<meta name="keywords" content="Gilang Heavy, bootstrap, bootstrap 5, admin, dashboard, template, responsive, css, sass, html, theme, front-end, ui kit, web">
+	<meta name="description" content="Municipal Government of Paete administration portal">
 
 	<?php $preferences = $SystemPreferences ?? ['application_name' => 'Municipal Government of Paete', 'favicon_path' => null]; ?>
 	<title><?= esc($title ?? ''); ?> | <?= esc($preferences['application_name']); ?></title>
@@ -22,13 +20,13 @@
 
 </head>
 
-<body data-theme="light">
-	<div class="wrapper">
+<body data-theme="light" class="admin-shell">
+	<div class="wrapper admin-shell__wrapper">
 		<?= $this->include('layouts/sidebar'); ?>
-		<div class="main">
+		<div class="main admin-shell__main">
 			<?= $this->include('layouts/header'); ?>
-			<main class="content">
-				<div class="container-fluid p-0">
+			<main class="content admin-shell__content">
+				<div class="container-fluid admin-shell__page">
 					<?= $this->include('components/alerts'); ?>
 					<?= $this->renderSection('content'); ?>
 				</div>
