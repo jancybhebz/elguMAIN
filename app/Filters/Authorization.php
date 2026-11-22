@@ -28,6 +28,11 @@ class Authorization implements FilterInterface
     protected $ApplicationModel;
     public function before(RequestInterface $request, $arguments = null)
     {
+        // Versioned CIMS API routes use action-level CIMS permissions instead of navigation permissions.
+        if (preg_match('~(?:^|/)api/v1/cims(?:/|$)~', trim($request->getUri()->getPath(), '/')) === 1) {
+            return;
+        }
+
         $uri                     = service('uri');
         $this->ApplicationModel  = new ApplicationModel();
         $segment                 = $uri->getSegment(1);

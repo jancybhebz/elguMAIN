@@ -1,0 +1,20 @@
+<?= $this->extend('layouts/main'); ?>
+<?= $this->section('content'); ?>
+<div class="container-fluid px-3 px-md-4 py-3">
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-3"><div><div class="text-uppercase small text-secondary">CIMS · Households</div><h1 class="h3 mb-0">Register household</h1></div><a class="btn btn-outline-secondary" href="<?= base_url('cims/households'); ?>">Back to households</a></div>
+    <form method="post" action="<?= base_url('cims/households'); ?>"><?= csrf_field(); ?>
+        <section class="border-top py-3"><h2 class="h5 mb-3">Household</h2><div class="row g-3">
+            <div class="col-12 col-md-6"><label class="form-label" for="reference_label">Household name or reference *</label><input class="form-control" id="reference_label" name="reference_label" maxlength="160" value="<?= esc(old('reference_label'), 'attr'); ?>" required></div>
+            <div class="col-12 col-md-6"><label class="form-label" for="head_citizen_id">Household head</label><select class="form-select" id="head_citizen_id" name="head_citizen_id"><option value="">Select later</option><?php foreach ($citizens as $citizen) : ?><option value="<?= esc($citizen['id'], 'attr'); ?>"><?= esc($citizen['cid'] . ' · ' . trim($citizen['first_name'] . ' ' . $citizen['last_name'])); ?></option><?php endforeach; ?></select></div>
+            <div class="col-12 col-md-6"><label class="form-label" for="household_type">Household type</label><input class="form-control" id="household_type" name="household_type" maxlength="60"></div>
+            <div class="col-12 col-md-6"><label class="form-label" for="housing_tenure">Housing tenure</label><input class="form-control" id="housing_tenure" name="housing_tenure" maxlength="60"></div>
+        </div></section>
+        <section class="border-top py-3"><h2 class="h5 mb-3">Dwelling address</h2><div class="row g-3">
+            <div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="barangay_id">Barangay</label><select class="form-select" id="barangay_id" name="barangay_id"><option value="">Select</option><?php foreach ($barangays as $barangay) : ?><option value="<?= esc($barangay['id'], 'attr'); ?>"><?= esc($barangay['name']); ?></option><?php endforeach; ?></select></div>
+            <?php foreach (['purok'=>'Purok / sitio','street'=>'Street','house_no'=>'House / building number','building'=>'Building','landmark'=>'Subdivision / landmark','postal_code'=>'Postal code'] as $field=>$label) : ?><div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="<?= esc($field, 'attr'); ?>"><?= esc($label); ?></label><input class="form-control" id="<?= esc($field, 'attr'); ?>" name="<?= esc($field, 'attr'); ?>" maxlength="180"></div><?php endforeach; ?>
+            <input type="hidden" name="municipality" value="Paete"><input type="hidden" name="province" value="Laguna">
+        </div></section>
+        <div class="d-flex justify-content-end gap-2 border-top pt-3"><a class="btn btn-outline-secondary" href="<?= base_url('cims/households'); ?>">Cancel</a><button class="btn btn-primary" type="submit">Save household</button></div>
+    </form>
+</div>
+<?= $this->endSection(); ?>

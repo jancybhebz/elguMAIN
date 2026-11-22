@@ -8,6 +8,7 @@ use App\Filters\Authorization;
 use App\Filters\Authentication;
 use App\Filters\Administrator;
 use App\Filters\ApplicationSecurityHeaders;
+use App\Filters\CimsPermission;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -42,6 +43,7 @@ class Filters extends BaseFilters
         'isLoggedIn'    => Authentication::class,
         'isGranted'     => Authorization::class,
         'isAdmin'       => Administrator::class,
+        'cimsPermission' => CimsPermission::class,
     ];
 
     /**
