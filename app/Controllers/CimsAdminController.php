@@ -37,6 +37,7 @@ class CimsAdminController extends BaseController
             'title' => 'Citizen Registry', 'canCreate' => $this->hasPermission('cims.citizens.create'),
             'canUpdate' => $this->hasPermission('cims.citizens.update'), 'canArchive' => $this->hasPermission('cims.citizens.archive'),
             'canExport' => $this->hasPermission('cims.exports.manage'), 'canImport' => $this->hasPermission('cims.imports.manage'),
+            'barangays' => $this->registry->barangays(),
         ]));
     }
 
