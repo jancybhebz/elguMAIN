@@ -4,6 +4,9 @@ namespace App\Controllers;
 
 use App\Models\CimsRegistryModel;
 use App\Services\Cims\CimsRegistryService;
+use App\Services\Cims\CimsDocumentService;
+use App\Services\Cims\CimsIdentityWorkflowService;
+use App\Services\Cims\CimsQrService;
 use DomainException;
 use Throwable;
 
@@ -98,6 +101,15 @@ class CimsAdminController extends BaseController
             'canClassify' => $canClassify,
             'canViewClassifications' => $canViewClassifications,
             'classifications' => ($canViewClassifications || $canClassify) ? $this->registry->classifications() : [],
+            'canUploadDocument' => $this->hasPermission('cims.documents.upload'),
+            'canViewDocuments' => $this->hasPermission('cims.documents.view'),
+            'canAddIdentification' => $this->hasPermission('cims.identification.manage'),
+            'canViewIdentification' => $this->hasPermission('cims.identification.view') || $this->hasPermission('cims.identification.manage'),
+            'identifications' => $this->hasPermission('cims.identification.view') ? (new CimsIdentityWorkflowService())->identifiersForCitizen($id) : [],
+            'documents' => $this->hasPermission('cims.documents.view') ? (new CimsDocumentService())->documentsForCitizen($id) : [],
+            'canViewRelationships' => $this->hasPermission('cims.relationships.view'),
+            'canManageQr' => $this->hasPermission('cims.qr.manage'),
+            'qrCredential' => $this->hasPermission('cims.qr.manage') ? (new CimsQrService())->credentialForCitizen($id) : null,
         ]));
     }
 

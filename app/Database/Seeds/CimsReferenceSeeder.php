@@ -19,6 +19,35 @@ class CimsReferenceSeeder extends Seeder
         'cims.classifications.manage' => 'Assign citizen classifications',
         'cims.permissions.manage' => 'Manage CIMS role permissions',
         'cims.audit.view' => 'View CIMS audit history',
+        'cims.verification.view' => 'View the citizen verification queue',
+        'cims.verification.review' => 'Review citizen verification requests',
+        'cims.documents.view' => 'View document review metadata and approved files',
+        'cims.documents.upload' => 'Upload private supporting documents',
+        'cims.documents.scan' => 'Record approved private document scan results',
+        'cims.documents.review' => 'Approve or reject scanned supporting documents',
+        'cims.identification.manage' => 'Store encrypted identification references',
+        'cims.identification.view' => 'View identification reference metadata',
+        'cims.identity.duplicates.view' => 'View identity duplicate candidates',
+        'cims.identity.duplicates.scan' => 'Run candidate duplicate matching',
+        'cims.identity.duplicates.review' => 'Review duplicate candidate decisions',
+        'cims.identity.merge.request' => 'Request an approved duplicate merge',
+        'cims.identity.merge.approve' => 'Approve duplicate merge requests',
+        'cims.identity.merge.execute' => 'Execute separately approved duplicate merges',
+        'cims.relationships.view' => 'View citizen relationships',
+        'cims.relationships.manage' => 'Record citizen relationships',
+        'cims.relationships.review' => 'Verify citizen relationships',
+        'cims.portal.links.review' => 'Review citizen portal account link requests',
+        'cims.portal.requests.review' => 'Review portal profile and data requests',
+        'cims.qr.manage' => 'Issue and revoke CIMS QR credentials',
+        'cims.certificates.view' => 'View certificate requests and issuance ledger',
+        'cims.certificates.manage' => 'Configure approved certificate types and templates',
+        'cims.certificates.approve' => 'Approve or reject certificate requests',
+        'cims.certificates.issue' => 'Issue and revoke approved certificates',
+        'cims.certificates.activate' => 'Activate certificate types approved by their issuing office',
+        'cims.appointments.view' => 'View appointment schedules and bookings',
+        'cims.appointments.manage' => 'Manage appointment bookings and check-ins',
+        'cims.appointments.configure' => 'Configure appointment services and slots',
+        'cims.notifications.manage' => 'View notification delivery status',
     ];
 
     public function run()
@@ -86,6 +115,9 @@ class CimsReferenceSeeder extends Seeder
             foreach ([
                 'dashboard' => 'Dashboard', 'citizens' => 'Citizen Registry', 'households' => 'Households',
                 'classifications' => 'Classifications', 'permissions' => 'Role Permissions', 'audit' => 'Audit Log',
+                'verification' => 'Verification Queue', 'documents' => 'Supporting Documents', 'duplicates' => 'Duplicate Review',
+                'merges' => 'Merge Review', 'relationship-review' => 'Relationship Review', 'portal-links' => 'Portal Link Review',
+                'portal-requests' => 'Portal Requests', 'certificates' => 'Certificates', 'appointments' => 'Appointments', 'notifications' => 'Notifications',
             ] as $url => $title) {
                 $submenu = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => $url])->get()->getRowArray();
                 if ($submenu === null) {

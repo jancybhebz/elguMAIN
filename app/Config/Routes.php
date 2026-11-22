@@ -59,6 +59,82 @@ $routes->group('api/v1/cims', static function ($routes) {
     $routes->get('lookups', 'CimsApiController::lookups', ['filter' => 'cimsPermission:cims.citizens.view']);
 });
 
+$routes->get('cims/verify/(:segment)', 'CimsPublicVerificationController::citizen/$1', ['filter' => 'cimsEnabled']);
+$routes->get('cims/certificates/verify/(:segment)', 'CimsPublicVerificationController::certificate/$1', ['filter' => 'cimsEnabled']);
+
+$routes->group('cims', ['filter' => 'cimsEnabled'], static function ($routes) {
+    $routes->get('verification', 'CimsIdentityAdminController::verifications', ['filter' => 'cimsPermission:cims.verification.view']);
+    $routes->post('citizens/(:num)/verification-request', 'CimsIdentityAdminController::requestVerification/$1', ['filter' => 'cimsPermission:cims.citizens.update']);
+    $routes->post('verification/(:num)/approve', 'CimsIdentityAdminController::reviewVerification/$1/approve', ['filter' => 'cimsPermission:cims.verification.review']);
+    $routes->post('verification/(:num)/reject', 'CimsIdentityAdminController::reviewVerification/$1/reject', ['filter' => 'cimsPermission:cims.verification.review']);
+    $routes->get('documents', 'CimsIdentityAdminController::documents', ['filter' => 'cimsPermission:cims.documents.view']);
+    $routes->post('citizens/(:num)/documents', 'CimsIdentityAdminController::uploadDocument/$1', ['filter' => 'cimsPermission:cims.documents.upload']);
+    $routes->post('citizens/(:num)/identifications', 'CimsIdentityAdminController::addIdentification/$1', ['filter' => 'cimsPermission:cims.identification.manage']);
+    $routes->get('documents/(:num)/download', 'CimsIdentityAdminController::downloadDocument/$1', ['filter' => 'cimsPermission:cims.documents.view']);
+    $routes->post('documents/(:num)/scan', 'CimsIdentityAdminController::markDocumentScan/$1', ['filter' => 'cimsPermission:cims.documents.scan']);
+    $routes->post('documents/(:num)/approve', 'CimsIdentityAdminController::reviewDocument/$1/approve', ['filter' => 'cimsPermission:cims.documents.review']);
+    $routes->post('documents/(:num)/reject', 'CimsIdentityAdminController::reviewDocument/$1/reject', ['filter' => 'cimsPermission:cims.documents.review']);
+    $routes->get('duplicates', 'CimsIdentityAdminController::duplicates', ['filter' => 'cimsPermission:cims.identity.duplicates.view']);
+    $routes->post('duplicates/scan', 'CimsIdentityAdminController::scanSelectedDuplicates', ['filter' => 'cimsPermission:cims.identity.duplicates.scan']);
+    $routes->post('citizens/(:num)/duplicates/scan', 'CimsIdentityAdminController::scanDuplicates/$1', ['filter' => 'cimsPermission:cims.identity.duplicates.scan']);
+    $routes->post('duplicates/(:num)/review', 'CimsIdentityAdminController::reviewDuplicate/$1', ['filter' => 'cimsPermission:cims.identity.duplicates.review']);
+    $routes->get('merges', 'CimsIdentityAdminController::mergeRequests', ['filter' => 'cimsPermission:cims.identity.merge.approve']);
+    $routes->post('merges', 'CimsIdentityAdminController::requestMerge', ['filter' => 'cimsPermission:cims.identity.merge.request']);
+    $routes->post('merges/(:num)/approve', 'CimsIdentityAdminController::approveMerge/$1', ['filter' => 'cimsPermission:cims.identity.merge.approve']);
+    $routes->post('merges/(:num)/execute', 'CimsIdentityAdminController::executeMerge/$1', ['filter' => 'cimsPermission:cims.identity.merge.execute']);
+    $routes->get('relationship-review', 'CimsIdentityAdminController::pendingRelationships', ['filter' => 'cimsPermission:cims.relationships.review']);
+    $routes->get('citizens/(:num)/relationships', 'CimsIdentityAdminController::relationships/$1', ['filter' => 'cimsPermission:cims.relationships.view']);
+    $routes->post('citizens/(:num)/relationships', 'CimsIdentityAdminController::addRelationship/$1', ['filter' => 'cimsPermission:cims.relationships.manage']);
+    $routes->post('relationships/(:num)/approve', 'CimsIdentityAdminController::reviewRelationship/$1/approve', ['filter' => 'cimsPermission:cims.relationships.review']);
+    $routes->post('relationships/(:num)/reject', 'CimsIdentityAdminController::reviewRelationship/$1/reject', ['filter' => 'cimsPermission:cims.relationships.review']);
+    $routes->get('portal-links', 'CimsCitizenServicesAdminController::portalLinks', ['filter' => 'cimsPermission:cims.portal.links.review']);
+    $routes->post('portal-links/(:num)/approve', 'CimsCitizenServicesAdminController::reviewPortalLink/$1/approve', ['filter' => 'cimsPermission:cims.portal.links.review']);
+    $routes->post('portal-links/(:num)/reject', 'CimsCitizenServicesAdminController::reviewPortalLink/$1/reject', ['filter' => 'cimsPermission:cims.portal.links.review']);
+    $routes->get('portal-requests', 'CimsCitizenServicesAdminController::portalRequests', ['filter' => 'cimsPermission:cims.portal.requests.review']);
+    $routes->post('portal-requests/profile/(:num)/approve', 'CimsCitizenServicesAdminController::reviewProfileRequest/$1/approve', ['filter' => 'cimsPermission:cims.portal.requests.review']);
+    $routes->post('portal-requests/profile/(:num)/reject', 'CimsCitizenServicesAdminController::reviewProfileRequest/$1/reject', ['filter' => 'cimsPermission:cims.portal.requests.review']);
+    $routes->post('portal-requests/privacy/(:num)', 'CimsCitizenServicesAdminController::reviewDataRequest/$1', ['filter' => 'cimsPermission:cims.portal.requests.review']);
+    $routes->post('citizens/(:num)/qr', 'CimsCitizenServicesAdminController::issueQr/$1', ['filter' => 'cimsPermission:cims.qr.manage']);
+    $routes->post('qr/(:num)/revoke', 'CimsCitizenServicesAdminController::revokeQr/$1', ['filter' => 'cimsPermission:cims.qr.manage']);
+    $routes->get('qr/(:num)/card', 'CimsCitizenServicesAdminController::downloadQrCard/$1', ['filter' => 'cimsPermission:cims.qr.manage']);
+    $routes->get('certificates', 'CimsCitizenServicesAdminController::certificates', ['filter' => 'cimsPermission:cims.certificates.view']);
+    $routes->post('certificate-types', 'CimsCitizenServicesAdminController::saveCertificateType', ['filter' => 'cimsPermission:cims.certificates.manage']);
+    $routes->post('certificates/(:num)/approve', 'CimsCitizenServicesAdminController::reviewCertificate/$1/approve', ['filter' => 'cimsPermission:cims.certificates.approve']);
+    $routes->post('certificates/(:num)/reject', 'CimsCitizenServicesAdminController::reviewCertificate/$1/reject', ['filter' => 'cimsPermission:cims.certificates.approve']);
+    $routes->post('certificates/(:num)/issue', 'CimsCitizenServicesAdminController::issueCertificate/$1', ['filter' => 'cimsPermission:cims.certificates.issue']);
+    $routes->get('certificates/(:num)/download', 'CimsCitizenServicesAdminController::downloadCertificate/$1', ['filter' => 'cimsPermission:cims.certificates.view']);
+    $routes->post('certificates/(:num)/revoke', 'CimsCitizenServicesAdminController::revokeCertificate/$1', ['filter' => 'cimsPermission:cims.certificates.issue']);
+    $routes->get('appointments', 'CimsCitizenServicesAdminController::appointments', ['filter' => 'cimsPermission:cims.appointments.view']);
+    $routes->post('appointment-services', 'CimsCitizenServicesAdminController::createAppointmentService', ['filter' => 'cimsPermission:cims.appointments.configure']);
+    $routes->post('appointment-slots', 'CimsCitizenServicesAdminController::createAppointmentSlot', ['filter' => 'cimsPermission:cims.appointments.configure']);
+    $routes->post('appointments/check-in', 'CimsCitizenServicesAdminController::checkIn', ['filter' => 'cimsPermission:cims.appointments.manage']);
+    $routes->post('appointments/(:num)/(:segment)', 'CimsCitizenServicesAdminController::appointmentStatus/$1/$2', ['filter' => 'cimsPermission:cims.appointments.manage']);
+    $routes->get('notifications', 'CimsCitizenServicesAdminController::notifications', ['filter' => 'cimsPermission:cims.notifications.manage']);
+});
+
+$routes->group('citizen-portal', ['filter' => 'cimsEnabled'], static function ($routes) {
+    $routes->get('register', 'CimsPortalController::register');
+    $routes->post('register', 'CimsPortalController::createAccount');
+    $routes->get('verify-email/(:segment)', 'CimsPortalController::verifyEmail/$1');
+    $routes->get('/', 'CimsPortalController::index');
+    $routes->get('profile', 'CimsPortalController::profile');
+    $routes->post('profile/request', 'CimsPortalController::submitProfileRequest');
+    $routes->post('profile/(:num)/documents', 'CimsPortalController::uploadDocument/$1');
+    $routes->get('documents/(:num)/download', 'CimsPortalController::downloadDocument/$1');
+    $routes->post('link-request', 'CimsPortalController::requestLink');
+    $routes->get('appointments', 'CimsPortalController::appointments');
+    $routes->post('appointments', 'CimsPortalController::bookAppointment');
+    $routes->post('appointments/(:num)/cancel', 'CimsPortalController::cancelAppointment/$1');
+    $routes->get('certificates', 'CimsPortalController::certificates');
+    $routes->post('certificates', 'CimsPortalController::requestCertificate');
+    $routes->get('certificates/(:num)/download', 'CimsPortalController::downloadCertificate/$1');
+    $routes->get('notifications', 'CimsPortalController::notifications');
+    $routes->post('notifications/preferences', 'CimsPortalController::saveNotificationPreferences');
+    $routes->get('requests', 'CimsPortalController::requests');
+    $routes->post('requests/privacy', 'CimsPortalController::submitDataRequest');
+    $routes->get('card/(:num)', 'CimsPortalController::card/$1');
+});
+
 // Setting Routes
 $routes->group('users', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->get('/', 'Settings::users');

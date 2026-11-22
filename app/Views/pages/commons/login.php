@@ -53,6 +53,9 @@
                                             <button type="submit" class="btn btn-lg btn-primary">Sign in</button>
                                         </div>
                                     </form>
+                                    <?php if (filter_var(env('CIMS_PUBLIC_PORTAL_ENABLED', false), FILTER_VALIDATE_BOOLEAN)) : ?>
+                                        <p class="text-center mt-3 mb-0"><a href="<?= base_url('citizen-portal/register'); ?>">Create a citizen portal account</a></p>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>

@@ -9,6 +9,7 @@ use App\Filters\Authentication;
 use App\Filters\Administrator;
 use App\Filters\ApplicationSecurityHeaders;
 use App\Filters\CimsPermission;
+use App\Filters\CimsEnabled;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -44,6 +45,7 @@ class Filters extends BaseFilters
         'isGranted'     => Authorization::class,
         'isAdmin'       => Administrator::class,
         'cimsPermission' => CimsPermission::class,
+        'cimsEnabled' => CimsEnabled::class,
     ];
 
     /**
@@ -79,8 +81,8 @@ class Filters extends BaseFilters
      */
     public array $globals = [
         'before' => [
-            'isLoggedIn' => ['except' => ['/', 'register', 'login']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'citizen-portal/register', 'citizen-portal/verify-email/*', 'cims/verify/*', 'cims/certificates/verify/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'citizen-portal/register', 'citizen-portal/verify-email/*', 'cims/verify/*', 'cims/certificates/verify/*']],
             'csrf',
             // 'invalidchars',
         ],

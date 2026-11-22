@@ -28,8 +28,10 @@ class Authorization implements FilterInterface
     protected $ApplicationModel;
     public function before(RequestInterface $request, $arguments = null)
     {
-        // Versioned CIMS API routes use action-level CIMS permissions instead of navigation permissions.
-        if (preg_match('~(?:^|/)api/v1/cims(?:/|$)~', trim($request->getUri()->getPath(), '/')) === 1) {
+        // CIMS has action-level permissions and a separately authenticated citizen portal.
+        $path = trim($request->getUri()->getPath(), '/');
+        if (preg_match('~(?:^|/)api/v1/cims(?:/|$)~', $path) === 1
+            || preg_match('~^(?:citizen-portal(?:/|$)|cims/verify(?:/|$)|cims/certificates/verify(?:/|$))~', $path) === 1) {
             return;
         }
 
