@@ -76,6 +76,33 @@ $routes->group('waterworks', static function ($routes) {
     $routes->post('permissions', 'WaterworksController::savePermissions', ['filter' => 'waterworksPermission:permissions.manage']);
 });
 
+$routes->get('fleet/verify_vehicle/(:segment)', 'FleetController::verifyVehicle/$1');
+$routes->get('fleet/verify_trip/(:segment)', 'FleetController::verifyTrip/$1');
+$routes->get('fleet/verify_fuel/(:segment)', 'FleetController::verifyFuel/$1');
+$routes->get('fleet', 'FleetController::index', ['filter' => 'fleetPermission:dashboard.view']);
+$routes->group('fleet', static function ($routes) {
+    $routes->post('save_vehicle', 'FleetController::saveVehicle', ['filter' => 'fleetPermission:vehicles.manage']);
+    $routes->post('archive_vehicle/(:num)', 'FleetController::archiveVehicle/$1', ['filter' => 'fleetPermission:vehicles.manage']);
+    $routes->post('save_driver', 'FleetController::saveDriver', ['filter' => 'fleetPermission:drivers.manage']);
+    $routes->post('save_assignment', 'FleetController::saveAssignment', ['filter' => 'fleetPermission:assignments.manage']);
+    $routes->post('save_trip', 'FleetController::saveTrip', ['filter' => 'fleetPermission:trips.manage']);
+    $routes->post('approve_trip/(:num)', 'FleetController::approveTrip/$1', ['filter' => 'fleetPermission:trips.approve']);
+    $routes->post('dispatch_trip/(:num)', 'FleetController::dispatchTrip/$1', ['filter' => 'fleetPermission:trips.dispatch']);
+    $routes->post('complete_trip', 'FleetController::completeTrip', ['filter' => 'fleetPermission:trips.complete']);
+    $routes->post('cancel_trip/(:num)', 'FleetController::cancelTrip/$1', ['filter' => 'fleetPermission:trips.manage']);
+    $routes->post('save_fuel_request', 'FleetController::saveFuelRequest', ['filter' => 'fleetPermission:fuel.manage']);
+    $routes->post('issue_fuel', 'FleetController::issueFuel', ['filter' => 'fleetPermission:fuel.manage']);
+    $routes->post('save_maintenance', 'FleetController::saveMaintenance', ['filter' => 'fleetPermission:maintenance.manage']);
+    $routes->post('complete_maintenance/(:num)', 'FleetController::completeMaintenance/$1', ['filter' => 'fleetPermission:maintenance.manage']);
+    $routes->post('save_document', 'FleetController::saveDocument', ['filter' => 'fleetPermission:documents.manage']);
+    $routes->post('save_incident', 'FleetController::saveIncident', ['filter' => 'fleetPermission:incidents.manage']);
+    $routes->post('save_setting', 'FleetController::saveSetting', ['filter' => 'fleetPermission:settings.manage']);
+    $routes->get('print_trip/(:num)', 'FleetController::printTrip/$1', ['filter' => 'fleetPermission:trips.view']);
+    $routes->get('print_fuel/(:num)', 'FleetController::printFuel/$1', ['filter' => 'fleetPermission:fuel.view']);
+    $routes->get('permissions', 'FleetController::permissions', ['filter' => 'fleetPermission:permissions.manage']);
+    $routes->post('permissions', 'FleetController::savePermissions', ['filter' => 'fleetPermission:permissions.manage']);
+});
+
 $routes->group('cims', static function ($routes) {
     $routes->get('dashboard', 'CimsAdminController::dashboard', ['filter' => 'cimsPermission:cims.dashboard.view']);
     $routes->get('citizens', 'CimsAdminController::citizens', ['filter' => 'cimsPermission:cims.citizens.view']);

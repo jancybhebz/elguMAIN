@@ -215,3 +215,25 @@
 .citizen-id-card-page{max-width:800px;margin:24px auto}
 @media(max-width:560px){.citizen-id-card__body{grid-template-columns:1fr 110px;gap:12px;padding:16px}.citizen-id-card__band{padding:15px 16px}.citizen-id-card__foot{padding:10px 16px}}
 @media print{body *{visibility:hidden!important}#citizenCardModal,#citizenCardModal *{visibility:visible!important}#citizenCardModal{position:absolute!important;inset:0!important;display:block!important;padding:0!important;background:#fff!important}#citizenCardModal .modal-dialog{width:100%!important;max-width:none!important;margin:0!important}#citizenCardModal .modal-content{border:0!important}#citizenCardModal .modal-header,#citizenCardModal .modal-footer{display:none!important}#citizenCardModal .modal-body{padding:0!important}.citizen-id-card{max-width:760px;box-shadow:none!important;break-inside:avoid}.citizen-id-card__band{-webkit-print-color-adjust:exact;print-color-adjust:exact}.citizen-id-card-standalone,.citizen-id-card-standalone .citizen-id-card-page,.citizen-id-card-standalone .citizen-id-card-page *{visibility:visible!important}.citizen-id-card-page{margin:0}.citizen-id-card-page>button{display:none}}
+
+/* Citizen profile summary and section navigation. */
+.citizen-profile{max-width:1600px}
+.citizen-profile__header{display:flex;align-items:center;justify-content:space-between;gap:1.25rem;padding:.25rem 0 1.25rem;border-bottom:1px solid #dfe3e8}
+.citizen-profile__identity{display:flex;align-items:center;gap:1rem;min-width:0}
+.citizen-profile__photo{display:block;width:86px;aspect-ratio:413/531;object-fit:cover;flex:0 0 auto;border:1px solid #d5dce1;border-radius:4px;background:#f5f7f8}
+.citizen-profile__photo--empty{display:flex;align-items:center;justify-content:center;color:#687681;font-size:.8rem}
+.citizen-profile__heading{min-width:0}
+.citizen-profile__heading h1{overflow-wrap:anywhere}
+.citizen-profile__cid{font-weight:600;color:#34444f}
+.citizen-profile__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:.5rem}
+.citizen-profile__actions form{margin:0}
+.citizen-profile__tabs{margin-top:1rem;border-bottom:1px solid #dfe3e8}
+.citizen-profile__tabs .nav-tabs{border-bottom:0;scrollbar-width:thin}
+.citizen-profile__tabs .nav-link{white-space:nowrap}
+.citizen-profile__content{padding-top:1rem}
+.citizen-profile__section{padding:1rem 0;border-bottom:1px solid #e6e9ec}
+.citizen-profile__section:first-child{padding-top:.5rem}
+.citizen-profile__section:last-child{border-bottom:0}
+.citizen-profile__details dt,.citizen-profile__details dd{margin-bottom:.65rem}
+@media(max-width:767.98px){.citizen-profile__header{align-items:flex-start;flex-direction:column}.citizen-profile__actions{justify-content:flex-start;width:100%}}
+@media(max-width:575.98px){.citizen-profile__identity{align-items:flex-start;gap:.75rem}.citizen-profile__photo{width:68px}.citizen-profile__heading h1{font-size:1.35rem}.citizen-profile__content{padding-top:.75rem}}

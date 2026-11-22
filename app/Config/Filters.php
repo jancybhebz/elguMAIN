@@ -11,6 +11,7 @@ use App\Filters\ApplicationSecurityHeaders;
 use App\Filters\CimsPermission;
 use App\Filters\CimsEnabled;
 use App\Filters\WaterworksPermission;
+use App\Filters\FleetPermission;
 use App\Filters\BusinessPermitPermission;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
@@ -49,6 +50,7 @@ class Filters extends BaseFilters
         'cimsPermission' => CimsPermission::class,
         'cimsEnabled' => CimsEnabled::class,
         'waterworksPermission' => WaterworksPermission::class,
+        'fleetPermission' => FleetPermission::class,
         'businessPermitPermission' => BusinessPermitPermission::class,
     ];
 
@@ -85,8 +87,8 @@ class Filters extends BaseFilters
      */
     public array $globals = [
         'before' => [
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'cims/verify/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'cims/verify/*']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*']],
             'csrf',
             // 'invalidchars',
         ],
