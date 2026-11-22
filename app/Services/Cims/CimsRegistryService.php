@@ -6,6 +6,7 @@ use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\I18n\Time;
 use DomainException;
 use InvalidArgumentException;
+use CodeIgniter\HTTP\Files\UploadedFile;
 
 class CimsRegistryService
 {
@@ -19,7 +20,7 @@ class CimsRegistryService
         $this->audit = new CimsAuditService($this->db);
     }
 
-    public function registerCitizen(array $input, int $actorId, string $recordSource = 'admin'): int
+    public function registerCitizen(array $input, int $actorId, string $recordSource = 'admin', ?string $photoId = null): int
     {
         $this->validateCitizen($input);
         if (! in_array($recordSource, ['admin', 'import'], true)) {
@@ -46,6 +47,7 @@ class CimsRegistryService
                 'educational_attainment' => $this->nullable($input['educational_attainment'] ?? null),
                 'residency_status' => $input['residency_status'] ?? 'permanent',
                 'record_source' => $recordSource,
+                'photo_id' => $photoId,
                 'created_by' => $actorId,
                 'updated_by' => $actorId,
                 'created_at' => $now,
@@ -76,7 +78,7 @@ class CimsRegistryService
         }
     }
 
-    public function updateCitizen(int $citizenId, array $input, int $actorId): void
+    public function updateCitizen(int $citizenId, array $input, int $actorId, ?string $photoId = null): void
     {
         $this->validateCitizen($input);
         $citizen = $this->db->table('cims_citizens')->where('id', $citizenId)->where('record_status', 'active')->get()->getRowArray();
@@ -90,7 +92,7 @@ class CimsRegistryService
         $now = gmdate('Y-m-d H:i:s');
         $this->db->transBegin();
         try {
-            $this->db->table('cims_citizens')->where('id', $citizenId)->where('version', $expectedVersion)->update([
+            $updates = [
                 'first_name' => trim($input['first_name']),
                 'middle_name' => $this->nullable($input['middle_name'] ?? null),
                 'last_name' => trim($input['last_name']),
@@ -107,7 +109,11 @@ class CimsRegistryService
                 'updated_by' => $actorId,
                 'updated_at' => $now,
                 'version' => ((int) $citizen['version']) + 1,
-            ]);
+            ];
+            if ($photoId !== null) {
+                $updates['photo_id'] = $photoId;
+            }
+            $this->db->table('cims_citizens')->where('id', $citizenId)->where('version', $expectedVersion)->update($updates);
             if ($this->db->affectedRows() !== 1) {
                 throw new DomainException('This citizen record changed while you were editing it. Reload and try again.');
             }
@@ -140,6 +146,71 @@ class CimsRegistryService
             $this->db->transRollback();
             throw $exception;
         }
+    }
+
+    /** Normalize an uploaded portrait to a 413 x 531 JPEG (35 x 45 mm at 300 DPI). */
+    public function photoIdFromUpload(?UploadedFile $upload): ?string
+    {
+        if ($upload === null || $upload->getError() === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+        if (! $upload->isValid() || $upload->hasMoved() || $upload->getSize() > 5 * 1024 * 1024) {
+            throw new InvalidArgumentException('Choose a valid photo no larger than 5 MB.');
+        }
+        $mime = $upload->getMimeType();
+        if (! in_array($mime, ['image/jpeg', 'image/png'], true)) {
+            throw new InvalidArgumentException('Photo ID must be a JPEG or PNG image.');
+        }
+        if (! function_exists('imagecreatefromstring')) {
+            throw new InvalidArgumentException('Photo processing is unavailable on this server.');
+        }
+        $dimensions = @getimagesize($upload->getTempName());
+        if ($dimensions === false || $dimensions[0] < 1 || $dimensions[1] < 1 || $dimensions[0] * $dimensions[1] > 25000000) {
+            throw new InvalidArgumentException('Choose a valid photo image smaller than 25 megapixels.');
+        }
+        $source = @imagecreatefromstring((string) file_get_contents($upload->getTempName()));
+        if ($source === false) {
+            throw new InvalidArgumentException('The uploaded photo could not be read.');
+        }
+        if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
+            $orientation = @exif_read_data($upload->getTempName())['Orientation'] ?? 1;
+            $rotation = [3 => 180, 6 => -90, 8 => 90][$orientation] ?? 0;
+            if ($rotation !== 0) {
+                $oriented = imagerotate($source, $rotation, 0);
+                if ($oriented !== false) {
+                    imagedestroy($source);
+                    $source = $oriented;
+                }
+            }
+        }
+        $sourceWidth = imagesx($source);
+        $sourceHeight = imagesy($source);
+        $targetRatio = 413 / 531;
+        $sourceRatio = $sourceWidth / $sourceHeight;
+        if ($sourceRatio > $targetRatio) {
+            $cropHeight = $sourceHeight;
+            $cropWidth = (int) round($sourceHeight * $targetRatio);
+            $sourceX = (int) floor(($sourceWidth - $cropWidth) / 2);
+            $sourceY = 0;
+        } else {
+            $cropWidth = $sourceWidth;
+            $cropHeight = (int) round($sourceWidth / $targetRatio);
+            $sourceX = 0;
+            $sourceY = (int) floor(($sourceHeight - $cropHeight) / 2);
+        }
+        $target = imagecreatetruecolor(413, 531);
+        $white = imagecolorallocate($target, 255, 255, 255);
+        imagefill($target, 0, 0, $white);
+        imagecopyresampled($target, $source, 0, 0, $sourceX, $sourceY, 413, 531, $cropWidth, $cropHeight);
+        ob_start();
+        imagejpeg($target, null, 90);
+        $photo = ob_get_clean();
+        imagedestroy($source);
+        imagedestroy($target);
+        if (! is_string($photo) || $photo === '') {
+            throw new InvalidArgumentException('The uploaded photo could not be processed.');
+        }
+        return $photo;
     }
 
     public function archiveCitizen(int $citizenId, int $actorId): void

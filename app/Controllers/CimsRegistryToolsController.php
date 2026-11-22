@@ -110,7 +110,7 @@ class CimsRegistryToolsController extends BaseController
     {
         $citizen = $this->registry->citizen($id);
         if ($citizen === null) return $this->notFound();
-        return view('cims/citizen_card', ['citizen' => $citizen, 'systemName' => $this->data['SystemPreferences']['application_name'] ?? 'Municipal Government']);
+        return view('cims/citizen_card_page', ['citizen' => $citizen, 'systemName' => $this->data['SystemPreferences']['application_name'] ?? 'Municipal Government']);
     }
 
     public function cbms()

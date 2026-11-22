@@ -3,7 +3,7 @@
 <div class="modal fade app-form-modal" id="cimsCitizenFormModal" tabindex="-1" aria-labelledby="cimsCitizenFormTitle" aria-hidden="true" <?= empty($embeddedModal) || old('first_name') !== null ? 'data-open-on-load="true"' : ''; ?>>
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-md-down"><div class="modal-content">
     <div class="modal-header"><div><div class="text-uppercase small text-secondary">CIMS · Citizens</div><h1 class="modal-title fs-5" id="cimsCitizenFormTitle"><?= esc($title); ?></h1><?php if ($citizen !== null) : ?><div class="small text-secondary">Citizen ID: <?= esc($citizen['cid']); ?></div><?php endif; ?></div><a class="btn-close" href="<?= base_url('cims/citizens'); ?>" aria-label="Close"></a></div>
-    <form id="cimsCitizenForm" method="post" action="<?= esc($action, 'attr'); ?>" class="needs-validation" novalidate><div class="modal-body">
+    <form id="cimsCitizenForm" method="post" enctype="multipart/form-data" action="<?= esc($action, 'attr'); ?>" class="needs-validation" novalidate><div class="modal-body">
         <?= csrf_field(); ?>
         <?php if ($citizen !== null) : ?><input type="hidden" name="version" value="<?= esc($citizen['version'], 'attr'); ?>"><?php endif; ?>
         <section class="border-top py-3"><h2 class="h5 mb-3">Personal information</h2><div class="row g-3">
@@ -18,6 +18,10 @@
             <div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="residency_status">Residency status</label><select class="form-select" id="residency_status" name="residency_status"><?php foreach (['permanent'=>'Permanent','temporary'=>'Temporary','non_resident'=>'Non-resident'] as $key=>$label) : ?><option value="<?= esc($key, 'attr'); ?>" <?= $value('residency_status', 'permanent') === $key ? 'selected' : ''; ?>><?= esc($label); ?></option><?php endforeach; ?></select></div>
             <div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="occupation">Occupation</label><input class="form-control" id="occupation" name="occupation" value="<?= esc($value('occupation'), 'attr'); ?>" maxlength="120"></div>
             <div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="educational_attainment">Educational attainment</label><input class="form-control" id="educational_attainment" name="educational_attainment" value="<?= esc($value('educational_attainment'), 'attr'); ?>" maxlength="120"></div>
+        </div></section>
+        <section class="border-top py-3"><h2 class="h5 mb-3">Photo ID</h2><div class="row g-3 align-items-center">
+            <div class="col-12 col-md-4 col-xl-3"><?php if (! empty($c['photo_id'])) : ?><img class="img-thumbnail" style="width:140px;aspect-ratio:413/531;object-fit:cover" src="data:image/jpeg;base64,<?= base64_encode($c['photo_id']); ?>" alt="Current citizen photo"><?php else : ?><div class="border bg-light text-secondary d-flex align-items-center justify-content-center" style="width:140px;aspect-ratio:413/531">No photo</div><?php endif; ?></div>
+            <div class="col-12 col-md-8 col-xl-9"><label class="form-label" for="photo_id">Upload portrait (JPEG or PNG, up to 5 MB)</label><input class="form-control" type="file" id="photo_id" name="photo_id" accept="image/jpeg,image/png"><div class="form-text">Photo is cropped to Philippine passport proportions for the citizen ID card.</div></div>
         </div></section>
         <section class="border-top py-3"><h2 class="h5 mb-3">Contact</h2><div class="row g-3">
             <div class="col-12 col-md-4"><label class="form-label" for="contact_type">Contact type</label><select class="form-select" id="contact_type" name="contact_type"><option value="phone">Phone</option><option value="email">Email</option></select></div>

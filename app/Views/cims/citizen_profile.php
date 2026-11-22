@@ -3,10 +3,11 @@
 <div class="container-fluid px-3 px-md-4 py-3">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
         <div><div class="text-uppercase small text-secondary">CIMS · Citizen profile</div><h1 class="h3 mb-1"><?= esc(trim(implode(' ', array_filter([$citizen['first_name'],$citizen['middle_name'],$citizen['last_name'],$citizen['suffix']])))); ?></h1><div class="text-secondary"><?= esc($citizen['cid']); ?> · <?= esc(ucfirst($citizen['record_status'])); ?></div></div>
-        <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="<?= base_url('cims/citizens/' . $citizen['id'] . '/card'); ?>">Print ID card</a><?php if ($canUpdate) : ?><a class="btn btn-outline-primary" href="<?= base_url('cims/citizens/' . $citizen['id'] . '/edit'); ?>">Edit</a><?php endif; ?><?php if ($canArchive) : ?><form method="post" action="<?= base_url('cims/citizens/' . $citizen['id'] . '/archive'); ?>" data-confirm="Archive this citizen record?"><?= csrf_field(); ?><button class="btn btn-outline-danger" type="submit">Archive</button></form><?php endif; ?></div>
+        <div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#citizenCardModal">Print ID card</button><?php if ($canUpdate) : ?><a class="btn btn-outline-primary" href="<?= base_url('cims/citizens/' . $citizen['id'] . '/edit'); ?>">Edit</a><?php endif; ?><?php if ($canArchive) : ?><form method="post" action="<?= base_url('cims/citizens/' . $citizen['id'] . '/archive'); ?>" data-confirm="Archive this citizen record?"><?= csrf_field(); ?><button class="btn btn-outline-danger" type="submit">Archive</button></form><?php endif; ?></div>
     </div>
     <div class="row g-4">
         <div class="col-12 col-xl-7">
+            <section class="border-top py-3"><h2 class="h5">Photo ID</h2><?php if (! empty($citizen['photo_id'])) : ?><img class="img-thumbnail" style="width:140px;aspect-ratio:413/531;object-fit:cover" src="data:image/jpeg;base64,<?= base64_encode($citizen['photo_id']); ?>" alt="<?= esc(trim($citizen['first_name'] . ' ' . $citizen['last_name']), 'attr'); ?> photo ID"><?php else : ?><p class="text-secondary mb-0">No photo ID recorded.</p><?php endif; ?></section>
             <section class="border-top py-3"><h2 class="h5">Personal information</h2><dl class="row mb-0">
                 <?php foreach (['Birth date'=>'birth_date','Sex'=>'sex','Civil status'=>'civil_status','Nationality'=>'nationality','Residency'=>'residency_status','Verification'=>'verification_status','Occupation'=>'occupation','Education'=>'educational_attainment'] as $label=>$key) : ?><dt class="col-sm-4 text-secondary fw-normal"><?= esc($label); ?></dt><dd class="col-sm-8"><?= esc($citizen[$key] ?: '—'); ?></dd><?php endforeach; ?>
             </dl></section>
@@ -28,4 +29,8 @@
         </div>
     </div>
 </div>
+<div class="modal fade" id="citizenCardModal" tabindex="-1" aria-labelledby="citizenCardModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content"><div class="modal-header"><h2 class="modal-title fs-5" id="citizenCardModalTitle">Citizen ID card</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><?= view('cims/citizen_card', ['citizen' => $citizen, 'systemName' => $SystemPreferences['application_name'] ?? 'Municipal Government']); ?></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button><button class="btn btn-primary" type="button" id="printCitizenIdCard">Print citizen ID</button></div></div></div></div>
+<?= $this->endSection(); ?>
+<?= $this->section('javascript'); ?>
+<script <?= csp_script_nonce() ?>>document.getElementById('printCitizenIdCard')?.addEventListener('click', function () { window.print(); });</script>
 <?= $this->endSection(); ?>

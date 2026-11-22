@@ -56,7 +56,8 @@ class CimsAdminController extends BaseController
     public function createCitizen()
     {
         try {
-            $id = $this->service->registerCitizen($this->request->getPost(), (int) $this->session->get('userID'));
+            $photo = $this->service->photoIdFromUpload($this->request->getFile('photo_id'));
+            $id = $this->service->registerCitizen($this->request->getPost(), (int) $this->session->get('userID'), 'admin', $photo);
             $this->session->setFlashdata('notif_success', 'Citizen record registered.');
             return redirect()->to(base_url('cims/citizens/' . $id));
         } catch (Throwable $exception) {
@@ -68,7 +69,8 @@ class CimsAdminController extends BaseController
     public function updateCitizen(int $id)
     {
         try {
-            $this->service->updateCitizen($id, $this->request->getPost(), (int) $this->session->get('userID'));
+            $photo = $this->service->photoIdFromUpload($this->request->getFile('photo_id'));
+            $this->service->updateCitizen($id, $this->request->getPost(), (int) $this->session->get('userID'), $photo);
             $this->session->setFlashdata('notif_success', 'Citizen record updated.');
             return redirect()->to(base_url('cims/citizens/' . $id));
         } catch (Throwable $exception) {

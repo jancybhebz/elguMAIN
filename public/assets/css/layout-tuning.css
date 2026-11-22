@@ -198,3 +198,20 @@
     text-align: left !important;
   }
 }
+/* Citizen ID card preview and print layout. */
+.citizen-id-card{width:100%;max-width:760px;min-height:340px;margin:0 auto;background:#fff;color:#172b3a;border:1px solid #bbc7cf;border-radius:4px;overflow:hidden;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.citizen-id-card__band{padding:18px 24px;background:#126c64;color:#fff}
+.citizen-id-card__eyebrow{font-size:11px;text-transform:uppercase}
+.citizen-id-card__band h1{margin:4px 0 0;font-size:22px}
+.citizen-id-card__body{display:grid;grid-template-columns:1fr 190px;gap:24px;padding:24px}
+.citizen-id-card__id{font-size:18px;font-weight:700;color:#126c64}
+.citizen-id-card__field{margin:16px 0 0}
+.citizen-id-card__label{display:block;color:#657681;font-size:10px;text-transform:uppercase}
+.citizen-id-card__value{font-size:15px;font-weight:600}
+.citizen-id-card__foot{border-top:1px solid #d8e0e5;padding:12px 24px;color:#647681;font-size:11px}
+.citizen-id-card__photo{display:block;width:100%;aspect-ratio:413/531;object-fit:cover;border:1px solid #c8d3d9;background:#f8fafb}
+.citizen-id-card__photo--empty{display:flex;align-items:center;justify-content:center;color:#697984;font-size:12px}
+.citizen-id-card__notice{font-size:10px;color:#536773;margin-top:10px}
+.citizen-id-card-page{max-width:800px;margin:24px auto}
+@media(max-width:560px){.citizen-id-card__body{grid-template-columns:1fr 110px;gap:12px;padding:16px}.citizen-id-card__band{padding:15px 16px}.citizen-id-card__foot{padding:10px 16px}}
+@media print{body *{visibility:hidden!important}#citizenCardModal,#citizenCardModal *{visibility:visible!important}#citizenCardModal{position:absolute!important;inset:0!important;display:block!important;padding:0!important;background:#fff!important}#citizenCardModal .modal-dialog{width:100%!important;max-width:none!important;margin:0!important}#citizenCardModal .modal-content{border:0!important}#citizenCardModal .modal-header,#citizenCardModal .modal-footer{display:none!important}#citizenCardModal .modal-body{padding:0!important}.citizen-id-card{max-width:760px;box-shadow:none!important;break-inside:avoid}.citizen-id-card__band{-webkit-print-color-adjust:exact;print-color-adjust:exact}.citizen-id-card-standalone,.citizen-id-card-standalone .citizen-id-card-page,.citizen-id-card-standalone .citizen-id-card-page *{visibility:visible!important}.citizen-id-card-page{margin:0}.citizen-id-card-page>button{display:none}}
