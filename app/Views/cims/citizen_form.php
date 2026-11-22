@@ -1,10 +1,10 @@
 <?= $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
 <?php $c = $citizen ?? []; $value = static fn ($key, $default = '') => old($key, $c[$key] ?? $default); ?>
-<div class="container-fluid px-3 px-md-4 py-3">
-    <div class="d-flex justify-content-between align-items-center gap-2 mb-3"><div><div class="text-uppercase small text-secondary">CIMS · Citizens</div><h1 class="h3 mb-0"><?= esc($title); ?></h1></div><a class="btn btn-outline-secondary" href="<?= base_url('cims/citizens'); ?>">Back to registry</a></div>
-    <?php if ($citizen !== null) : ?><p class="text-secondary">Citizen ID: <strong><?= esc($citizen['cid']); ?></strong></p><?php endif; ?>
-    <form method="post" action="<?= esc($action, 'attr'); ?>" class="needs-validation" novalidate>
+<div class="modal fade app-form-modal" id="cimsCitizenFormModal" tabindex="-1" aria-labelledby="cimsCitizenFormTitle" aria-hidden="true" data-open-on-load="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-md-down"><div class="modal-content">
+    <div class="modal-header"><div><div class="text-uppercase small text-secondary">CIMS · Citizens</div><h1 class="modal-title fs-5" id="cimsCitizenFormTitle"><?= esc($title); ?></h1><?php if ($citizen !== null) : ?><div class="small text-secondary">Citizen ID: <?= esc($citizen['cid']); ?></div><?php endif; ?></div><a class="btn-close" href="<?= base_url('cims/citizens'); ?>" aria-label="Close"></a></div>
+    <form id="cimsCitizenForm" method="post" action="<?= esc($action, 'attr'); ?>" class="needs-validation" novalidate><div class="modal-body">
         <?= csrf_field(); ?>
         <?php if ($citizen !== null) : ?><input type="hidden" name="version" value="<?= esc($citizen['version'], 'attr'); ?>"><?php endif; ?>
         <section class="border-top py-3"><h2 class="h5 mb-3">Personal information</h2><div class="row g-3">
@@ -29,7 +29,8 @@
             <?php foreach (['purok'=>'Purok / sitio','street'=>'Street','house_no'=>'House / building number','building'=>'Building','landmark'=>'Subdivision / landmark','postal_code'=>'Postal code'] as $field=>$label) : ?><div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="<?= esc($field, 'attr'); ?>"><?= esc($label); ?></label><input class="form-control" id="<?= esc($field, 'attr'); ?>" name="<?= esc($field, 'attr'); ?>" value="<?= esc($value($field), 'attr'); ?>" maxlength="180"></div><?php endforeach; ?>
             <input type="hidden" name="municipality" value="Paete"><input type="hidden" name="province" value="Laguna">
         </div></section>
-        <div class="d-flex justify-content-end gap-2 border-top pt-3"><a class="btn btn-outline-secondary" href="<?= base_url('cims/citizens'); ?>">Cancel</a><button class="btn btn-primary" type="submit">Save citizen</button></div>
-    </form>
+        </div>
+    </form><div class="modal-footer"><a class="btn btn-outline-secondary" href="<?= base_url('cims/citizens'); ?>">Cancel</a><button class="btn btn-primary" type="submit" form="cimsCitizenForm">Save citizen</button></div>
+    </div></div>
 </div>
 <?= $this->endSection(); ?>

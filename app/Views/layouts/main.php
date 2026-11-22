@@ -64,6 +64,14 @@
 					}
 				});
 			});
+			$('.app-form-modal[data-open-on-load="true"]').each(function () {
+				const modal = bootstrap.Modal.getOrCreateInstance(this);
+				this.addEventListener('shown.bs.modal', function () {
+					const field = this.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+					if (field && window.matchMedia('(min-width: 576px)').matches) field.focus({ preventScroll: true });
+				}, { once: true });
+				modal.show();
+			});
 		});
 	</script>
 	<?= $this->renderSection('javascript'); ?>

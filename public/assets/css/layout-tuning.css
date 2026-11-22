@@ -111,7 +111,49 @@
   border-radius: 0.35rem;
 }
 
+/* Shared sizing for create and edit forms across current and future modules. */
+.app-form-modal .modal-dialog {
+  width: min(1140px, calc(100vw - 2rem));
+  max-width: none;
+}
+
+.app-form-modal .modal-content {
+  height: auto;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+}
+
+.app-form-modal .modal-header,
+.app-form-modal .modal-footer {
+  flex: 0 0 auto;
+  background: #fff;
+}
+
+.app-form-modal .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-form-modal .form-label {
+  margin-bottom: 0.35rem;
+}
+
 @media (max-width: 575.98px) {
+  .app-form-modal .modal-dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+  }
+
+  .app-form-modal .modal-content {
+    min-height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
   .page-heading,
   .section-heading {
     align-items: flex-start;
