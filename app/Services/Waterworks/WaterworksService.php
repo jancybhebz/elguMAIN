@@ -384,9 +384,10 @@ class WaterworksService
 
     public function pendingLinks(): array
     {
-        return $this->db->table('waterworks_citizen_links l')->select('l.*, c.first_name, c.middle_name, c.last_name, c.barangay, c.purok, w.first_name AS ww_first_name, w.last_name AS ww_last_name, COALESCE(b.name, w.barangay) AS ww_barangay, COALESCE(a.name, "") AS ww_area', false)
+        return $this->db->table('waterworks_citizen_links l')->select('l.*, c.first_name, c.middle_name, c.last_name, cb.name AS barangay, ca.purok, w.first_name AS ww_first_name, w.last_name AS ww_last_name, COALESCE(wb.name, w.barangay) AS ww_barangay, COALESCE(wa.name, "") AS ww_area', false)
             ->join('cims_citizens c', 'c.id = l.citizen_id')->join('waterworks_customers w', 'w.account_number = l.account_number')
-            ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->join('waterworks_areas a', 'a.id = w.area_id', 'left')
+            ->join('cims_citizen_addresses cca', 'cca.citizen_id = c.id AND cca.is_current = 1', 'left')->join('cims_addresses ca', 'ca.id = cca.address_id', 'left')->join('cims_barangays cb', 'cb.id = ca.barangay_id', 'left')
+            ->join('cims_barangays wb', 'wb.id = w.barangay_id', 'left')->join('waterworks_areas wa', 'wa.id = w.area_id', 'left')
             ->where('l.status', 'pending')->orderBy('l.created_at')->get()->getResultArray();
     }
 
