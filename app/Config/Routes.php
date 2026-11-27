@@ -13,6 +13,15 @@ $routes->get('blocked', 'Auth::forbiddenPage');
 
 $routes->get('dashboard', 'Home::index');
 
+$routes->group('hr-system', static function ($routes) {
+    $routes->get('/', 'HrSystemController::dashboard', ['filter' => 'hrSystemPermission:dashboard.view']);
+    $routes->get('employees', 'HrSystemController::employees', ['filter' => 'hrSystemPermission:employees.view']);
+    $routes->get('employees/(:segment)', 'HrSystemController::employee/$1', ['filter' => 'hrSystemPermission:employees.view']);
+    $routes->get('api/employees/(:segment)', 'HrSystemController::employeeJson/$1', ['filter' => 'hrSystemPermission:employees.view']);
+    $routes->get('permissions', 'HrSystemController::permissions', ['filter' => 'isAdmin']);
+    $routes->post('permissions', 'HrSystemController::savePermissions', ['filter' => 'isAdmin']);
+});
+
 $routes->group('business-permits', static function ($routes) {
     $routes->get('/', 'BusinessPermitController::dashboard', ['filter' => 'businessPermitPermission:dashboard.view']);
     $routes->get('dashboard', 'BusinessPermitController::dashboard', ['filter' => 'businessPermitPermission:dashboard.view']);

@@ -13,6 +13,7 @@ use App\Filters\CimsEnabled;
 use App\Filters\WaterworksPermission;
 use App\Filters\FleetPermission;
 use App\Filters\BusinessPermitPermission;
+use App\Filters\HrSystemPermission;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -52,6 +53,7 @@ class Filters extends BaseFilters
         'waterworksPermission' => WaterworksPermission::class,
         'fleetPermission' => FleetPermission::class,
         'businessPermitPermission' => BusinessPermitPermission::class,
+        'hrSystemPermission' => HrSystemPermission::class,
     ];
 
     /**
