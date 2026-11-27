@@ -39,7 +39,7 @@ class WaterworksService
             ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->join('waterworks_areas a', 'a.id = w.area_id', 'left');
         if (trim($keyword) !== '') {
             $needle = trim($keyword);
-            $builder->groupStart()->like('w.account_number', $needle)->orLike('w.first_name', $needle)->orLike('w.middle_name', $needle)->orLike('w.last_name', $needle)->orLike('w.contact_number', $needle)->groupEnd();
+            $builder->groupStart()->like('w.account_number', $needle)->orLike('w.first_name', $needle)->orLike('w.middle_name', $needle)->orLike('w.last_name', $needle)->orLike('w.contact_number', $needle)->orLike('w.purok', $needle)->groupEnd();
         }
         return $builder->orderBy('last_name')->orderBy('first_name')->limit(100)->get()->getResultArray();
     }
@@ -49,6 +49,84 @@ class WaterworksService
         return $this->db->table('waterworks_customers w')->select('w.*, COALESCE(b.name, w.barangay) AS barangay, a.name AS area', false)
             ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->join('waterworks_areas a', 'a.id = w.area_id', 'left')
             ->where('w.account_number', trim($accountNumber))->get()->getRowArray();
+    }
+
+    public function accountNumberSettings(): array
+    {
+        return $this->db->table('waterworks_account_number_settings')->where('id', 1)->get()->getRowArray() ?? ['format' => 'W{Barangay ID}{Area}SERIES', 'next_series' => 1];
+    }
+
+    public function previewAccountNumbers(string $format): array
+    {
+        $this->validateAccountFormat($format);
+        $sample = $this->db->table('waterworks_customers w')->select('w.barangay_id, w.area_id')
+            ->where('w.barangay_id IS NOT NULL', null, false)->where('w.area_id IS NOT NULL', null, false)
+            ->orderBy('w.barangay_id')->orderBy('w.area_id')->orderBy('w.account_number')->get()->getRowArray();
+        $series = (int) ($this->accountNumberSettings()['next_series'] ?? 1);
+        return ['sample' => $sample ? $this->formatAccountNumber($format, (int) $sample['barangay_id'], (int) $sample['area_id'], $series) : null];
+    }
+
+    public function saveAccountNumberFormatAndRenumber(string $format, ?int $actorId): int
+    {
+        $this->validateAccountFormat($format);
+        $this->db->transBegin();
+        try {
+            if ($this->db->query('SELECT id FROM waterworks_account_number_settings WHERE id = 1 FOR UPDATE')->getRowArray() === null) throw new DomainException('Waterworks account number settings are unavailable. Apply database migrations first.');
+            $rows = $this->db->query('SELECT account_number, barangay_id, area_id FROM waterworks_customers ORDER BY barangay_id, area_id, account_number FOR UPDATE')->getResultArray();
+            $planned = [];
+            $series = 1;
+            foreach ($rows as $row) {
+                if ($row['barangay_id'] === null || $row['area_id'] === null) throw new DomainException('Every consumer account must have a barangay and area before renumbering.');
+                $number = $this->formatAccountNumber($format, (int) $row['barangay_id'], (int) $row['area_id'], $series++);
+                if (mb_strlen($number) > 255) throw new DomainException('The generated account number exceeds the 255 character column limit.');
+                $planned[] = ['old' => (string) $row['account_number'], 'new' => $number];
+            }
+            $numbers = array_column($planned, 'new');
+            if (count(array_unique($numbers)) !== count($numbers)) throw new DomainException('The selected format generates duplicate account numbers. Include enough distinguishing tokens.');
+            $oldNumbers = array_fill_keys(array_column($planned, 'old'), true);
+            foreach ($numbers as $number) {
+                if ($this->db->table('waterworks_customers')->where('account_number', $number)->countAllResults() > 0 && ! isset($oldNumbers[$number])) throw new DomainException('A generated account number collides with an existing account.');
+            }
+            $stamp = bin2hex(random_bytes(8));
+            foreach ($planned as $i => &$item) {
+                $item['temporary'] = '__WW_RENUMBER_' . $stamp . '_' . $i;
+                $this->db->table('waterworks_customers')->where('account_number', $item['old'])->update(['account_number' => $item['temporary']]);
+            }
+            unset($item);
+            $accountMap = array_column($planned, 'new', 'old');
+            foreach ($planned as $item) {
+                $this->db->table('waterworks_customers')->where('account_number', $item['temporary'])->update(['account_number' => $item['new'], 'updated_at' => gmdate('Y-m-d H:i:s')]);
+                $this->db->table('waterworks_audit_logs')->where('subject_type', 'customer')->where('subject_id', $item['old'])->update(['subject_id' => $item['new']]);
+                $this->audit($actorId, 'customer.account_number_changed', 'customer', $item['new'], ['old_account_number' => $item['old'], 'new_account_number' => $item['new']]);
+            }
+            $logs = $this->db->table('waterworks_audit_logs')->select('id, details_json')->where('details_json IS NOT NULL', null, false)->get()->getResultArray();
+            foreach ($logs as $log) {
+                $details = json_decode((string) $log['details_json'], true);
+                if (is_array($details) && isset($details['account']) && isset($accountMap[(string) $details['account']])) {
+                    $details['account'] = $accountMap[(string) $details['account']];
+                    $this->db->table('waterworks_audit_logs')->where('id', $log['id'])->update(['details_json' => json_encode($details)]);
+                }
+            }
+            $this->db->table('waterworks_account_number_settings')->where('id', 1)->update(['format' => $format, 'next_series' => $series, 'updated_at' => gmdate('Y-m-d H:i:s')]);
+            if ($this->db->transStatus() === false) throw new DomainException('Account number renumbering failed; no changes were saved.');
+            $this->db->transCommit();
+            return count($planned);
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            throw $e;
+        }
+    }
+
+    private function validateAccountFormat(string $format): void
+    {
+        if ($format === '' || substr_count($format, 'SERIES') !== 1) throw new InvalidArgumentException('Use exactly one SERIES token and only the supported {Barangay ID} and {Area} tokens.');
+        $withoutTokens = str_replace(['{Barangay ID}', '{Area}', 'SERIES'], '', $format);
+        if (str_contains($withoutTokens, '{') || str_contains($withoutTokens, '}') || str_contains($withoutTokens, 'SERIES')) throw new InvalidArgumentException('Use exactly one SERIES token and only the supported {Barangay ID} and {Area} tokens.');
+    }
+
+    private function formatAccountNumber(string $format, int $barangayId, int $areaId, int $series): string
+    {
+        return str_replace(['{Barangay ID}', '{Area}', 'SERIES'], [(string) $barangayId, (string) $areaId, str_pad((string) $series, 4, '0', STR_PAD_LEFT)], $format);
     }
 
     public function saveCustomer(array $input, ?string $existing = null): string
@@ -72,7 +150,7 @@ class WaterworksService
         $data = [
             'first_name' => trim((string) $input['first_name']), 'middle_name' => trim((string) ($input['middle_name'] ?? '')) ?: null,
             'last_name' => trim((string) $input['last_name']), 'civil_status' => trim((string) $input['civil_status']),
-            'area_id' => (int) $area['id'], 'purok' => $area['name'],
+            'area_id' => (int) $area['id'], 'purok' => trim((string) ($input['purok'] ?? '')) ?: $area['name'],
             'contact_number' => trim((string) $input['contact_number']), 'connection_type' => trim((string) $input['connection_type']),
             'connection_status' => trim((string) ($input['connection_status'] ?? 'inactive')),
             'purchase_option' => trim((string) $input['purchase_option']), 'organization_name' => trim((string) ($input['organization_name'] ?? '')) ?: null,
@@ -89,15 +167,35 @@ class WaterworksService
             return $existing;
         }
         $account = trim((string) ($input['account_number'] ?? ''));
+        $generated = false;
         if ($account === '') {
-            do { $account = 'WW-' . date('ym') . '-' . strtoupper(bin2hex(random_bytes(3))); }
-            while ($this->customer($account) !== null);
+            $generated = true;
+            $this->db->transBegin();
+            try {
+                $settings = $this->db->query('SELECT format, next_series FROM waterworks_account_number_settings WHERE id = 1 FOR UPDATE')->getRowArray();
+                if ($settings === null) throw new DomainException('Waterworks account number settings are unavailable. Apply database migrations first.');
+                if ($barangay === null) throw new DomainException('Choose a barangay to generate an account number.');
+                $account = $this->formatAccountNumber((string) $settings['format'], (int) $barangay['id'], (int) $area['id'], (int) $settings['next_series']);
+                if (mb_strlen($account) > 255) throw new DomainException('The generated account number exceeds the 255 character column limit.');
+                $this->db->table('waterworks_account_number_settings')->where('id', 1)->update(['next_series' => (int) $settings['next_series'] + 1, 'updated_at' => gmdate('Y-m-d H:i:s')]);
+                if ($this->customer($account) !== null) throw new DomainException('The next generated account number already exists. Update the account number format before registering another consumer.');
+            } catch (\Throwable $e) {
+                $this->db->transRollback();
+                throw $e;
+            }
         }
-        if ($this->customer($account) !== null) throw new InvalidArgumentException('That account number already exists.');
+        if (! $generated && $this->customer($account) !== null) throw new InvalidArgumentException('That account number already exists.');
         $data['account_number'] = $account;
         $data['created_at'] = gmdate('Y-m-d H:i:s');
-        $this->db->table('waterworks_customers')->insert($data);
-        $this->audit((int) session()->get('userID'), 'customer.created', 'customer', $account);
+        try {
+            $this->db->table('waterworks_customers')->insert($data);
+            $this->audit((int) session()->get('userID'), 'customer.created', 'customer', $account);
+            if ($this->db->transStatus() === false) throw new DomainException('Consumer account could not be saved.');
+            if ($this->db->transDepth() > 0) $this->db->transCommit();
+        } catch (\Throwable $e) {
+            if ($this->db->transDepth() > 0) $this->db->transRollback();
+            throw $e;
+        }
         return $account;
     }
 

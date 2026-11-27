@@ -11,6 +11,17 @@
             <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#officerModal">Add signatory</button>
         </div>
     </div>
+    <section class="border-top pt-3 mb-4">
+        <h2 class="h5">Consumer account numbers</h2>
+        <form method="post" action="<?= base_url('waterworks/rates/account-number-format'); ?>" onsubmit="return confirm('Save this format and renumber every consumer account? Related services, ledger entries, payments, citizen links, and audit history will follow each account number.');">
+            <?= csrf_field(); ?>
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-lg-8"><label class="form-label" for="account_number_format">Account number format</label><input class="form-control" id="account_number_format" name="account_number_format" maxlength="255" value="<?= esc($accountNumberSettings['format']); ?>" required><div class="form-text">Supported tokens: {Barangay ID}, {Area}, SERIES (global sequence, padded to at least four digits).</div></div>
+                <div class="col-auto"><button class="btn btn-primary" type="submit">Save format and renumber all accounts</button></div>
+            </div>
+            <p class="small text-secondary mt-2 mb-0">Current format preview: <code><?= esc($accountNumberPreview['sample'] ?? 'No mapped account available'); ?></code> · Next series: <?= esc(str_pad((string) $accountNumberSettings['next_series'], 4, '0', STR_PAD_LEFT)); ?></p>
+        </form>
+    </section>
     <div class="row g-4">
         <section class="col-12 col-xl-7 border-top pt-3">
             <h2 class="h5">Water tariffs</h2>

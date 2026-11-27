@@ -67,6 +67,7 @@ $routes->group('waterworks', static function ($routes) {
     $routes->post('payments/(:num)', 'WaterworksController::postPayment/$1', ['filter' => 'waterworksPermission:payments.manage']);
     $routes->get('rates', 'WaterworksController::rates', ['filter' => 'waterworksPermission:rates.manage']);
     $routes->post('rates', 'WaterworksController::saveRate', ['filter' => 'waterworksPermission:rates.manage']);
+    $routes->post('rates/account-number-format', 'WaterworksController::saveAccountNumberFormat', ['filter' => 'waterworksPermission:rates.manage']);
     $routes->post('rates/(:num)', 'WaterworksController::updateRate/$1', ['filter' => 'waterworksPermission:rates.manage']);
     $routes->post('areas', 'WaterworksController::saveArea', ['filter' => 'waterworksPermission:rates.manage']);
     $routes->post('areas/(:num)', 'WaterworksController::updateArea/$1', ['filter' => 'waterworksPermission:rates.manage']);

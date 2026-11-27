@@ -1,2 +1,21 @@
-<?= $this->extend('layouts/main'); ?><?= $this->section('content'); ?><?= $this->include('waterworks/_nav'); ?><div class="container-fluid px-3 px-md-4 py-3"><h1 class="h3 mb-3">Legacy Waterworks import</h1><section class="border-top pt-3"><h2 class="h5">Preview source data</h2><p>Configure a read-only database account for the legacy database with <code>WATERWORKS_SOURCE_HOST</code>, <code>WATERWORKS_SOURCE_DATABASE</code>, <code>WATERWORKS_SOURCE_USERNAME</code>, and <code>WATERWORKS_SOURCE_PASSWORD</code>.</p><pre class="bg-light border p-3"><code>php spark waterworks:import
-php spark waterworks:import --apply</code></pre><p class="small text-secondary">The first command previews source table counts and mapping readiness. <code>--apply</code> inserts module data and is idempotent for existing identifiers. Source users, passwords, and consumer credentials are never imported.</p></section><section class="border-top pt-3"><h2 class="h5">Previous imports</h2><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Run</th><th>Status</th><th>Summary</th></tr></thead><tbody><?php foreach ($runs as $run): ?><tr><td><?= esc($run['created_at']); ?></td><td><?= esc($run['status']); ?></td><td><code><?= esc($run['summary_json'] ?? ''); ?></code></td></tr><?php endforeach; ?><?php if ($runs === []): ?><tr><td colspan="3" class="text-secondary">No import has been applied.</td></tr><?php endif; ?></tbody></table></div></section></div><?= $this->endSection(); ?>
+<?= $this->extend('layouts/main'); ?>
+<?= $this->section('content'); ?>
+<?= $this->include('waterworks/_nav'); ?>
+<div class="container-fluid px-3 px-md-4 py-3">
+    <h1 class="h3 mb-3">Waterworks consumer import</h1>
+    <section class="border-top pt-3">
+        <h2 class="h5">Preview the August 2024 workbook</h2>
+        <p>Run a preview first. The importer reads the 26 numbered barangay-area sheets, matches barangays from System Preferences, and creates missing numeric areas. It imports consumer profiles only; readings and billing totals are excluded.</p>
+        <pre class="bg-light border p-3"><code>php spark waterworks:import "C:\Users\frank\Documents\LGU OFFICE FILES\WATERWORKS SYSTEM\Agosto 2024.xlsx"
+php spark waterworks:import "C:\Users\frank\Documents\LGU OFFICE FILES\WATERWORKS SYSTEM\Agosto 2024.xlsx" --apply</code></pre>
+        <p class="small text-secondary">The preview reports rows needing name review, new areas, existing imported accounts, and blocking barangay or data errors. Apply imports the full valid batch in one transaction. Account IDs are generated from the source sheet and row so the same workbook can be safely rerun.</p>
+    </section>
+    <section class="border-top pt-3">
+        <h2 class="h5">Previous imports</h2>
+        <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Run</th><th>Status</th><th>Summary</th></tr></thead><tbody>
+        <?php foreach ($runs as $run): ?><tr><td><?= esc($run['created_at']); ?></td><td><?= esc($run['status']); ?></td><td><code><?= esc($run['summary_json'] ?? ''); ?></code></td></tr><?php endforeach; ?>
+        <?php if ($runs === []): ?><tr><td colspan="3" class="text-secondary">No import has been applied.</td></tr><?php endif; ?>
+        </tbody></table></div>
+    </section>
+</div>
+<?= $this->endSection(); ?>

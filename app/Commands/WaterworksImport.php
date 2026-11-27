@@ -25,6 +25,9 @@ class WaterworksImport extends BaseCommand
 
     public function run(array $params)
     {
+        if (isset($params[0]) && strtolower(pathinfo((string) $params[0], PATHINFO_EXTENSION)) === 'xlsx') {
+            return (new WaterworksWorkbookImport($this->logger, $this->commands))->run($params);
+        }
         $apply = in_array('--apply', $_SERVER['argv'] ?? [], true);
         $host = trim((string) env('WATERWORKS_SOURCE_HOST', ''));
         $database = trim((string) env('WATERWORKS_SOURCE_DATABASE', ''));

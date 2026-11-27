@@ -105,7 +105,15 @@ class WaterworksController extends BaseController
         return redirect()->to(base_url('waterworks/requests'));
     }
 
-    public function rates() { return $this->page('waterworks/rates', 'Rates and officers', $this->waterworks->rates()); }
+    public function rates() { $settings = $this->waterworks->accountNumberSettings(); return $this->page('waterworks/rates', 'Rates and officers', array_merge($this->waterworks->rates(), ['accountNumberSettings' => $settings, 'accountNumberPreview' => $this->waterworks->previewAccountNumbers((string) $settings['format'])])); }
+    public function saveAccountNumberFormat()
+    {
+        try {
+            $count = $this->waterworks->saveAccountNumberFormatAndRenumber(trim((string) $this->request->getPost('account_number_format')), $this->actor());
+            $this->session->setFlashdata('notif_success', "Account format saved and {$count} consumer accounts renumbered.");
+        } catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/rates'));
+    }
     public function saveRate()
     {
         try { $this->waterworks->saveRate($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Tariff added.'); }
