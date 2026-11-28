@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Models\CimsRegistryModel;
 use App\Services\Cims\CimsCbmsService;
 use App\Services\Cims\CimsCitizenImportService;
+use App\Services\Cims\CimsModuleSyncService;
 use Throwable;
 
 class CimsRegistryToolsController extends BaseController
@@ -12,12 +13,14 @@ class CimsRegistryToolsController extends BaseController
     private CimsCitizenImportService $imports;
     private CimsCbmsService $cbms;
     private CimsRegistryModel $registry;
+    private CimsModuleSyncService $moduleSync;
 
     public function __construct()
     {
         $this->imports = new CimsCitizenImportService();
         $this->cbms = new CimsCbmsService();
         $this->registry = new CimsRegistryModel();
+        $this->moduleSync = new CimsModuleSyncService();
     }
 
     public function imports()
@@ -26,7 +29,20 @@ class CimsRegistryToolsController extends BaseController
             'title' => 'Citizen imports',
             'batches' => db_connect()->table('cims_import_batches')->orderBy('created_at', 'DESC')->limit(30)->get()->getResultArray(),
             'canImport' => $this->hasPermission('cims.imports.manage'),
+            'moduleSyncResults' => $this->session->getFlashdata('module_sync_results'),
         ]));
+    }
+
+    public function syncModules()
+    {
+        try {
+            $results = $this->moduleSync->sync((int) $this->session->get('userID'));
+            $this->session->setFlashdata('module_sync_results', $results);
+            $this->session->setFlashdata('notif_success', 'Citizen source synchronization finished. Review the per-module results.');
+        } catch (Throwable $exception) {
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/imports'));
     }
 
     public function stageImport()

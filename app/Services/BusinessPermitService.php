@@ -52,6 +52,34 @@ class BusinessPermitService
         return $builder->limit(2000)->get()->getResultArray();
     }
 
+    public function establishmentsData(array $request): array
+    {
+        $draw = max(0, (int) ($request['draw'] ?? 0));
+        $start = max(0, (int) ($request['start'] ?? 0));
+        $length = min(100, max(1, (int) ($request['length'] ?? 50)));
+        $total = $this->db->table('business_establishments')->countAllResults();
+        $builder = $this->db->table('business_establishments')->select('id, business_identification_number, permit_no, business_name, trade_name, first_name, last_name, barangay, tax_year, valid_until, raw_data_json');
+        $search = trim((string) ($request['search']['value'] ?? ''));
+        if ($search !== '') {
+            $builder->groupStart()->like('business_name', $search)->orLike('trade_name', $search)
+                ->orLike('business_identification_number', $search)->orLike('permit_no', $search)
+                ->orLike('last_name', $search)->orLike('barangay', $search)->groupEnd();
+        }
+        $filtered = (clone $builder)->countAllResults(false);
+        $columns = [0 => 'business_name', 1 => 'business_identification_number', 2 => 'permit_no', 3 => 'last_name', 4 => 'barangay', 5 => 'tax_year', 6 => 'valid_until'];
+        $order = $request['order'][0] ?? [];
+        $column = (int) ($order['column'] ?? 0);
+        $direction = strtolower((string) ($order['dir'] ?? 'asc')) === 'desc' ? 'DESC' : 'ASC';
+        $builder->orderBy($columns[$column] ?? 'business_name', $direction)->orderBy('id', 'ASC');
+        $rows = $builder->limit($length, $start)->get()->getResultArray();
+        foreach ($rows as &$row) {
+            $row['data'] = json_decode((string) $row['raw_data_json'], true) ?: [];
+            unset($row['raw_data_json']);
+        }
+        unset($row);
+        return ['draw' => $draw, 'recordsTotal' => $total, 'recordsFiltered' => (int) $filtered, 'data' => $rows];
+    }
+
     public function establishment(int $id): ?array
     {
         $row = $this->db->table('business_establishments')->where('id', $id)->get()->getRowArray();

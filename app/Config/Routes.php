@@ -38,6 +38,7 @@ $routes->group('business-permits', static function ($routes) {
     $routes->get('/', 'BusinessPermitController::dashboard', ['filter' => 'businessPermitPermission:dashboard.view']);
     $routes->get('dashboard', 'BusinessPermitController::dashboard', ['filter' => 'businessPermitPermission:dashboard.view']);
     $routes->get('establishments', 'BusinessPermitController::establishments', ['filter' => 'businessPermitPermission:establishments.view']);
+    $routes->get('api/establishments', 'BusinessPermitController::establishmentsData', ['filter' => 'businessPermitPermission:establishments.view']);
     $routes->post('establishments', 'BusinessPermitController::saveEstablishment', ['filter' => 'businessPermitPermission:establishments.manage']);
     $routes->post('establishments/(:num)', 'BusinessPermitController::saveEstablishment/$1', ['filter' => 'businessPermitPermission:establishments.manage']);
     $routes->get('imports', 'BusinessPermitController::imports', ['filter' => 'businessPermitPermission:imports.manage']);
@@ -154,6 +155,7 @@ $routes->group('cims', static function ($routes) {
     $routes->get('audit', 'CimsAdminController::audit', ['filter' => 'cimsPermission:cims.audit.view']);
     $routes->get('imports', 'CimsRegistryToolsController::imports', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->post('imports', 'CimsRegistryToolsController::stageImport', ['filter' => 'cimsPermission:cims.imports.manage']);
+    $routes->post('imports/sync-modules', 'CimsRegistryToolsController::syncModules', ['filter' => 'cimsPermission:cims.imports.manage']);
     $routes->get('imports/(:num)', 'CimsRegistryToolsController::importBatch/$1', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->post('imports/(:num)/post', 'CimsRegistryToolsController::postImport/$1', ['filter' => 'cimsPermission:cims.imports.manage']);
     $routes->post('imports/(:num)/cancel', 'CimsRegistryToolsController::cancelImport/$1', ['filter' => 'cimsPermission:cims.imports.manage']);

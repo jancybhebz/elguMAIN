@@ -19,7 +19,8 @@ class BusinessPermitController extends BaseController
     private function notFound() { return $this->response->setStatusCode(404)->setBody(view('errors/html/error_404')); }
 
     public function dashboard() { return $this->page('business_permits/dashboard', 'Business Permits overview', ['stats' => $this->permits->dashboard(), 'expiring' => array_slice(array_values(array_filter($this->permits->establishments(), static fn ($r) => ! empty($r['valid_until']) && $r['valid_until'] <= date('Y-m-d', strtotime('+60 days')))), 0, 8)]); }
-    public function establishments() { return $this->page('business_permits/establishments', 'Business establishments', ['establishments' => $this->permits->establishments((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q')]); }
+    public function establishments() { return $this->page('business_permits/establishments', 'Business establishments'); }
+    public function establishmentsData() { return $this->response->setJSON($this->permits->establishmentsData($this->request->getGet())); }
     public function saveEstablishment(?int $id = null)
     {
         try { $saved = $this->permits->saveEstablishment($this->request->getPost(), $this->actor(), $id); $this->session->setFlashdata('notif_success', $id === null ? 'Business establishment saved.' : 'Business establishment updated.'); }

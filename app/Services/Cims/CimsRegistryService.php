@@ -58,15 +58,17 @@ class CimsRegistryService
             if (! empty($input['contact_value'])) {
                 $this->saveContact($citizenId, (string) ($input['contact_type'] ?? 'phone'), (string) $input['contact_value']);
             }
-            $addressId = $this->saveAddress($input);
-            $this->db->table('cims_citizen_addresses')->insert([
-                'citizen_id' => $citizenId,
-                'address_id' => $addressId,
-                'address_type' => 'residential',
-                'valid_from' => Time::now('Asia/Manila')->toDateString(),
-                'is_current' => 1,
-                'created_at' => $now,
-            ]);
+            if ((int) ($input['barangay_id'] ?? 0) > 0 || $this->hasAddressInput($input)) {
+                $addressId = $this->saveAddress($input);
+                $this->db->table('cims_citizen_addresses')->insert([
+                    'citizen_id' => $citizenId,
+                    'address_id' => $addressId,
+                    'address_type' => 'residential',
+                    'valid_from' => Time::now('Asia/Manila')->toDateString(),
+                    'is_current' => 1,
+                    'created_at' => $now,
+                ]);
+            }
 
             $this->audit->record($actorId, 'citizen.created', 'citizen', $citizenId, ['cid' => $id]);
             $this->assertTransaction();
@@ -557,6 +559,11 @@ class CimsRegistryService
         }
     }
 
+    public function upsertSyncedContact(int $citizenId, string $type, string $value): void
+    {
+        $this->saveContact($citizenId, $type, $value, true);
+    }
+
     private function addMember(int $householdId, int $citizenId, string $relationship, int $actorId): void
     {
         $this->lockRow('cims_households', $householdId);
@@ -625,11 +632,11 @@ class CimsRegistryService
     private function saveAddress(array $input): int
     {
         $barangayId = (int) ($input['barangay_id'] ?? 0);
-        if ($barangayId < 1 || $this->db->table('cims_barangays')->where(['id' => $barangayId, 'active' => 1])->countAllResults() !== 1) {
+        if ($barangayId > 0 && $this->db->table('cims_barangays')->where(['id' => $barangayId, 'active' => 1])->countAllResults() !== 1) {
             throw new InvalidArgumentException('Select an active barangay.');
         }
         $address = [
-            'barangay_id' => $barangayId,
+            'barangay_id' => $barangayId > 0 ? $barangayId : null,
             'purok' => $this->nullable($input['purok'] ?? null), 'street' => $this->nullable($input['street'] ?? null),
             'house_no' => $this->nullable($input['house_no'] ?? null), 'building' => $this->nullable($input['building'] ?? null),
             'landmark' => $this->nullable($input['landmark'] ?? null), 'municipality' => trim((string) ($input['municipality'] ?? 'Paete')),
