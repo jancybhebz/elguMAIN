@@ -13,7 +13,124 @@ class Settings extends BaseController
             'title' => 'System Preferences',
             'Offices' => $this->ApplicationModel->getOffices(),
             'Barangays' => $this->ApplicationModel->getBarangays(),
+            'emailSettings' => (new \App\Services\SystemMessagingSettings())->get('email'),
+            'smsSettings' => (new \App\Services\SystemMessagingSettings())->get('sms'),
+            'smsInbox' => session()->getFlashdata('sms_inbox') ?? [],
         ]));
+    }
+
+    public function saveEmailSettings()
+    {
+        $data = $this->request->getPost();
+        $provider = (string) ($data['provider'] ?? '');
+        if (! in_array($provider, ['gmail', 'office365', 'custom'], true)) return $this->settingsError('Select a supported email provider.', 'smtp-email');
+        $preset = match ($provider) {
+            'gmail' => ['host' => 'smtp.gmail.com', 'port' => 587, 'encryption' => 'tls'],
+            'office365' => ['host' => 'smtp.office365.com', 'port' => 587, 'encryption' => 'tls'],
+            default => ['host' => trim((string) ($data['host'] ?? '')), 'port' => (int) ($data['port'] ?? 0), 'encryption' => (string) ($data['encryption'] ?? '')],
+        };
+        $auth = $provider === 'custom' ? 'password' : 'oauth';
+        $settings = $preset + [
+            'auth' => $auth, 'username' => trim((string) ($data['username'] ?? '')),
+            'from_email' => trim((string) ($data['from_email'] ?? '')), 'from_name' => trim((string) ($data['from_name'] ?? '')),
+            'password' => (string) ($data['password'] ?? ''), 'client_id' => trim((string) ($data['client_id'] ?? '')),
+            'client_secret' => (string) ($data['client_secret'] ?? ''), 'redirect_uri' => site_url('system-preferences/email/oauth-callback'),
+        ];
+        if (filter_var($settings['from_email'], FILTER_VALIDATE_EMAIL) === false || filter_var($settings['username'], FILTER_VALIDATE_EMAIL) === false
+            || $settings['host'] === '' || $settings['port'] < 1 || $settings['port'] > 65535
+            || ! in_array($settings['encryption'], ['tls', 'ssl', 'none'], true)) return $this->settingsError('Check the SMTP host, port, encryption, sender, and mailbox address.', 'smtp-email');
+        $savedEmail = (new \App\Services\SystemMessagingSettings())->get('email');
+        if ($provider === 'custom' && $settings['password'] === '' && (empty($savedEmail['password']) || ($savedEmail['provider'] ?? '') !== 'custom')) return $this->settingsError('Enter the SMTP password.', 'smtp-email');
+        if ($provider !== 'custom' && ($settings['client_id'] === '' || ($settings['client_secret'] === '' && (empty($savedEmail['client_secret']) || ($savedEmail['provider'] ?? '') !== $provider)))) return $this->settingsError('Enter the OAuth client ID and client secret.', 'smtp-email');
+        (new \App\Services\SystemMessagingSettings())->save('email', $provider, $settings);
+        session()->setFlashdata('notif_success', 'Email provider settings saved.');
+        return redirect()->to(base_url('system-preferences') . '#smtp-email');
+    }
+
+    public function connectEmailOAuth()
+    {
+        try {
+            $settings = (new \App\Services\SystemMessagingSettings())->get('email');
+            if (! in_array($settings['provider'] ?? '', ['gmail', 'office365'], true)) throw new \RuntimeException('Save Gmail or Office 365 settings first.');
+            $state = bin2hex(random_bytes(32));
+            session()->set('email_oauth_state', $state);
+            $url = (new \App\Services\SmtpDeliveryService())->authorizationUrl($settings['provider'], $settings['client_id'], $settings['client_secret'], $settings['redirect_uri'], $state);
+            return redirect()->to($url);
+        } catch (\Throwable $error) { return $this->settingsError($error->getMessage(), 'smtp-email'); }
+    }
+
+    public function emailOAuthCallback()
+    {
+        $expected = (string) session()->get('email_oauth_state');
+        session()->remove('email_oauth_state');
+        if ($expected === '' || ! hash_equals($expected, (string) $this->request->getGet('state'))) return $this->settingsError('Email authorization state validation failed.', 'smtp-email');
+        try {
+            $store = new \App\Services\SystemMessagingSettings();
+            $settings = $store->get('email');
+            if ($this->request->getGet('error')) throw new \RuntimeException('Email provider authorization was declined.');
+            $tokens = (new \App\Services\SmtpDeliveryService())->exchangeCode($settings['provider'], $settings['client_id'], $settings['client_secret'], $settings['redirect_uri'], (string) $this->request->getGet('code'));
+            $store->save('email', $settings['provider'], array_merge($settings, $tokens));
+            session()->setFlashdata('notif_success', 'Email account connected.');
+            return redirect()->to(base_url('system-preferences') . '#smtp-email');
+        } catch (\Throwable $error) { return $this->settingsError($error->getMessage(), 'smtp-email'); }
+    }
+
+    public function testEmail()
+    {
+        $to = trim((string) $this->request->getPost('recipient'));
+        if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) return $this->settingsError('Enter a valid test recipient address.', 'smtp-email');
+        try {
+            $settings = (new \App\Services\SystemMessagingSettings())->get('email');
+            if (empty($settings['provider'])) throw new \RuntimeException('Save an email provider first.');
+            (new \App\Services\SmtpDeliveryService())->send($settings, $to, 'eLGU SMTP connectivity test', 'This test message confirms that system email delivery is configured.');
+            session()->setFlashdata('notif_success', 'Test email sent to ' . $to . '.');
+        } catch (\Throwable) { return $this->settingsError('Email test failed. Verify the SMTP settings and mailbox authorization.', 'smtp-email'); }
+        return redirect()->to(base_url('system-preferences') . '#smtp-email');
+    }
+
+    public function saveSmsSettings()
+    {
+        $url = trim((string) $this->request->getPost('api_url'));
+        $host = parse_url($url, PHP_URL_HOST);
+        if (! is_string($host) || filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false
+            || filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false
+            || ! in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) return $this->settingsError('Use a Huawei modem URL with a private IPv4 address.', 'sms-settings');
+        $current = (new \App\Services\SystemMessagingSettings())->get('sms');
+        $settings = ['api_url' => $url, 'username' => trim((string) $this->request->getPost('username')), 'password' => (string) $this->request->getPost('password')];
+        if ($settings['password'] === '') $settings['password'] = (string) ($current['password'] ?? '');
+        if ($settings['username'] === '' || $settings['password'] === '') return $this->settingsError('Enter the modem username and password.', 'sms-settings');
+        (new \App\Services\SystemMessagingSettings())->save('sms', 'huawei', $settings);
+        session()->setFlashdata('notif_success', 'Huawei SMS settings saved.');
+        return redirect()->to(base_url('system-preferences') . '#sms-settings');
+    }
+
+    public function testSmsConnection()
+    {
+        try { (new \App\Services\HuaweiSmsGateway())->health((new \App\Services\SystemMessagingSettings())->get('sms')); session()->setFlashdata('notif_success', 'Huawei modem connection succeeded.'); }
+        catch (\Throwable) { return $this->settingsError('Huawei connection test failed. Verify that the modem is reachable and the credentials are correct.', 'sms-settings'); }
+        return redirect()->to(base_url('system-preferences') . '#sms-settings');
+    }
+
+    public function sendTestSms()
+    {
+        $number = trim((string) $this->request->getPost('recipient'));
+        if (preg_match('/\A\+?[0-9]{7,18}\z/', $number) !== 1) return $this->settingsError('Enter a valid test mobile number.', 'sms-settings');
+        try { (new \App\Services\HuaweiSmsGateway())->send((new \App\Services\SystemMessagingSettings())->get('sms'), $number, 'eLGU SMS connectivity test'); session()->setFlashdata('notif_success', 'Test SMS sent to ' . $number . '.'); }
+        catch (\Throwable) { return $this->settingsError('SMS test failed. Verify the Huawei connection, SIM, and recipient number.', 'sms-settings'); }
+        return redirect()->to(base_url('system-preferences') . '#sms-settings');
+    }
+
+    public function receiveSms()
+    {
+        try { session()->setFlashdata('sms_inbox', (new \App\Services\HuaweiSmsGateway())->inbox((new \App\Services\SystemMessagingSettings())->get('sms'))); session()->setFlashdata('notif_success', 'Huawei inbox retrieved.'); }
+        catch (\Throwable) { return $this->settingsError('Inbox retrieval failed. Verify the Huawei connection and modem inbox.', 'sms-settings'); }
+        return redirect()->to(base_url('system-preferences') . '#sms-settings');
+    }
+
+    private function settingsError(string $message, string $tab)
+    {
+        session()->setFlashdata('notif_error', $message);
+        return redirect()->to(base_url('system-preferences') . '#' . $tab);
     }
 
     public function createBarangay()

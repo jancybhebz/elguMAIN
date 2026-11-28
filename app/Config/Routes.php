@@ -18,6 +18,18 @@ $routes->group('hr-system', static function ($routes) {
     $routes->get('employees', 'HrSystemController::employees', ['filter' => 'hrSystemPermission:employees.view']);
     $routes->get('employees/(:segment)', 'HrSystemController::employee/$1', ['filter' => 'hrSystemPermission:employees.view']);
     $routes->get('api/employees/(:segment)', 'HrSystemController::employeeJson/$1', ['filter' => 'hrSystemPermission:employees.view']);
+    $routes->get('requests', 'HrSystemController::requests', ['filter' => 'hrSystemPermission:requests.view']);
+    $routes->get('requests/review', 'HrSystemController::workAuthorityReviewQueue', ['filter' => 'hrSystemPermission:requests.manage']);
+    $routes->post('requests/work-authority', 'HrSystemController::submitWorkAuthority', ['filter' => 'hrSystemPermission:requests.manage']);
+    $routes->post('requests/work-authority/(:num)/cancel', 'HrSystemController::cancelWorkAuthority/$1', ['filter' => 'hrSystemPermission:requests.manage']);
+    $routes->post('requests/review/(:num)', 'HrSystemController::reviewWorkAuthority/$1', ['filter' => 'hrSystemPermission:requests.manage']);
+    $routes->get('reference-data', 'HrReferenceDataController::index', ['filter' => 'hrSystemPermission:settings.manage']);
+    $routes->get('reference-data/(:segment)', 'HrReferenceDataController::index/$1', ['filter' => 'hrSystemPermission:settings.manage']);
+    $routes->get('reference-data/(:segment)/new', 'HrReferenceDataController::form/$1', ['filter' => 'hrSystemPermission:settings.manage']);
+    $routes->get('reference-data/(:segment)/edit/(:segment)', 'HrReferenceDataController::form/$1/$2', ['filter' => 'hrSystemPermission:settings.manage']);
+    $routes->post('reference-data/(:segment)/save', 'HrReferenceDataController::save/$1', ['filter' => 'hrSystemPermission:settings.manage']);
+    $routes->post('reference-data/(:segment)/save/(:segment)', 'HrReferenceDataController::save/$1/$2', ['filter' => 'hrSystemPermission:settings.manage']);
+    $routes->post('reference-data/(:segment)/delete/(:segment)', 'HrReferenceDataController::delete/$1/$2', ['filter' => 'hrSystemPermission:settings.manage']);
     $routes->get('permissions', 'HrSystemController::permissions', ['filter' => 'isAdmin']);
     $routes->post('permissions', 'HrSystemController::savePermissions', ['filter' => 'isAdmin']);
 });
@@ -236,6 +248,14 @@ $routes->group('menu-management', ['filter' => 'isAdmin'], static function ($rou
 $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->get('/', 'Settings::systemPreferences');
     $routes->post('save', 'Settings::saveSystemPreferences');
+    $routes->post('email/save', 'Settings::saveEmailSettings');
+    $routes->get('email/connect', 'Settings::connectEmailOAuth');
+    $routes->get('email/oauth-callback', 'Settings::emailOAuthCallback');
+    $routes->post('email/test', 'Settings::testEmail');
+    $routes->post('sms/save', 'Settings::saveSmsSettings');
+    $routes->post('sms/test-connection', 'Settings::testSmsConnection');
+    $routes->post('sms/test-send', 'Settings::sendTestSms');
+    $routes->post('sms/inbox', 'Settings::receiveSms');
     $routes->post('offices/create', 'Settings::createOffice');
     $routes->post('offices/update', 'Settings::updateOffice');
     $routes->delete('offices/delete/(:num)', 'Settings::deleteOffice/$1');

@@ -34,7 +34,7 @@ class Cors extends BaseConfig
          *   - ['http://localhost:8080']
          *   - ['https://www.example.com']
          */
-        'allowedOrigins' => [],
+        'allowedOrigins' => ['http://192.168.10.97','https://sms.paete.gov.ph'],
 
         /**
          * Origin regex patterns for the `Access-Control-Allow-Origin` header.

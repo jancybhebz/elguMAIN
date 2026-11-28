@@ -5,7 +5,7 @@ Reconciled and staged on 2026-11-28. This report contains schema metadata only; 
 ## Source and staging snapshot
 
 - Source database: `hrmisdb` on local MySQL 8.0.46. The HRMIS migration table reports version `20261123000100`; 27 migration files are present in the source checkout.
-- Staging database: `hrmis_stage_20261128`, on the same local MySQL instance, with `utf8mb4_general_ci` as its database default. The import copied the complete live schema and rows. The source and eLGU databases were not modified by the import.
+- Staging database: `hrmis_stage_20261128`, on the same local MySQL instance, with `utf8mb4_general_ci` as its database default. The original staging restore copied the complete live schema and rows without changing the HRMIS source. On 2026-11-28, the CI4 staged importer subsequently copied all eligible staged tables into the configured eLGU database; see the post-import validation below.
 - The 2019 baseline at `schema/data/migration/schema/hrmis-schema-upt.sql` defines 123 tables and 1,283 columns. All 123 tables and all 1,283 baseline columns are present in the live database.
 - The live database contains 164 tables total: 41 beyond the 2019 baseline, including later HR, system, biometric, and device objects. It has 1,729 columns total, 313 index entries, 69 InnoDB tables, and 95 MyISAM tables.
 - The live and staged migration tables both report `20261123000100`. The source and stage each contain 164 tables and 12,991 total rows.
@@ -23,7 +23,7 @@ The 41 tables beyond the baseline are: `audit_log`, `biometric_quarantine`, `bio
 
 ## eLGU collision map
 
-The current eLGU database has 106 tables. There is one exact name collision:
+Before the HRMIS stage import, the eLGU database had 106 tables. There was one exact name collision:
 
 | HRMIS table | eLGU table | Relationship and handling |
 | --- | --- | --- |
@@ -44,7 +44,8 @@ Semantic identity overlaps to review before any later merge:
 - Per-table exact row counts: identical for 164/164 tables; 12,991 rows total in each database.
 - `CHECKSUM TABLE ... EXTENDED`: matching checksums for 164/164 tables; no unavailable checksums.
 - Migration version: `20261123000100` in both databases.
-- eLGU remains on its existing CI4 migration history; `CreateHrSystemFoundation` remains pending. No HRMIS schema or data was added to eLGU tables.
+- The HRMIS stage import completed. The importer ledger records 12,955 copied rows across all 162 eligible source tables; `migrations` and `ci_sessions` were skipped. A subsequent read-only preview reports zero tables to import or resume. The incompatible HRMIS `migrations` table remains only in `hrmis_stage_20261128`.
+- The CI4 `CreateHrSystemFoundation` and `CreateHrSystemImportLedger` migrations are applied. HRMIS account and integration tables remain separate from eLGU accounts and settings; no identity merges were performed.
 
 ## Handling note
 

@@ -24,6 +24,8 @@ class HrSystemImportStage extends BaseCommand
     {
         $apply = array_key_exists('apply', $params) || CLI::getOption('apply') !== null;
         $source = null;
+        $target = null;
+        $originalSqlMode = null;
 
         try {
             $source = db_connect('hrmis_stage');
@@ -99,6 +101,8 @@ class HrSystemImportStage extends BaseCommand
                 return EXIT_SUCCESS;
             }
 
+            $originalSqlMode = $this->allowLegacyZeroDates($target);
+
             foreach ($planned as $item) {
                 $this->importTable($source, $target, $item['table'], $item['resume']);
                 CLI::write('Imported ' . $item['table'] . ' (' . number_format($item['rows']) . ' rows).');
@@ -111,6 +115,9 @@ class HrSystemImportStage extends BaseCommand
             log_message('error', 'HRMIS stage import failed: {message}', ['message' => $exception->getMessage()]);
             return EXIT_ERROR;
         } finally {
+            if ($target instanceof BaseConnection && $originalSqlMode !== null) {
+                $target->query('SET SESSION sql_mode = ' . $target->escape($originalSqlMode));
+            }
             if ($source instanceof BaseConnection) {
                 $source->close();
             }
@@ -179,5 +186,18 @@ class HrSystemImportStage extends BaseCommand
     {
         $row = $connection->query('SELECT DATABASE() AS database_name')->getRowArray();
         return (string) ($row['database_name'] ?? '');
+    }
+
+    private function allowLegacyZeroDates(BaseConnection $target): string
+    {
+        $row = $target->query('SELECT @@SESSION.sql_mode AS sql_mode')->getRowArray();
+        $original = (string) ($row['sql_mode'] ?? '');
+        $modes = array_filter(array_map('trim', explode(',', $original)));
+        $modes = array_values(array_diff($modes, [
+            'STRICT_TRANS_TABLES', 'STRICT_ALL_TABLES', 'NO_ZERO_DATE', 'NO_ZERO_IN_DATE',
+        ]));
+        $target->query('SET SESSION sql_mode = ' . $target->escape(implode(',', $modes)));
+
+        return $original;
     }
 }

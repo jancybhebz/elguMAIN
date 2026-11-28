@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Models\HrSystemModel;
+use App\Services\HrSystem\WorkAuthorityRequest;
 
 class HrSystemController extends BaseController
 {
@@ -19,6 +20,7 @@ class HrSystemController extends BaseController
             'title' => 'HR System',
             'summary' => $this->hr->getSummary(),
             'schemaReady' => $this->hr->hasEmployeeSchema(),
+            'canManageReferences' => $this->hr->roleHasPermission((int) $this->session->get('role'), 'settings.manage'),
         ]));
     }
 
@@ -57,6 +59,88 @@ class HrSystemController extends BaseController
         }
 
         return $this->response->setJSON(['ok' => true, 'employee' => $employee]);
+    }
+
+    public function requests(): string
+    {
+        $employee = $this->currentEmployee();
+
+        return view('hr_system/requests', array_merge($this->data, [
+            'title' => 'Work Authority requests',
+            'employee' => $employee,
+            'requests' => $employee === null ? [] : $this->hr->getEmployeeRequests((string) $employee['empNumber']),
+        ]));
+    }
+
+    public function submitWorkAuthority()
+    {
+        $employee = $this->currentEmployee();
+        if ($employee === null) {
+            return $this->response->setStatusCode(403)->setBody('Your eLGU account is not linked to exactly one HRMIS employee email. Contact an administrator.');
+        }
+
+        $prepared = (new WorkAuthorityRequest())->prepare($this->request->getPost());
+        $details = $prepared['details'];
+        $errors = $prepared['errors'];
+
+        if ($errors !== []) {
+            $this->session->setFlashdata('notif_error', implode(' ', $errors));
+            return redirect()->to(base_url('hr-system/requests'))->withInput();
+        }
+
+        try {
+            $requestId = $this->hr->submitWorkAuthorityRequest((string) $employee['empNumber'], $details);
+        } catch (\Throwable $exception) {
+            log_message('error', 'Could not submit HR Work Authority request: {message}', ['message' => $exception->getMessage()]);
+            $requestId = 0;
+        }
+        $this->session->setFlashdata($requestId > 0 ? 'notif_success' : 'notif_error', $requestId > 0 ? 'Work Authority request submitted.' : 'The request could not be submitted.');
+
+        return redirect()->to(base_url('hr-system/requests'));
+    }
+
+    public function cancelWorkAuthority(int $requestId)
+    {
+        $employee = $this->currentEmployee();
+        if ($employee === null) {
+            return $this->response->setStatusCode(403)->setBody('Your eLGU account is not linked to exactly one HRMIS employee email. Contact an administrator.');
+        }
+
+        $cancelled = $this->hr->cancelWorkAuthorityRequest($requestId, (string) $employee['empNumber']);
+        $this->session->setFlashdata($cancelled ? 'notif_success' : 'notif_error', $cancelled ? 'Work Authority request cancelled.' : 'This request cannot be cancelled.');
+
+        return redirect()->to(base_url('hr-system/requests'));
+    }
+
+    public function workAuthorityReviewQueue(): string
+    {
+        $actor = $this->currentEmployee();
+
+        return view('hr_system/request_review', array_merge($this->data, [
+            'title' => 'Work Authority review',
+            'requests' => $actor === null ? [] : $this->hr->getPendingWorkAuthorityForActor((string) $actor['empNumber']),
+            'employeeLinked' => $actor !== null,
+        ]));
+    }
+
+    public function reviewWorkAuthority(int $requestId)
+    {
+        $actor = $this->currentEmployee();
+        if ($actor === null) {
+            return $this->response->setStatusCode(403)->setBody('Your eLGU account is not linked to exactly one HRMIS employee email. Contact an administrator.');
+        }
+
+        $decision = strtoupper(trim((string) $this->request->getPost('decision')));
+        $remarks = trim((string) $this->request->getPost('remarks'));
+        if (! in_array($decision, ['CERTIFIED', 'DISAPPROVED'], true) || strlen($remarks) > 2000) {
+            $this->session->setFlashdata('notif_error', 'Choose a valid decision and enter remarks within 2,000 characters.');
+            return redirect()->to(base_url('hr-system/requests/review'));
+        }
+
+        $updated = $this->hr->reviewWorkAuthorityRequest($requestId, (string) $actor['empNumber'], $decision, $remarks);
+        $this->session->setFlashdata($updated ? 'notif_success' : 'notif_error', $updated ? 'Work Authority request updated.' : 'You are not the current authorized reviewer for this request.');
+
+        return redirect()->to(base_url('hr-system/requests/review'));
     }
 
     public function permissions(): string
@@ -113,4 +197,10 @@ class HrSystemController extends BaseController
         $this->session->setFlashdata($db->transStatus() ? 'notif_success' : 'notif_error', $db->transStatus() ? 'HR System permissions saved.' : 'Unable to save HR System permissions.');
         return redirect()->to(base_url('hr-system/permissions'));
     }
+
+    private function currentEmployee(): ?array
+    {
+        return $this->hr->findEmployeeForAccount((string) $this->session->get('username'));
+    }
+
 }

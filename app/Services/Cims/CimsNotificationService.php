@@ -77,7 +77,7 @@ class CimsNotificationService
     {
         $attempt = (int) $item['attempts'] + 1;
         $status = 'sent';
-        $provider = 'codeigniter-email';
+        $provider = 'configured-smtp';
         $code = null;
         try {
             $user = $this->db->table('users')->select('username')->where('id', $item['user_id'])->get()->getRowArray();
@@ -85,14 +85,14 @@ class CimsNotificationService
                 throw new RuntimeException('RECIPIENT_UNAVAILABLE');
             }
             $payload = json_decode(service('encrypter')->decrypt(base64_decode($item['payload_encrypted'], true)), true, 8, JSON_THROW_ON_ERROR);
-            $email = service('email');
-            $email->clear(true);
-            $email->setTo($user['username']);
-            $email->setSubject((string) ($payload['subject'] ?? 'Municipal CIMS notification'));
-            $email->setMessage((string) ($payload['body'] ?? 'A new update is available in your citizen portal.'));
-            if (! $email->send(false)) {
-                throw new RuntimeException('DELIVERY_FAILED');
-            }
+            $settings = (new \App\Services\SystemMessagingSettings())->get('email');
+            if (empty($settings['provider'])) throw new RuntimeException('EMAIL_PROVIDER_UNCONFIGURED');
+            (new \App\Services\SmtpDeliveryService())->send(
+                $settings,
+                $user['username'],
+                (string) ($payload['subject'] ?? 'Municipal CIMS notification'),
+                (string) ($payload['body'] ?? 'A new update is available in your citizen portal.')
+            );
         } catch (\Throwable $exception) {
             $status = 'failed';
             $code = preg_match('/^[A-Z_]{3,60}$/', $exception->getMessage()) === 1 ? $exception->getMessage() : 'DELIVERY_FAILED';

@@ -8,6 +8,8 @@
     <li class="nav-item" role="presentation"><button class="nav-link active" id="application-tab" data-bs-toggle="tab" data-bs-target="#application-panel" type="button" role="tab" aria-controls="application-panel" aria-selected="true">Application</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="offices-tab" data-bs-toggle="tab" data-bs-target="#offices-panel" type="button" role="tab" aria-controls="offices-panel" aria-selected="false">Offices</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="barangays-tab" data-bs-toggle="tab" data-bs-target="#barangays-panel" type="button" role="tab" aria-controls="barangays-panel" aria-selected="false">Barangays</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="smtp-email-tab" data-bs-toggle="tab" data-bs-target="#smtp-email-panel" type="button" role="tab" aria-controls="smtp-email-panel" aria-selected="false">SMTP Email</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="sms-settings-tab" data-bs-toggle="tab" data-bs-target="#sms-settings-panel" type="button" role="tab" aria-controls="sms-settings-panel" aria-selected="false">SMS Settings</button></li>
 </ul>
 
 <div class="tab-content management-content">
@@ -92,6 +94,50 @@
             </table>
         </div>
     </section>
+    <section class="tab-pane fade" id="smtp-email-panel" role="tabpanel" aria-labelledby="smtp-email-tab" tabindex="0">
+        <form action="<?= base_url('system-preferences/email/save'); ?>" method="post" class="mt-4" style="max-width:760px">
+            <?= csrf_field(); ?>
+            <?php $emailProvider = $emailSettings['provider'] ?? ''; ?>
+            <div class="mb-3"><label class="form-label" for="emailProvider">Provider</label><select class="form-select" id="emailProvider" name="provider"><option value="gmail" <?= $emailProvider === 'gmail' ? 'selected' : ''; ?>>Gmail SMTP</option><option value="office365" <?= $emailProvider === 'office365' ? 'selected' : ''; ?>>Office 365</option><option value="custom" <?= $emailProvider === 'custom' ? 'selected' : ''; ?>>Custom SMTP</option></select></div>
+            <div class="mb-3"><label class="form-label" for="smtpUsername">Mailbox email</label><input class="form-control" type="email" id="smtpUsername" name="username" value="<?= esc($emailSettings['username'] ?? '', 'attr'); ?>" required></div>
+            <div class="mb-3"><label class="form-label" for="smtpFromEmail">Sender email</label><input class="form-control" type="email" id="smtpFromEmail" name="from_email" value="<?= esc($emailSettings['from_email'] ?? '', 'attr'); ?>" required></div>
+            <div class="mb-3"><label class="form-label" for="smtpFromName">Sender name</label><input class="form-control" type="text" id="smtpFromName" name="from_name" value="<?= esc($emailSettings['from_name'] ?? ''); ?>" maxlength="150" required></div>
+            <div id="customSmtpFields" class="<?= $emailProvider === 'custom' ? '' : 'd-none'; ?>">
+                <div class="mb-3"><label class="form-label" for="smtpHost">SMTP host</label><input class="form-control" type="text" id="smtpHost" name="host" value="<?= esc($emailSettings['host'] ?? ''); ?>" maxlength="255"></div>
+                <div class="row"><div class="col-md-4 mb-3"><label class="form-label" for="smtpPort">Port</label><input class="form-control" type="number" id="smtpPort" name="port" value="<?= esc($emailSettings['port'] ?? 587); ?>" min="1" max="65535"></div><div class="col-md-8 mb-3"><label class="form-label" for="smtpEncryption">Encryption</label><select class="form-select" id="smtpEncryption" name="encryption"><option value="tls" <?= ($emailSettings['encryption'] ?? 'tls') === 'tls' ? 'selected' : ''; ?>>STARTTLS</option><option value="ssl" <?= ($emailSettings['encryption'] ?? '') === 'ssl' ? 'selected' : ''; ?>>SSL/TLS</option><option value="none" <?= ($emailSettings['encryption'] ?? '') === 'none' ? 'selected' : ''; ?>>None</option></select></div></div>
+                <div class="mb-3"><label class="form-label" for="smtpPassword">SMTP password</label><input class="form-control" type="password" id="smtpPassword" name="password" autocomplete="new-password" placeholder="Leave blank to keep saved password"></div>
+            </div>
+            <div id="oauthFields" class="<?= $emailProvider === 'custom' ? 'd-none' : ''; ?>">
+                <div class="mb-3"><label class="form-label" for="oauthClientId">OAuth client ID</label><input class="form-control" type="text" id="oauthClientId" name="client_id" value="<?= esc($emailSettings['client_id'] ?? '', 'attr'); ?>" maxlength="255"></div>
+                <div class="mb-3"><label class="form-label" for="oauthClientSecret">OAuth client secret</label><input class="form-control" type="password" id="oauthClientSecret" name="client_secret" autocomplete="new-password" placeholder="Leave blank to keep saved secret"></div>
+                <p class="form-text">Register this callback URL with the provider: <code><?= esc(site_url('system-preferences/email/oauth-callback')); ?></code></p>
+                <p><?= ! empty($emailSettings['refresh_token']) ? 'Mailbox connected.' : 'Mailbox not connected.'; ?></p>
+            </div>
+            <button type="submit" class="btn btn-primary">Save email settings</button>
+        </form>
+        <?php if (in_array($emailProvider, ['gmail', 'office365'], true)) : ?><form action="<?= base_url('system-preferences/email/connect'); ?>" method="get" class="mt-3"><button class="btn btn-outline-primary" type="submit">Connect mailbox with OAuth</button></form><?php endif; ?>
+        <?php if ($emailProvider !== '') : ?><form action="<?= base_url('system-preferences/email/test'); ?>" method="post" class="mt-3" style="max-width:760px"><?= csrf_field(); ?><div class="input-group"><input class="form-control" type="email" name="recipient" placeholder="Test recipient email" required><button class="btn btn-outline-secondary" type="submit">Test email</button></div></form><?php endif; ?>
+    </section>
+    <section class="tab-pane fade" id="sms-settings-panel" role="tabpanel" aria-labelledby="sms-settings-tab" tabindex="0">
+        <?php $smsProvider = $smsSettings['provider'] ?? ''; ?>
+        <form action="<?= base_url('system-preferences/sms/save'); ?>" method="post" class="mt-4" style="max-width:760px">
+            <?= csrf_field(); ?>
+            <div class="mb-3"><label class="form-label" for="smsProvider">Provider</label><select class="form-select" id="smsProvider" disabled><option selected>Huawei HiLink</option></select><input type="hidden" name="provider" value="huawei"></div>
+            <div class="mb-3"><label class="form-label" for="huaweiUrl">Modem URL</label><input class="form-control" type="url" id="huaweiUrl" name="api_url" value="<?= esc($smsSettings['api_url'] ?? '', 'attr'); ?>" placeholder="http://192.168.8.1" required></div>
+            <div class="mb-3"><label class="form-label" for="huaweiUsername">Username</label><input class="form-control" type="text" id="huaweiUsername" name="username" value="<?= esc($smsSettings['username'] ?? 'admin', 'attr'); ?>" required></div>
+            <div class="mb-3"><label class="form-label" for="huaweiPassword">Modem password</label><input class="form-control" type="password" id="huaweiPassword" name="password" autocomplete="new-password" placeholder="Leave blank to keep saved password"></div>
+            <button type="submit" class="btn btn-primary">Save SMS settings</button>
+        </form>
+        <?php if ($smsProvider === 'huawei') : ?>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <form action="<?= base_url('system-preferences/sms/test-connection'); ?>" method="post"><?= csrf_field(); ?><button class="btn btn-outline-primary" type="submit">Test connection</button></form>
+                <form action="<?= base_url('system-preferences/sms/inbox'); ?>" method="post"><?= csrf_field(); ?><button class="btn btn-outline-secondary" type="submit">Retrieve inbox</button></form>
+            </div>
+            <form action="<?= base_url('system-preferences/sms/test-send'); ?>" method="post" class="mt-3" style="max-width:760px"><?= csrf_field(); ?><div class="input-group"><input class="form-control" type="tel" name="recipient" placeholder="Test mobile number" pattern="\+?[0-9]{7,18}" required><button class="btn btn-outline-secondary" type="submit">Send test SMS</button></div></form>
+            <?php $messages = $smsInbox['Messages']['Message'] ?? $smsInbox['messages'] ?? []; if (! is_array($messages)) $messages = []; ?>
+            <?php if ($messages !== []) : ?><div class="table-responsive mt-4"><table class="table table-sm"><thead><tr><th>Sender</th><th>Message</th><th>Received</th></tr></thead><tbody><?php foreach ($messages as $message) : ?><tr><td><?= esc($message['Phone'] ?? $message['sender'] ?? ''); ?></td><td><?= esc($message['Content'] ?? $message['message'] ?? ''); ?></td><td><?= esc($message['Date'] ?? $message['date'] ?? ''); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+        <?php endif; ?>
+    </section>
 </div>
 
 <div class="modal fade" id="officeModal" tabindex="-1" aria-labelledby="officeModalTitle" aria-hidden="true">
@@ -167,6 +213,13 @@ $(function () {
     if (window.location.hash === '#barangays') {
         bootstrap.Tab.getOrCreateInstance(document.querySelector('#barangays-tab')).show();
     }
+    if (window.location.hash === '#smtp-email') bootstrap.Tab.getOrCreateInstance(document.querySelector('#smtp-email-tab')).show();
+    if (window.location.hash === '#sms-settings') bootstrap.Tab.getOrCreateInstance(document.querySelector('#sms-settings-tab')).show();
+    $('#emailProvider').on('change', function () {
+        const custom = this.value === 'custom';
+        $('#customSmtpFields').toggleClass('d-none', !custom);
+        $('#oauthFields').toggleClass('d-none', custom);
+    });
 });
 </script>
 <?= $this->endSection(); ?>
