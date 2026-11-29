@@ -15,7 +15,7 @@ class CreatePublicMarket extends Migration
             'description' => ['type' => 'VARCHAR', 'constraint' => 500, 'null' => true],
             'active' => ['type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
             'created_at' => $this->datetime(), 'updated_at' => $this->datetime(true),
-        ], [['active']], [['name']]);
+        ], [['active']], [], [['name']]);
         $this->create('market_stalls', [
             'id' => $this->id(), 'section_id' => $this->refId(), 'stall_number' => ['type' => 'VARCHAR', 'constraint' => 60],
             'stall_type' => ['type' => 'VARCHAR', 'constraint' => 100, 'null' => true], 'area_sqm' => ['type' => 'DECIMAL', 'constraint' => '10,2', 'null' => true],
