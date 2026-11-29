@@ -16,9 +16,10 @@ class CreateTransactionDocumentSystems extends Migration
             'subject' => ['type' => 'VARCHAR', 'constraint' => 240], 'description' => ['type' => 'TEXT', 'null' => true], 'citizen_name' => ['type' => 'VARCHAR', 'constraint' => 180],
             'citizen_email' => ['type' => 'VARCHAR', 'constraint' => 180, 'null' => true], 'citizen_mobile' => ['type' => 'VARCHAR', 'constraint' => 40, 'null' => true],
             'status' => ['type' => 'VARCHAR', 'constraint' => 40, 'default' => 'received'], 'priority' => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'normal'],
-            'due_at' => $this->datetime(true), 'qr_token_hash' => ['type' => 'CHAR', 'constraint' => 64], 'created_by' => $this->userId(true),
+            'due_at' => $this->datetime(true), 'office_id' => ['type'=>'INT','constraint'=>11,'unsigned'=>true,'null'=>true], 'assigned_role_id' => ['type'=>'INT','constraint'=>11,'unsigned'=>true,'null'=>true],
+            'qr_token_hash' => ['type' => 'CHAR', 'constraint' => 64], 'created_by' => $this->userId(true),
             'created_at' => $this->datetime(), 'updated_at' => $this->datetime(true),
-        ], [['status', 'created_at'], ['due_at', 'status']], [['created_by', 'users', 'id', 'SET NULL']], [['transaction_number'], ['qr_token_hash']]);
+        ], [['status', 'created_at'], ['due_at', 'status'], ['office_id','status'], ['assigned_role_id','status']], [['created_by', 'users', 'id', 'SET NULL'],['office_id','offices','id','SET NULL'],['assigned_role_id','user_role','id','SET NULL']], [['transaction_number'], ['qr_token_hash']]);
         $this->create('tdms_transaction_history', [
             'id' => $this->id(), 'transaction_id' => $this->refId(), 'status' => ['type' => 'VARCHAR', 'constraint' => 40],
             'remarks' => ['type' => 'TEXT', 'null' => true], 'actor_id' => $this->userId(true), 'created_at' => $this->datetime(),

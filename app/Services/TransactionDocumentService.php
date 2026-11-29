@@ -57,8 +57,8 @@ class TransactionDocumentService
 
     public function transactions(string $query = '', int $limit = 100): array
     {
-        $builder = $this->db->table('tdms_transactions')->orderBy('created_at','DESC')->limit($limit);
-        if (trim($query) !== '') $builder->groupStart()->like('transaction_number',$query)->orLike('subject',$query)->orLike('citizen_name',$query)->orLike('request_type',$query)->groupEnd();
+        $builder = $this->db->table('tdms_transactions t')->select('t.*,o.office_name,r.role_name')->join('offices o','o.id=t.office_id','left')->join('user_role r','r.id=t.assigned_role_id','left')->orderBy('t.created_at','DESC')->limit($limit);
+        if (trim($query) !== '') $builder->groupStart()->like('t.transaction_number',$query)->orLike('t.subject',$query)->orLike('t.citizen_name',$query)->orLike('t.request_type',$query)->orLike('o.office_name',$query)->orLike('r.role_name',$query)->groupEnd();
         return $builder->get()->getResultArray();
     }
 
@@ -72,6 +72,9 @@ class TransactionDocumentService
         if ($mobile!=='' && preg_match('/\A\+?[0-9]{7,18}\z/',$mobile)!==1) throw new InvalidArgumentException('Enter a valid citizen mobile number.');
         $channel=$this->settings()['notification_channel'];
         if (($channel==='email'&&$email==='')||($channel==='sms'&&$mobile==='')||($channel==='both'&&($email===''||$mobile===''))) throw new InvalidArgumentException('Enter contact details for each configured notification channel.');
+        $officeId=(int)($data['office_id']??0);$roleId=(int)($data['assigned_role_id']??0);
+        if($officeId>0&&$this->db->table('offices')->where(['id'=>$officeId,'status'=>'active'])->countAllResults()!==1)throw new InvalidArgumentException('Choose an active office from System Preferences.');
+        if($roleId>0&&$this->db->table('user_role')->where('id',$roleId)->countAllResults()!==1)throw new InvalidArgumentException('Choose a defined staff role.');
         $settings=$this->settings(); $now=gmdate('Y-m-d H:i:s'); $token=bin2hex(random_bytes(32));
         $this->db->transBegin();
         try {
@@ -80,7 +83,7 @@ class TransactionDocumentService
             $number=(int)($row['setting_value']??1); $transactionNumber=$settings['transaction_prefix'].str_pad((string)$number,7,'0',STR_PAD_LEFT);
             $this->db->table('tdms_settings')->where('setting_key','transaction_next')->update(['setting_value'=>(string)($number+1),'updated_at'=>$now]);
             $sla=max(1,(int)$settings['default_sla_days']);
-            $this->db->table('tdms_transactions')->insert(['transaction_number'=>$transactionNumber,'request_type'=>$type,'subject'=>$subject,'description'=>trim((string)($data['description']??'')),'citizen_name'=>$name,'citizen_email'=>$email?:null,'citizen_mobile'=>$mobile?:null,'status'=>'received','priority'=>in_array($data['priority']??'normal',['low','normal','high'],true)?$data['priority']:'normal','due_at'=>gmdate('Y-m-d H:i:s',time()+$sla*86400),'qr_token_hash'=>hash('sha256',$token),'created_by'=>$actor,'created_at'=>$now]);
+            $this->db->table('tdms_transactions')->insert(['transaction_number'=>$transactionNumber,'request_type'=>$type,'subject'=>$subject,'description'=>trim((string)($data['description']??'')),'citizen_name'=>$name,'citizen_email'=>$email?:null,'citizen_mobile'=>$mobile?:null,'status'=>'received','priority'=>in_array($data['priority']??'normal',['low','normal','high'],true)?$data['priority']:'normal','due_at'=>gmdate('Y-m-d H:i:s',time()+$sla*86400),'office_id'=>$officeId?:null,'assigned_role_id'=>$roleId?:null,'qr_token_hash'=>hash('sha256',$token),'created_by'=>$actor,'created_at'=>$now]);
             $id=(int)$this->db->insertID();
             $this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$id,'status'=>'received','remarks'=>'Request registered.','actor_id'=>$actor,'created_at'=>$now]);
             $this->audit($actor,'transaction.created','transaction',$id,['transaction_number'=>$transactionNumber]);
@@ -91,7 +94,15 @@ class TransactionDocumentService
         return ['id'=>$id,'number'=>$transactionNumber,'token'=>$token];
     }
 
-    public function transaction(int $id): ?array { $row=$this->db->table('tdms_transactions')->where('id',$id)->get()->getRowArray(); if(!$row)return null; $row['history']=$this->db->table('tdms_transaction_history')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); return $row; }
+    public function transaction(int $id): ?array { $row=$this->db->table('tdms_transactions t')->select('t.*,o.office_name,r.role_name')->join('offices o','o.id=t.office_id','left')->join('user_role r','r.id=t.assigned_role_id','left')->where('t.id',$id)->get()->getRowArray(); if(!$row)return null; $row['history']=$this->db->table('tdms_transaction_history')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); return $row; }
+
+    public function assignTransaction(int $id,int $officeId,int $roleId,int $actor): void
+    {
+        if($this->db->table('tdms_transactions')->where('id',$id)->countAllResults()!==1)throw new InvalidArgumentException('Transaction was not found.');
+        if($officeId>0&&$this->db->table('offices')->where(['id'=>$officeId,'status'=>'active'])->countAllResults()!==1)throw new InvalidArgumentException('Choose an active office from System Preferences.');
+        if($roleId>0&&$this->db->table('user_role')->where('id',$roleId)->countAllResults()!==1)throw new InvalidArgumentException('Choose a defined staff role.');
+        $this->db->table('tdms_transactions')->where('id',$id)->update(['office_id'=>$officeId?:null,'assigned_role_id'=>$roleId?:null,'updated_at'=>gmdate('Y-m-d H:i:s')]);$this->audit($actor,'transaction.assignment_changed','transaction',$id,['office_id'=>$officeId?:null,'role_id'=>$roleId?:null]);
+    }
 
     public function updateStatus(int $id, string $status, string $remarks, int $actor): void
     {
@@ -114,7 +125,9 @@ class TransactionDocumentService
     {
         $builder=$this->db->table('tdms_documents d')->select('d.*, t.transaction_number')->join('tdms_transactions t','t.id=d.transaction_id','left')->orderBy('d.created_at','DESC')->limit($limit);
         if(trim($query)!=='')$builder->groupStart()->like('d.title',$query)->orLike('d.document_type',$query)->orLike('d.search_text',$query)->orLike('t.transaction_number',$query)->groupEnd();
-        return $builder->get()->getResultArray();
+        $rows=$builder->get()->getResultArray();
+        foreach($rows as &$row){$row['assigned_office']=null;$row['assigned_role']=null;if($row['route_status']!=='in_progress')continue;$steps=$this->db->table('tdms_workflow_steps')->select('tdms_workflow_steps.*,offices.office_name,user_role.role_name')->join('offices','offices.id=tdms_workflow_steps.office_id','left')->join('user_role','user_role.id=tdms_workflow_steps.role_id','left')->where('active',1)->groupStart()->where('document_type',null)->orWhere('document_type',$row['document_type'])->groupEnd()->orderBy('step_order')->get()->getResultArray();$current=$steps[(int)$row['route_step']]??null;if($current){$row['assigned_office']=$current['office_name'];$row['assigned_role']=$current['role_name'];}}
+        unset($row);return $rows;
     }
 
     public function storeDocument(?int $transactionId, string $direction, string $type, string $title, string $description, int $actor, UploadedFile $file): array
@@ -142,7 +155,7 @@ class TransactionDocumentService
     }
 
     public function workflow(): array { return $this->db->table('tdms_workflow_steps')->select('tdms_workflow_steps.*, offices.office_name, user_role.role_name')->join('offices','offices.id=tdms_workflow_steps.office_id','left')->join('user_role','user_role.id=tdms_workflow_steps.role_id','left')->orderBy('step_order')->get()->getResultArray(); }
-    public function offices(): array { return $this->db->table('offices')->orderBy('office_name')->get()->getResultArray(); }
+    public function offices(): array { return $this->db->table('offices')->where('status','active')->orderBy('office_name')->get()->getResultArray(); }
     public function roles(): array { return $this->db->table('user_role')->orderBy('role_name')->get()->getResultArray(); }
 
     public function saveWorkflow(array $data, int $actor): void
