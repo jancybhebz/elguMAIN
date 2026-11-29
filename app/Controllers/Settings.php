@@ -16,7 +16,31 @@ class Settings extends BaseController
             'emailSettings' => (new \App\Services\SystemMessagingSettings())->get('email'),
             'smsSettings' => (new \App\Services\SystemMessagingSettings())->get('sms'),
             'smsInbox' => session()->getFlashdata('sms_inbox') ?? [],
+            'treasurySettings' => (new \App\Services\TreasuryService())->settings(),
+            'treasuryTaxClasses' => (new \App\Services\TreasuryService())->taxClasses(),
         ]));
+    }
+
+    public function saveTreasurySettings()
+    {
+        try {
+            (new \App\Services\TreasuryService())->saveSettings($this->request->getPost());
+            session()->setFlashdata('notif_success', 'Treasury settings saved.');
+        } catch (\Throwable $error) {
+            session()->setFlashdata('notif_error', $error->getMessage());
+        }
+        return redirect()->to(base_url('system-preferences') . '#treasury-finance-panel');
+    }
+
+    public function saveTreasuryTaxClass()
+    {
+        try {
+            (new \App\Services\TreasuryService())->saveTaxClass($this->request->getPost(), (int) $this->request->getPost('id'));
+            session()->setFlashdata('notif_success', 'Tax class saved.');
+        } catch (\Throwable $error) {
+            session()->setFlashdata('notif_error', $error->getMessage());
+        }
+        return redirect()->to(base_url('system-preferences') . '#treasury-finance-panel');
     }
 
     public function saveEmailSettings()

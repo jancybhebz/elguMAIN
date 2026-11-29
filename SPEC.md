@@ -8,7 +8,7 @@
 
 elguMAIN is a server-rendered municipal government operations application for Paete, Philippines. It is built on CodeIgniter 4 with PHP, MySQL, CI4 views, and Bootstrap-based layouts. Staff modules share one application login, user/role records, navigation, CSRF protection, and role/action authorization. The CIMS citizen portal uses the same application account store with citizen-specific linking and workflows.
 
-The main application areas are system administration, Citizen Information Management System (CIMS), HR System, Business Permits, Public Market, Waterworks, and Fleet Management. A citizen portal controller/service and views are present, but most portal actions do not currently have explicit routes; only Waterworks portal request routes are registered. Feature availability and permissions are enforced through explicit routes and filters; generic menu pages also exist for configured menu entries.
+The main application areas are system administration, Citizen Information Management System (CIMS), HR System, Business Permits, Public Market, Waterworks, Fleet Management, and Treasury and Finance. A citizen portal controller/service and views are present, but most portal actions do not currently have explicit routes; only Waterworks portal request routes are registered. Feature availability and permissions are enforced through explicit routes and filters; generic menu pages also exist for configured menu entries.
 
 ## 2. Repository and Architecture
 
@@ -55,13 +55,17 @@ One market's sections and stalls, tenant records with optional CIMS citizen link
 
 Vehicles, drivers, assignments, trip tickets and approval/dispatch/completion, fuel requests/issues, maintenance, documents, incidents, settings, printable trip/fuel documents, and public verification routes for vehicles, trips, and fuel records. Actions are guarded by fleet permissions.
 
+### Treasury and Finance
+
+Cashier shifts, cash/cheque/recorded-ePayment collections, sequential FORM-51 receipt printing, and shift cash balancing; property records with optional CIMS citizen links and GIS coordinates/references; tax declarations and annual assessments; payable tracking; bank deposit reconciliation against posted cash and cheque collections; and treasury-only collection analytics, period comparisons, and a straight-line current-month forecast. RPTAS assessment base tax is taxable value × configured tax-class rate; discount, penalty, and due date settings are configurable. Settings include receipt numbering/header, tax classes, and encrypted ePayment/GIS provider credentials. GCash, LandBank, eGovPay, and GIS values configure provider readiness only; there is no live gateway transaction, citizen checkout, GIS map rendering, or external synchronization. New data uses `treasury_*` tables through migration `CreateTreasuryFinance`; staff import of property CSVs requires `property_code`, `owner_name`, and `address` columns.
+
 ### Citizen portal (partial / route gap)
 
 `CimsPortalController`, its service, and views implement portal registration/email verification, linked-citizen dashboard, profile/document requests, appointments, certificates, notifications/preferences, data requests, and citizen card behavior. However, `app/Config/Routes.php` does not register these `CimsPortalController` actions, so those behaviors are not reachable through the explicit route map as checked on 2026-11-29. The only registered `/citizen-portal` paths are Waterworks request listing/submission, and they do not define a full portal registration/login workflow. Document controller/service functionality as implemented in code, but do not represent it as an available routed user flow until routes are added and protected. Waterworks self-service depends on existing authenticated session and linked citizen/account checks.
 
 ## 4. Routes and API Surface
 
-The canonical route definitions are in `app/Config/Routes.php`. Route groups currently include `/hr-system`, `/business-permits`, `/public-market`, `/waterworks`, `/fleet`, `/cims`, `/api/v1/cims`, `/users`, `/menu-management`, and `/system-preferences`, plus authentication, dashboard, generic menu, and limited `/citizen-portal/waterworks` routes. The code also contains citizen portal controllers/views without corresponding explicit routes for most of their methods.
+The canonical route definitions are in `app/Config/Routes.php`. Route groups currently include `/hr-system`, `/business-permits`, `/public-market`, `/waterworks`, `/fleet`, `/treasury`, `/cims`, `/api/v1/cims`, `/users`, `/menu-management`, and `/system-preferences`, plus authentication, dashboard, generic menu, and limited `/citizen-portal/waterworks` routes. The code also contains citizen portal controllers/views without corresponding explicit routes for most of their methods.
 
 Public or unauthenticated exceptions include login/root, CIMS QR verification (`GET /cims/verify/{token}`), and Fleet verification (`GET /fleet/verify_vehicle/{token}`, `/fleet/verify_trip/{token}`, `/fleet/verify_fuel/{token}`). Other explicit routes are subject to global authentication/authorization and route-level module permissions, though the limited Waterworks portal routes should be reviewed against desired portal access. Mutating browser requests use global CSRF protection.
 
@@ -92,6 +96,7 @@ Permission identifiers and response details: `docs/cims/API_REFERENCE.md` and `d
 - **HRMIS legacy database:** optional read-only staging connection for `hr-system:import-stage`; importer copies selected legacy data to the configured application database and does not merge legacy credentials.
 - **Waterworks legacy database:** optional source connection via `WATERWORKS_SOURCE_*`; import supports preview and explicit apply, skips repeat identifiers, and does not import source credentials.
 - **Public Market document storage:** PDF, JPEG, and PNG assignment attachments are signature-checked, checksum-recorded, and stored outside the public web root; downloads require the module's document-view permission. Storage path is configurable with `PUBLIC_MARKET_PRIVATE_STORAGE_PATH`.
+- **Treasury provider configuration:** payment and GIS endpoint/account/key values are stored encrypted in the Treasury settings table. These settings do not call providers; live GCash, LandBank, eGovPay, and GIS integration remains unimplemented pending provider specifications and onboarding.
 - **CIMS module synchronization:** import/synchronization workflows link registry data with application modules; this is internal database integration, not evidence of external third-party API availability.
 - **PDF/QR:** Dompdf generates documents/cards and Endroid QR Code generates QR assets.
 - **OAuth:** League OAuth2 client and Google provider are installed; email OAuth settings routes exist. Actual provider use requires configuration and callback validation.
@@ -119,13 +124,16 @@ There is no frontend package manifest at repository root; Composer is the declar
 
 Global filters include login, authorization, CSRF, HTTPS redirect, secure headers, application security headers, and configured page cache/performance/debug toolbar filters. Individual module filters enforce action permissions. Public QR/verification endpoints intentionally bypass staff login. Sensitive contact data requires encryption configuration. Import commands may touch large or sensitive datasets; follow module documentation, use read-only source credentials, preview first, and review target connection before applying.
 
+Treasury routes require the `treasuryPermission` filter for dashboard, collections, cashier shifts, RPTAS, finance, reporting, and permission administration. System Preferences Treasury settings and tax-class changes require administrator access. Payment and GIS secrets use the application encryption key; configuration only reports readiness and does not initiate provider calls.
+
 `.env`, database credentials, encryption keys, OAuth secrets, runtime uploads, debug output, and user data are local/runtime material and must not be committed. Existing local `.env` presence is not evidence of production configuration.
 
 ## 8. Verification and Known Limits
 
-This baseline was assembled by static inspection of source and repository documentation. It does not claim that migrations were applied, the database schema is current, external providers are reachable, public routes are deployed, all UI flows work in a browser, or the complete PHPUnit suite passes. CIMS portal methods/views exist without their expected explicit route registrations; this is a known route/availability gap. Some feature documentation may lag route/controller code; explicit source routes and current implementation take precedence, and discrepancies should be reconciled when discovered.
+This baseline was assembled by static inspection of source and repository documentation. It does not claim that migrations were applied, the database schema is current, external providers are reachable, public routes are deployed, all UI flows work in a browser, or the complete PHPUnit suite passes. CIMS portal methods/views exist without their expected explicit route registrations; this is a known route/availability gap. Treasury and Finance has not been database-migrated or functionally verified in this change. Some feature documentation may lag route/controller code; explicit source routes and current implementation take precedence, and discrepancies should be reconciled when discovered.
 
 ## 9. Change Log
 
 - 2026-11-29: Initial code-derived specification covering architecture, modules, route/API families, integrations, and technology stack.
 - 2026-11-29: Added the Public Market module with private documents, assignment history, and role-based access.
+- 2026-11-29: Added Treasury and Finance collections, FORM-51 receipts, cashier shifts, RPTAS records and configurable assessments, payables, deposits, reporting, provider settings, and module permissions.

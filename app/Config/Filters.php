@@ -15,6 +15,7 @@ use App\Filters\PublicMarketPermission;
 use App\Filters\FleetPermission;
 use App\Filters\BusinessPermitPermission;
 use App\Filters\HrSystemPermission;
+use App\Filters\TreasuryPermission;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -56,6 +57,7 @@ class Filters extends BaseFilters
         'fleetPermission' => FleetPermission::class,
         'businessPermitPermission' => BusinessPermitPermission::class,
         'hrSystemPermission' => HrSystemPermission::class,
+        'treasuryPermission' => TreasuryPermission::class,
     ];
 
     /**

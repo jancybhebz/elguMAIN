@@ -13,6 +13,30 @@ $routes->get('blocked', 'Auth::forbiddenPage');
 
 $routes->get('dashboard', 'Home::index');
 
+$routes->group('treasury', static function ($routes) {
+    $routes->get('/', 'TreasuryController::dashboard', ['filter' => 'treasuryPermission:dashboard.view']);
+    $routes->get('dashboard', 'TreasuryController::dashboard', ['filter' => 'treasuryPermission:dashboard.view']);
+    $routes->get('properties', 'TreasuryController::properties', ['filter' => 'treasuryPermission:rptas.view']);
+    $routes->post('properties', 'TreasuryController::saveProperty', ['filter' => 'treasuryPermission:rptas.manage']);
+    $routes->post('properties/import', 'TreasuryController::importProperties', ['filter' => 'treasuryPermission:rptas.manage']);
+    $routes->get('rptas', 'TreasuryController::rptas', ['filter' => 'treasuryPermission:rptas.view']);
+    $routes->post('rptas/declarations', 'TreasuryController::saveDeclaration', ['filter' => 'treasuryPermission:rptas.manage']);
+    $routes->post('rptas/assessments', 'TreasuryController::createAssessment', ['filter' => 'treasuryPermission:rptas.manage']);
+    $routes->get('cashier', 'TreasuryController::cashier', ['filter' => 'treasuryPermission:collections.view']);
+    $routes->post('cashier/shifts', 'TreasuryController::openShift', ['filter' => 'treasuryPermission:shifts.manage']);
+    $routes->post('cashier/shifts/(:num)/close', 'TreasuryController::closeShift/$1', ['filter' => 'treasuryPermission:shifts.manage']);
+    $routes->post('cashier/collections', 'TreasuryController::collect', ['filter' => 'treasuryPermission:collections.manage']);
+    $routes->get('receipt/(:num)', 'TreasuryController::receipt/$1', ['filter' => 'treasuryPermission:collections.view']);
+    $routes->get('finance', 'TreasuryController::finance', ['filter' => 'treasuryPermission:finance.view']);
+    $routes->post('finance/payables', 'TreasuryController::savePayable', ['filter' => 'treasuryPermission:finance.manage']);
+    $routes->post('finance/payables/(:num)/paid', 'TreasuryController::payPayable/$1', ['filter' => 'treasuryPermission:finance.manage']);
+    $routes->post('finance/deposits', 'TreasuryController::saveDeposit', ['filter' => 'treasuryPermission:finance.manage']);
+    $routes->post('finance/deposits/(:num)/reconcile', 'TreasuryController::reconcileDeposit/$1', ['filter' => 'treasuryPermission:finance.manage']);
+    $routes->get('reports', 'TreasuryController::reports', ['filter' => 'treasuryPermission:reports.view']);
+    $routes->get('permissions', 'TreasuryController::permissions', ['filter' => 'treasuryPermission:permissions.manage']);
+    $routes->post('permissions', 'TreasuryController::savePermissions', ['filter' => 'treasuryPermission:permissions.manage']);
+});
+
 $routes->get('public-market', 'PublicMarketController::dashboard', ['filter' => 'publicMarketPermission:dashboard.view']);
 $routes->group('public-market', static function ($routes) {
     $routes->get('dashboard', 'PublicMarketController::dashboard', ['filter' => 'publicMarketPermission:dashboard.view']);
@@ -286,6 +310,8 @@ $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($
     $routes->post('barangays/create', 'Settings::createBarangay');
     $routes->post('barangays/update', 'Settings::updateBarangay');
     $routes->delete('barangays/delete/(:num)', 'Settings::deleteBarangay/$1');
+    $routes->post('treasury/save', 'Settings::saveTreasurySettings');
+    $routes->post('treasury/tax-classes', 'Settings::saveTreasuryTaxClass');
 });
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

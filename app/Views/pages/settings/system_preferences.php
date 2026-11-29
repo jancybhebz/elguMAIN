@@ -10,6 +10,7 @@
     <li class="nav-item" role="presentation"><button class="nav-link" id="barangays-tab" data-bs-toggle="tab" data-bs-target="#barangays-panel" type="button" role="tab" aria-controls="barangays-panel" aria-selected="false">Barangays</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="smtp-email-tab" data-bs-toggle="tab" data-bs-target="#smtp-email-panel" type="button" role="tab" aria-controls="smtp-email-panel" aria-selected="false">SMTP Email</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="sms-settings-tab" data-bs-toggle="tab" data-bs-target="#sms-settings-panel" type="button" role="tab" aria-controls="sms-settings-panel" aria-selected="false">SMS Settings</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="treasury-finance-tab" data-bs-toggle="tab" data-bs-target="#treasury-finance-panel" type="button" role="tab" aria-controls="treasury-finance-panel" aria-selected="false">Treasury &amp; Finance</button></li>
 </ul>
 
 <div class="tab-content management-content">
@@ -138,6 +139,56 @@
             <?php if ($messages !== []) : ?><div class="table-responsive mt-4"><table class="table table-sm"><thead><tr><th>Sender</th><th>Message</th><th>Received</th></tr></thead><tbody><?php foreach ($messages as $message) : ?><tr><td><?= esc($message['Phone'] ?? $message['sender'] ?? ''); ?></td><td><?= esc($message['Content'] ?? $message['message'] ?? ''); ?></td><td><?= esc($message['Date'] ?? $message['date'] ?? ''); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
         <?php endif; ?>
     </section>
+    <section class="tab-pane fade" id="treasury-finance-panel" role="tabpanel" aria-labelledby="treasury-finance-tab" tabindex="0">
+        <?php $ts = $treasurySettings ?? []; ?>
+        <div class="row g-4 mt-1">
+            <div class="col-12 col-xl-7">
+                <h2 class="h5">FORM-51 receipt and assessment rules</h2>
+                <form action="<?= base_url('system-preferences/treasury/save'); ?>" method="post" class="border-top pt-3">
+                    <?= csrf_field(); ?>
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label" for="treasuryReceiptPrefix">Receipt prefix</label><input class="form-control" id="treasuryReceiptPrefix" name="receipt_prefix" value="<?= esc($ts['receipt_prefix'] ?? 'FORM51-', 'attr'); ?>" maxlength="100" required></div>
+                        <div class="col-md-6"><label class="form-label" for="treasuryReceiptNext">Next receipt number</label><input class="form-control" id="treasuryReceiptNext" name="receipt_next" type="number" min="1" value="<?= esc($ts['receipt_next'] ?? '1', 'attr'); ?>" required></div>
+                        <div class="col-12"><label class="form-label" for="treasuryReceiptHeader">Receipt header</label><input class="form-control" id="treasuryReceiptHeader" name="receipt_header" value="<?= esc($ts['receipt_header'] ?? 'Municipal Treasury', 'attr'); ?>" maxlength="180" required></div>
+                        <div class="col-md-4"><label class="form-label" for="treasuryDiscount">Discount (%)</label><input class="form-control" id="treasuryDiscount" name="discount_percent" type="number" step="0.001" min="0" max="1000" value="<?= esc($ts['discount_percent'] ?? '0', 'attr'); ?>" required></div>
+                        <div class="col-md-4"><label class="form-label" for="treasuryPenalty">Penalty (%)</label><input class="form-control" id="treasuryPenalty" name="penalty_percent" type="number" step="0.001" min="0" max="1000" value="<?= esc($ts['penalty_percent'] ?? '0', 'attr'); ?>" required></div>
+                        <div class="col-md-2"><label class="form-label" for="treasuryDueMonth">Due month</label><input class="form-control" id="treasuryDueMonth" name="due_month" type="number" min="1" max="12" value="<?= esc($ts['due_month'] ?? '3', 'attr'); ?>" required></div>
+                        <div class="col-md-2"><label class="form-label" for="treasuryDueDay">Due day</label><input class="form-control" id="treasuryDueDay" name="due_day" type="number" min="1" max="31" value="<?= esc($ts['due_day'] ?? '31', 'attr'); ?>" required></div>
+                    </div>
+                    <button class="btn btn-primary mt-3" type="submit">Save receipt and assessment settings</button>
+                </form>
+                <h3 class="h6 mt-4">Tax classes</h3>
+                <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Class</th><th>Annual rate (%)</th><th>Status</th></tr></thead><tbody>
+                    <?php foreach (($treasuryTaxClasses ?? []) as $taxClass): ?><tr><td colspan="3"><form action="<?= base_url('system-preferences/treasury/tax-classes'); ?>" method="post" class="row g-2 align-items-end"><?= csrf_field(); ?><input type="hidden" name="id" value="<?= (int)$taxClass['id']; ?>"><div class="col-md-5"><label class="form-label" for="taxClassName<?= (int)$taxClass['id']; ?>">Tax class</label><input class="form-control" id="taxClassName<?= (int)$taxClass['id']; ?>" name="name" value="<?= esc($taxClass['name'],'attr'); ?>" maxlength="120" required></div><div class="col-md-3"><label class="form-label" for="taxClassRate<?= (int)$taxClass['id']; ?>">Annual rate (%)</label><input class="form-control" id="taxClassRate<?= (int)$taxClass['id']; ?>" name="annual_rate" type="number" min="0" max="100" step="0.000001" value="<?= esc($taxClass['annual_rate'],'attr'); ?>" required></div><div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="active" id="taxClassActive<?= (int)$taxClass['id']; ?>" <?= (int)$taxClass['active'] ? 'checked' : ''; ?>><label class="form-check-label" for="taxClassActive<?= (int)$taxClass['id']; ?>">Active</label></div></div><div class="col-md-2"><button class="btn btn-sm btn-outline-primary" type="submit">Save</button></div></form></td></tr><?php endforeach; ?>
+                    <?php if (empty($treasuryTaxClasses)): ?><tr><td colspan="3" class="text-secondary">No tax classes configured.</td></tr><?php endif; ?>
+                </tbody></table></div>
+                <form action="<?= base_url('system-preferences/treasury/tax-classes'); ?>" method="post" class="row g-2 align-items-end border-top pt-3">
+                    <?= csrf_field(); ?>
+                    <div class="col-md-6"><label class="form-label" for="treasuryTaxClassName">Tax class</label><input class="form-control" id="treasuryTaxClassName" name="name" maxlength="120" required></div>
+                    <div class="col-md-4"><label class="form-label" for="treasuryTaxClassRate">Annual rate (%)</label><input class="form-control" id="treasuryTaxClassRate" name="annual_rate" type="number" min="0" max="100" step="0.000001" required></div>
+                    <div class="col-md-2"><button class="btn btn-outline-primary w-100" type="submit">Add class</button></div>
+                </form>
+            </div>
+            <div class="col-12 col-xl-5">
+                <h2 class="h5">Provider readiness</h2>
+                <p class="text-secondary">Credentials are encrypted at rest. Saving settings does not connect to a provider or enable live payments.</p>
+                <form action="<?= base_url('system-preferences/treasury/save'); ?>" method="post" class="border-top pt-3">
+                    <?= csrf_field(); ?>
+                    <?php foreach (['receipt_prefix','receipt_next','receipt_header','discount_percent','penalty_percent','due_month','due_day'] as $settingKey): ?><input type="hidden" name="<?= esc($settingKey); ?>" value="<?= esc($ts[$settingKey] ?? ''); ?>"><?php endforeach; ?>
+                    <h3 class="h6">ePayment adapter</h3>
+                    <div class="mb-3"><label class="form-label" for="treasuryPaymentProvider">Provider</label><select class="form-select" id="treasuryPaymentProvider" name="payment_provider"><option value="">Not configured</option><?php foreach (['gcash'=>'GCash','landbank'=>'LandBank','egovpay'=>'eGovPay'] as $key=>$label): ?><option value="<?= esc($key); ?>" <?= ($ts['payment_provider'] ?? '') === $key ? 'selected' : ''; ?>><?= esc($label); ?></option><?php endforeach; ?></select></div>
+                    <div class="mb-3"><label class="form-label" for="treasuryPaymentEndpoint">Adapter endpoint</label><input class="form-control" id="treasuryPaymentEndpoint" name="payment_endpoint" type="url" value="<?= esc($ts['payment_endpoint'] ?? '', 'attr'); ?>" maxlength="255"></div>
+                    <div class="mb-3"><label class="form-label" for="treasuryPaymentMerchant">Merchant or account ID</label><input class="form-control" id="treasuryPaymentMerchant" name="payment_merchant" value="<?= esc($ts['payment_merchant'] ?? '', 'attr'); ?>" maxlength="180"></div>
+                    <div class="mb-4"><label class="form-label" for="treasuryPaymentSecret">Provider secret</label><input class="form-control" id="treasuryPaymentSecret" name="payment_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved secret"></div>
+                    <h3 class="h6">GIS adapter</h3>
+                    <div class="mb-3"><label class="form-label" for="treasuryGisProvider">Provider</label><select class="form-select" id="treasuryGisProvider" name="gis_provider"><option value="">Not configured</option><?php foreach (['arcgis'=>'ArcGIS','geojson'=>'GeoJSON service','other'=>'Other'] as $key=>$label): ?><option value="<?= esc($key); ?>" <?= ($ts['gis_provider'] ?? '') === $key ? 'selected' : ''; ?>><?= esc($label); ?></option><?php endforeach; ?></select></div>
+                    <div class="mb-3"><label class="form-label" for="treasuryGisEndpoint">GIS endpoint</label><input class="form-control" id="treasuryGisEndpoint" name="gis_endpoint" type="url" value="<?= esc($ts['gis_endpoint'] ?? '', 'attr'); ?>" maxlength="255"></div>
+                    <div class="mb-3"><label class="form-label" for="treasuryGisKey">GIS API key</label><input class="form-control" id="treasuryGisKey" name="gis_key" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved key"></div>
+                    <button class="btn btn-primary" type="submit">Save provider settings</button>
+                </form>
+            </div>
+        </div>
+    </section>
 </div>
 
 <div class="modal fade" id="officeModal" tabindex="-1" aria-labelledby="officeModalTitle" aria-hidden="true">
@@ -215,6 +266,7 @@ $(function () {
     }
     if (window.location.hash === '#smtp-email') bootstrap.Tab.getOrCreateInstance(document.querySelector('#smtp-email-tab')).show();
     if (window.location.hash === '#sms-settings') bootstrap.Tab.getOrCreateInstance(document.querySelector('#sms-settings-tab')).show();
+    if (window.location.hash === '#treasury-finance-panel') bootstrap.Tab.getOrCreateInstance(document.querySelector('#treasury-finance-tab')).show();
     $('#emailProvider').on('change', function () {
         const custom = this.value === 'custom';
         $('#customSmtpFields').toggleClass('d-none', !custom);
