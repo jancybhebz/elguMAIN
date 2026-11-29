@@ -313,6 +313,10 @@ $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($
     $routes->post('treasury/save', 'Settings::saveTreasurySettings');
     $routes->post('treasury/tax-classes', 'Settings::saveTreasuryTaxClass');
     $routes->post('tdms/save', 'Settings::saveTdmsSettings');
+    $routes->post('tdms/request-types/save', 'Settings::saveTdmsType/request');
+    $routes->post('tdms/request-types/(:num)/delete', 'Settings::deleteTdmsType/request/$1');
+    $routes->post('tdms/document-types/save', 'Settings::saveTdmsType/document');
+    $routes->post('tdms/document-types/(:num)/delete', 'Settings::deleteTdmsType/document/$1');
 });
 $routes->get('transactions/verify/(:segment)', 'TransactionDocumentController::verifyTransaction/$1');
 $routes->get('documents/verify/(:segment)', 'TransactionDocumentController::verifyDocument/$1');

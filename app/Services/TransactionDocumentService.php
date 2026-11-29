@@ -16,8 +16,11 @@ class TransactionDocumentService
     {
         $values = [];
         foreach ($this->db->table('tdms_settings')->get()->getResultArray() as $row) $values[$row['setting_key']] = $row['setting_value'];
-        return $values + ['transaction_prefix'=>'TRX-','transaction_next'=>'1','default_sla_days'=>'5','notification_channel'=>'email','otp_minutes'=>'10','archive_retention_years'=>'7','max_document_mb'=>'10','request_types'=>'General request','document_types'=>'Application,Correspondence,Supporting document'];
+        return $values + ['transaction_prefix'=>'TRX-','transaction_next'=>'1','default_sla_days'=>'5','notification_channel'=>'email','otp_minutes'=>'10','archive_retention_years'=>'7','max_document_mb'=>'10'];
     }
+
+    public function requestTypes(bool $activeOnly = false): array { $builder=$this->db->table('tdms_request_types')->orderBy('name');if($activeOnly)$builder->where('active',1);return $builder->get()->getResultArray(); }
+    public function documentTypes(bool $activeOnly = false): array { $builder=$this->db->table('tdms_document_types')->orderBy('name');if($activeOnly)$builder->where('active',1);return $builder->get()->getResultArray(); }
 
     public function saveSettings(array $input): void
     {
@@ -30,18 +33,34 @@ class TransactionDocumentService
             'otp_minutes' => trim((string) ($input['otp_minutes'] ?? '')),
             'archive_retention_years' => trim((string) ($input['archive_retention_years'] ?? '')),
             'max_document_mb' => trim((string) ($input['max_document_mb'] ?? '')),
-            'request_types' => trim((string) ($input['request_types'] ?? $current['request_types'])),
-            'document_types' => trim((string) ($input['document_types'] ?? $current['document_types'])),
         ];
         if ($values['transaction_prefix'] === '' || mb_strlen($values['transaction_prefix']) > 20 || preg_match('/\A[A-Za-z0-9._-]+\z/', $values['transaction_prefix']) !== 1) throw new InvalidArgumentException('Use a 1–20 character transaction prefix with letters, numbers, period, underscore, or hyphen.');
         foreach (['transaction_next'=>1,'default_sla_days'=>1,'otp_minutes'=>1,'archive_retention_years'=>1,'max_document_mb'=>1] as $key => $min) if (!ctype_digit($values[$key]) || (int)$values[$key] < $min || (int)$values[$key] > ($key === 'max_document_mb' ? 50 : 3650)) throw new InvalidArgumentException('Check transaction numbering, SLA, OTP, retention, and upload limit values.');
         if ((int)$values['transaction_next'] < (int)$current['transaction_next']) throw new InvalidArgumentException('The next transaction number cannot be moved backwards.');
         if (!in_array($values['notification_channel'], ['email','sms','both'], true)) throw new InvalidArgumentException('Choose email, SMS, or both for citizen notifications and document OTPs.');
-        foreach(['request_types','document_types'] as $key){$items=array_values(array_filter(array_map('trim',explode(',',$values[$key]))));if($items===[]||count($items)>50)throw new InvalidArgumentException('Configure between 1 and 50 request/document types.');foreach($items as $item)if(mb_strlen($item)>100)throw new InvalidArgumentException('Request and document type names must be 100 characters or fewer.');$values[$key]=implode(',',array_unique($items));}
         $this->db->transStart();
         foreach ($values as $key => $value) {$exists=$this->db->table('tdms_settings')->where('setting_key',$key)->countAllResults();if($exists)$this->db->table('tdms_settings')->where('setting_key', $key)->update(['setting_value'=>$value,'updated_at'=>gmdate('Y-m-d H:i:s')]);else $this->db->table('tdms_settings')->insert(['setting_key'=>$key,'setting_value'=>$value,'updated_at'=>gmdate('Y-m-d H:i:s')]);}
         $this->db->transComplete();
         if (!$this->db->transStatus()) throw new DomainException('Settings could not be saved.');
+    }
+
+    public function saveType(string $kind,int $id,string $name,bool $active,int $actor): int
+    {
+        $table=match($kind){'request'=>'tdms_request_types','document'=>'tdms_document_types',default=>throw new InvalidArgumentException('Unknown type catalog.')};
+        $name=trim($name);if($name===''||mb_strlen($name)>100)throw new InvalidArgumentException('Enter a type name of 1 to 100 characters.');
+        if($this->db->table($table)->where('name',$name)->where('id !=',$id)->countAllResults()>0)throw new InvalidArgumentException('That type name already exists.');
+        $old=$id>0?$this->db->table($table)->where('id',$id)->get()->getRowArray():null;if($id>0&&!$old)throw new InvalidArgumentException('Type not found.');
+        $now=gmdate('Y-m-d H:i:s');$payload=['name'=>$name,'active'=>$active?1:0,'updated_at'=>$now];
+        if($id>0){$this->db->transStart();$this->db->table($table)->where('id',$id)->update($payload);if($old['name']!==$name){if($kind==='request')$this->db->table('tdms_transactions')->where('request_type',$old['name'])->update(['request_type'=>$name]);else{$this->db->table('tdms_documents')->where('document_type',$old['name'])->update(['document_type'=>$name]);$this->db->table('tdms_workflow_steps')->where('document_type',$old['name'])->update(['document_type'=>$name]);}}$idResult=$id;}else{$payload['created_at']=$now;$this->db->table($table)->insert($payload);$idResult=(int)$this->db->insertID();}
+        $this->audit($actor,'type.'.$kind.'.saved',$kind.'_type',$idResult,['name'=>$name,'active'=>$active]);if($id>0){$this->db->transComplete();if(!$this->db->transStatus())throw new DomainException('Type could not be saved.');}return $idResult;
+    }
+
+    public function deleteType(string $kind,int $id,int $actor): string
+    {
+        $table=match($kind){'request'=>'tdms_request_types','document'=>'tdms_document_types',default=>throw new InvalidArgumentException('Unknown type catalog.')};$row=$this->db->table($table)->where('id',$id)->get()->getRowArray();if(!$row)throw new InvalidArgumentException('Type not found.');
+        $usage=$kind==='request'?$this->db->table('tdms_transactions')->where('request_type',$row['name'])->countAllResults():($this->db->table('tdms_documents')->where('document_type',$row['name'])->countAllResults()+$this->db->table('tdms_workflow_steps')->where('document_type',$row['name'])->countAllResults());
+        if($usage>0){$this->db->table($table)->where('id',$id)->update(['active'=>0,'updated_at'=>gmdate('Y-m-d H:i:s')]);$result='deactivated';}else{$this->db->table($table)->where('id',$id)->delete();$result='deleted';}
+        $this->audit($actor,'type.'.$kind.'.'.$result,$kind.'_type',$id,['name'=>$row['name'],'usage'=>$usage]);return $result;
     }
 
     public function dashboard(): array
@@ -67,7 +86,7 @@ class TransactionDocumentService
         $name=trim((string)($data['citizen_name']??'')); $subject=trim((string)($data['subject']??'')); $type=trim((string)($data['request_type']??''));
         $email=trim((string)($data['citizen_email']??'')); $mobile=trim((string)($data['citizen_mobile']??''));
         if ($name===''||$subject===''||$type===''||mb_strlen($name)>180||mb_strlen($subject)>240||mb_strlen($type)>120) throw new InvalidArgumentException('Enter a citizen name, request type, and subject within the allowed lengths.');
-        if(!in_array($type,array_filter(array_map('trim',explode(',',$this->settings()['request_types']))),true))throw new InvalidArgumentException('Choose a configured request type.');
+        if($this->db->table('tdms_request_types')->where(['name'=>$type,'active'=>1])->countAllResults()!==1)throw new InvalidArgumentException('Choose an active configured request type.');
         if ($email!=='' && filter_var($email,FILTER_VALIDATE_EMAIL)===false) throw new InvalidArgumentException('Enter a valid citizen email address.');
         if ($mobile!=='' && preg_match('/\A\+?[0-9]{7,18}\z/',$mobile)!==1) throw new InvalidArgumentException('Enter a valid citizen mobile number.');
         $channel=$this->settings()['notification_channel'];
@@ -133,7 +152,7 @@ class TransactionDocumentService
     public function storeDocument(?int $transactionId, string $direction, string $type, string $title, string $description, int $actor, UploadedFile $file): array
     {
         if(!in_array($direction,['incoming','outgoing'],true)||$type===''||$title===''||mb_strlen($title)>240||mb_strlen($type)>100)throw new InvalidArgumentException('Enter valid direction, document type, and title.');
-        if(!in_array($type,array_filter(array_map('trim',explode(',',$this->settings()['document_types']))),true))throw new InvalidArgumentException('Choose a configured document type.');
+        if($this->db->table('tdms_document_types')->where(['name'=>$type,'active'=>1])->countAllResults()!==1)throw new InvalidArgumentException('Choose an active configured document type.');
         if($transactionId!==null && $this->db->table('tdms_transactions')->where('id',$transactionId)->countAllResults()!==1)throw new InvalidArgumentException('The linked transaction was not found.');
         $max=(int)$this->settings()['max_document_mb']*1024*1024;
         if(!$file->isValid()||$file->hasMoved()||$file->getSize()>$max)throw new InvalidArgumentException('Choose a valid document within the configured upload limit.');

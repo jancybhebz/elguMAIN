@@ -19,6 +19,8 @@ class Settings extends BaseController
             'treasurySettings' => (new \App\Services\TreasuryService())->settings(),
             'treasuryTaxClasses' => (new \App\Services\TreasuryService())->taxClasses(),
             'tdmsSettings' => (new \App\Services\TransactionDocumentService())->settings(),
+            'tdmsRequestTypes' => (new \App\Services\TransactionDocumentService())->requestTypes(),
+            'tdmsDocumentTypes' => (new \App\Services\TransactionDocumentService())->documentTypes(),
         ]));
     }
 
@@ -49,6 +51,20 @@ class Settings extends BaseController
         try { (new \App\Services\TransactionDocumentService())->saveSettings($this->request->getPost()); session()->setFlashdata('notif_success', 'Transaction and Document settings saved.'); }
         catch (\Throwable $error) { session()->setFlashdata('notif_error', $error->getMessage()); }
         return redirect()->to(base_url('system-preferences') . '#tdms-settings');
+    }
+
+    public function saveTdmsType(string $kind)
+    {
+        try { (new \App\Services\TransactionDocumentService())->saveType($kind,(int)$this->request->getPost('id'),(string)$this->request->getPost('name'),$this->request->getPost('active')==='1',(int)session()->get('userID'));session()->setFlashdata('notif_success',ucfirst($kind).' type saved.'); }
+        catch (\Throwable $error) { session()->setFlashdata('notif_error',$error->getMessage()); }
+        return redirect()->to(base_url('system-preferences').'#tdms-settings');
+    }
+
+    public function deleteTdmsType(string $kind,int $id)
+    {
+        try {$result=(new \App\Services\TransactionDocumentService())->deleteType($kind,$id,(int)session()->get('userID'));session()->setFlashdata('notif_success',$result==='deactivated'?'Type is in use and was deactivated.':'Type deleted.');}
+        catch (\Throwable $error) { session()->setFlashdata('notif_error',$error->getMessage()); }
+        return redirect()->to(base_url('system-preferences').'#tdms-settings');
     }
 
     public function saveEmailSettings()
