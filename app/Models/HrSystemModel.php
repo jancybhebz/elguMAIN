@@ -78,6 +78,14 @@ class HrSystemModel extends Model
         return $department === '' ? $employees : array_values(array_filter($employees, static fn (array $employee): bool => $employee['department'] === $department));
     }
 
+    public function getEmployeesPage(string $afterEmployeeNumber = '', int $limit = 50): array
+    {
+        if (! $this->hasEmployeeSchema()) return [];
+        $builder = $this->employeeQuery();
+        if ($afterEmployeeNumber !== '') $builder->where('p.empNumber >', $afterEmployeeNumber);
+        return $builder->orderBy('p.empNumber', 'ASC')->limit(max(1, min(100, $limit)))->get()->getResultArray();
+    }
+
     public function getEmployee(string $employeeNumber): ?array
     {
         if (! $this->hasEmployeeSchema()) {

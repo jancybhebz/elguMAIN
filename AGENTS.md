@@ -29,3 +29,7 @@ Recent commits use short imperative summaries, for example `Add fleet management
 ## Security & Configuration
 
 Keep `.env` local, validate user input on the server, and enforce authorization in filters/controllers for protected routes. Review upload handling and access controls when changing citizen records or documents.
+
+## System Specification Maintenance
+
+`SPEC.md` is the repository's code-derived system specification. Whenever a change adds, removes, or materially changes a user-facing function, module, route/API endpoint, permission boundary, integration, persistence model, or runtime dependency, update `SPEC.md` in the same change. Keep the module, route/API, integration, technology, security, and verification sections aligned with the implementation; update its reviewed date and change log. Do not document planned behavior as implemented. When source and older module docs disagree, inspect the current code and call out unresolved discrepancies in the spec rather than silently claiming parity. Routine internal refactors with no system-facing or operational impact do not require a spec edit.

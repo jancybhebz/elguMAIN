@@ -1,0 +1,125 @@
+# elguMAIN System Specification
+
+**Status:** Code-derived repository baseline  
+**Reviewed:** 2026-11-29  
+**Source of truth:** Current routes, controllers, services, migrations, configuration, and dependency manifests. This document describes implemented surfaces; it is not a production-readiness or deployment certification.
+
+## 1. System Overview
+
+elguMAIN is a server-rendered municipal government operations application for Paete, Philippines. It is built on CodeIgniter 4 with PHP, MySQL, CI4 views, and Bootstrap-based layouts. Staff modules share one application login, user/role records, navigation, CSRF protection, and role/action authorization. The CIMS citizen portal uses the same application account store with citizen-specific linking and workflows.
+
+The main application areas are system administration, Citizen Information Management System (CIMS), HR System, Business Permits, Waterworks, and Fleet Management. A citizen portal controller/service and views are present, but most portal actions do not currently have explicit routes; only Waterworks portal request routes are registered. Feature availability and permissions are enforced through explicit routes and filters; generic menu pages also exist for configured menu entries.
+
+## 2. Repository and Architecture
+
+- `app/Config/Routes.php`: explicit HTTP route map.
+- `app/Controllers/`: HTTP orchestration for authentication, settings, module pages, and APIs.
+- `app/Services/`: domain operations, import/export, messaging, and module workflows.
+- `app/Models/`: shared and module query models.
+- `app/Filters/`: authentication, authorization, module enablement, and action permission checks.
+- `app/Views/`: PHP-rendered Bootstrap interface, including staff and citizen portal views.
+- `app/Database/Migrations/`: additive application schema and module permission setup.
+- `app/Commands/`: CLI import and notification dispatch commands.
+- `public/`: web entry point and public assets; `writable/` is runtime state.
+- `docs/`: detailed CIMS, HR, Waterworks, and UI implementation notes.
+
+Typical request flow: route -> global login/authorization/CSRF and security filters -> module permission filter -> controller -> service/model -> MySQL -> CI4 view or JSON response. Domain services own important transactional workflows; route authorization remains server-side.
+
+## 3. Modules and Capabilities
+
+### Authentication and shared administration
+
+Shared login/logout, dashboard, blocked-access page, registration route, user/role administration, menu management, system preferences, offices, barangays, and system messaging settings. Registration is a routed capability; deployment policy and public exposure should be confirmed from the active configuration before enabling it.
+
+### CIMS
+
+Citizen and household registry; citizen number allocation; encrypted contact storage and keyed lookup; photo ID capture and citizen card/QR; classifications; household membership, transfers, and history; audit; import/export and data tools; CBMS collection rounds and observation review; identity verification and relationship workflows; citizen documents; citizen services; portal account verification/linking, profile/data requests, appointments, certificates, notifications, and Waterworks self-service. Module pages are protected by CIMS enablement and granular CIMS permissions. See `docs/cims/` for schema, RBAC, and detailed API conventions.
+
+### HR System
+
+Dashboard, imported employee directory/details, Work Authority request creation/cancellation and review/certification, reference data maintenance, module permissions, and staged legacy HRMIS data import. The import command is `php spark hr-system:import-stage`; it previews by default and supports an explicit `--apply` path. This is a partial port, not full HRMIS parity; see `docs/hr-system/PORTING_MAP.md`.
+
+### Business Permits
+
+Dashboard, establishment records, compliance, cases, notices, issuances, permission administration, and staged batch imports. Import batches are validated before posting; review `docs` and service behavior for the current supported source formats and field rules.
+
+### Waterworks
+
+Customer accounts, service requests and staged approvals, work orders, ledger/readings, payments, tariffs, surcharge, service areas, officers, citizen-account links, permissions, and legacy import. CLI commands include `waterworks:import` and workbook import. See `docs/waterworks/README.md` for prerequisites and safeguards.
+
+### Fleet Management
+
+Vehicles, drivers, assignments, trip tickets and approval/dispatch/completion, fuel requests/issues, maintenance, documents, incidents, settings, printable trip/fuel documents, and public verification routes for vehicles, trips, and fuel records. Actions are guarded by fleet permissions.
+
+### Citizen portal (partial / route gap)
+
+`CimsPortalController`, its service, and views implement portal registration/email verification, linked-citizen dashboard, profile/document requests, appointments, certificates, notifications/preferences, data requests, and citizen card behavior. However, `app/Config/Routes.php` does not register these `CimsPortalController` actions, so those behaviors are not reachable through the explicit route map as checked on 2026-11-29. The only registered `/citizen-portal` paths are Waterworks request listing/submission, and they do not define a full portal registration/login workflow. Document controller/service functionality as implemented in code, but do not represent it as an available routed user flow until routes are added and protected. Waterworks self-service depends on existing authenticated session and linked citizen/account checks.
+
+## 4. Routes and API Surface
+
+The canonical route definitions are in `app/Config/Routes.php`. Route groups currently include `/hr-system`, `/business-permits`, `/waterworks`, `/fleet`, `/cims`, `/api/v1/cims`, `/users`, `/menu-management`, and `/system-preferences`, plus authentication, dashboard, generic menu, and limited `/citizen-portal/waterworks` routes. The code also contains citizen portal controllers/views without corresponding explicit routes for most of their methods.
+
+Public or unauthenticated exceptions include login/root, CIMS QR verification (`GET /cims/verify/{token}`), and Fleet verification (`GET /fleet/verify_vehicle/{token}`, `/fleet/verify_trip/{token}`, `/fleet/verify_fuel/{token}`). Other explicit routes are subject to global authentication/authorization and route-level module permissions, though the limited Waterworks portal routes should be reviewed against desired portal access. Mutating browser requests use global CSRF protection.
+
+### CIMS API v1
+
+Base path: `/api/v1/cims`. This is a session-authenticated API, not a separately provisioned bearer-token API. Requests that mutate state are subject to application CSRF and CIMS action permissions. JSON endpoints use `success/data/meta` or `success/error/meta`; DataTables collection endpoints retain DataTables server-side response format. Citizen and household updates use optimistic concurrency (`version`) and reject stale writes.
+
+| Method | Resource | Purpose |
+|---|---|---|
+| GET, POST | `/citizens` | List/search and register citizens |
+| GET, PATCH, POST | `/citizens/{id}`; `/citizens/{id}/archive` | Read, update, archive citizen |
+| GET, POST | `/households` | List and create households |
+| GET, PATCH, POST | `/households/{id}`; `/households/{id}/archive` | Read, update, archive household |
+| POST | `/households/{id}/members` | Add member |
+| POST | `/households/{id}/transfer` | Transfer citizen between households |
+| GET, POST | `/classifications` | List and create classification values |
+| POST | `/citizens/{id}/classifications` | Assign a classification |
+| GET | `/lookups` | Active barangay, classification, and citizen lookups |
+
+Permission identifiers and response details: `docs/cims/API_REFERENCE.md` and `docs/cims/RBAC_MATRIX.md`. Other module endpoints are primarily server-rendered form/action routes; do not assume a public REST API exists beyond explicit API routes.
+
+## 5. Integrations and Data Exchange
+
+- **MySQL:** primary application persistence via CI4 database configuration and migrations.
+- **CIMS contact protection:** CI4 encryption plus `CIMS_CONTACT_LOOKUP_KEY` for keyed exact lookup; configure secrets only in local/deployment environment.
+- **SMTP/email:** CI4 email configuration and `SmtpDeliveryService`; system messaging settings support provider configuration and OAuth connection/callback routes. Credentials and provider readiness are deployment-specific.
+- **SMS:** `HuaweiSmsGateway` and SMS settings/test/inbox routes; runtime depends on Huawei modem/API reachability and configured credentials. A successful code path does not prove a live provider connection.
+- **HRMIS legacy database:** optional read-only staging connection for `hr-system:import-stage`; importer copies selected legacy data to the configured application database and does not merge legacy credentials.
+- **Waterworks legacy database:** optional source connection via `WATERWORKS_SOURCE_*`; import supports preview and explicit apply, skips repeat identifiers, and does not import source credentials.
+- **CIMS module synchronization:** import/synchronization workflows link registry data with application modules; this is internal database integration, not evidence of external third-party API availability.
+- **PDF/QR:** Dompdf generates documents/cards and Endroid QR Code generates QR assets.
+- **OAuth:** League OAuth2 client and Google provider are installed; email OAuth settings routes exist. Actual provider use requires configuration and callback validation.
+- **CORS:** `app/Config/Cors.php` contains allowed origins. Review against deployment domains before exposing cross-origin use.
+
+No external payment gateway, government identity provider, or general-purpose API key management surface is established by this repository baseline.
+
+## 6. Technology Stack
+
+| Area | Current repository evidence |
+|---|---|
+| Runtime | PHP `^8.1` in Composer manifest; README documents PHP 8.4 |
+| Framework | CodeIgniter 4 `^4.7.4` |
+| Database | MySQL-compatible CI4 connection and migrations |
+| UI | PHP views, Bootstrap 5 documented in README, JavaScript/AJAX; DataTables is used by CIMS registry screens |
+| PDF / QR | `dompdf/dompdf` 3.1.6; `endroid/qr-code` 5.1 |
+| Messaging | PHPMailer 6.10 and CI4 email; Huawei LTE API PHP dev-master package |
+| OAuth | `league/oauth2-client` 2.8; `league/oauth2-google` 4.0 |
+| Tests | PHPUnit 10.5 (development dependency) |
+| Other PHP dependencies | Faker and vfsStream for development/testing |
+
+There is no frontend package manifest at repository root; Composer is the declared dependency manager. `composer.lock` is the resolved dependency snapshot. The runtime must also provide the PHP extensions listed in `README.md` (including curl, fileinfo, GD, intl, mbstring, mysqlnd, openssl, JSON, and XML).
+
+## 7. Security and Operational Boundaries
+
+Global filters include login, authorization, CSRF, HTTPS redirect, secure headers, application security headers, and configured page cache/performance/debug toolbar filters. Individual module filters enforce action permissions. Public QR/verification endpoints intentionally bypass staff login. Sensitive contact data requires encryption configuration. Import commands may touch large or sensitive datasets; follow module documentation, use read-only source credentials, preview first, and review target connection before applying.
+
+`.env`, database credentials, encryption keys, OAuth secrets, runtime uploads, debug output, and user data are local/runtime material and must not be committed. Existing local `.env` presence is not evidence of production configuration.
+
+## 8. Verification and Known Limits
+
+This baseline was assembled by static inspection of source and repository documentation. It does not claim that migrations were applied, the database schema is current, external providers are reachable, public routes are deployed, all UI flows work in a browser, or the complete PHPUnit suite passes. CIMS portal methods/views exist without their expected explicit route registrations; this is a known route/availability gap. Some feature documentation may lag route/controller code; explicit source routes and current implementation take precedence, and discrepancies should be reconciled when discovered.
+
+## 9. Change Log
+
+- 2026-11-29: Initial code-derived specification covering architecture, modules, route/API families, integrations, and technology stack.

@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Models\CimsRegistryModel;
 use App\Services\Cims\CimsCbmsService;
 use App\Services\Cims\CimsCitizenImportService;
+use App\Services\Cims\CimsDataToolsService;
 use App\Services\Cims\CimsModuleSyncService;
 use Throwable;
 
@@ -14,6 +15,7 @@ class CimsRegistryToolsController extends BaseController
     private CimsCbmsService $cbms;
     private CimsRegistryModel $registry;
     private CimsModuleSyncService $moduleSync;
+    private CimsDataToolsService $dataTools;
 
     public function __construct()
     {
@@ -21,6 +23,7 @@ class CimsRegistryToolsController extends BaseController
         $this->cbms = new CimsCbmsService();
         $this->registry = new CimsRegistryModel();
         $this->moduleSync = new CimsModuleSyncService();
+        $this->dataTools = new CimsDataToolsService();
     }
 
     public function imports()
@@ -30,15 +33,52 @@ class CimsRegistryToolsController extends BaseController
             'batches' => db_connect()->table('cims_import_batches')->orderBy('created_at', 'DESC')->limit(30)->get()->getResultArray(),
             'canImport' => $this->hasPermission('cims.imports.manage'),
             'moduleSyncResults' => $this->session->getFlashdata('module_sync_results'),
+            'moduleSyncProgress' => $this->session->getFlashdata('module_sync_progress'),
+            'canPurge' => (int) $this->session->get('role') === 1,
+            'purgePreview' => (int) $this->session->get('role') === 1 ? $this->dataTools->preview() : null,
+            'purgeResult' => $this->session->getFlashdata('cims_purge_result'),
         ]));
+    }
+
+    public function purgeRecords()
+    {
+        if ((string) $this->request->getPost('confirmation') !== 'PURGE CIMS') {
+            $this->session->setFlashdata('notif_error', 'Enter PURGE CIMS exactly to confirm this action.');
+            return redirect()->to(base_url('cims/imports'));
+        }
+        try {
+            @set_time_limit(0);
+            $result = $this->dataTools->purge((int) $this->session->get('userID'));
+            $this->session->remove('module_sync_state');
+            $this->session->setFlashdata('cims_purge_result', $result);
+            if ($result['file_failures'] > 0) {
+                $this->session->setFlashdata('notif_error', 'CIMS database records were cleared, but ' . (int) $result['file_failures'] . ' private file(s) could not be deleted. Check the application log.');
+            } else {
+                $this->session->setFlashdata('notif_success', number_format((int) $result['total']) . ' CIMS operational record(s) purged. CIMS setup and source-module records were retained.');
+            }
+        } catch (Throwable $exception) {
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/imports'));
     }
 
     public function syncModules()
     {
         try {
-            $results = $this->moduleSync->sync((int) $this->session->get('userID'));
-            $this->session->setFlashdata('module_sync_results', $results);
-            $this->session->setFlashdata('notif_success', 'Citizen source synchronization finished. Review the per-module results.');
+            $state = $this->session->get('module_sync_state');
+            if (! is_array($state)) $state = $this->moduleSync->newSyncState();
+            $chunk = $this->moduleSync->syncChunk($state, (int) $this->session->get('userID'), 50);
+            if ($chunk['complete']) {
+                $this->session->remove('module_sync_state');
+                $this->session->setFlashdata('module_sync_results', $chunk['state']['results']);
+                $this->session->setFlashdata('notif_success', 'Citizen source synchronization finished. Review the per-module results.');
+            } else {
+                $this->session->set('module_sync_state', $chunk['state']);
+                $this->session->setFlashdata('module_sync_progress', [
+                    'scanned' => $chunk['state']['scanned'],
+                    'source' => $chunk['state']['results'][$chunk['source']]['label'] ?? 'Citizen sources',
+                ]);
+            }
         } catch (Throwable $exception) {
             $this->session->setFlashdata('notif_error', $exception->getMessage());
         }

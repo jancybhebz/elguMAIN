@@ -18,59 +18,101 @@ class CimsModuleSyncService
         $this->hr = new HrSystemModel();
     }
 
-    public function sync(int $actorId): array
+    public function newSyncState(): array
     {
-        $sources = [
+        $definitions = $this->sourceDefinitions();
+        $results = [];
+        foreach ($definitions as $source => $definition) {
+            $results[$source] = ['label' => $definition['label'], 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'error' => null];
+        }
+        return ['source_index' => 0, 'cursor' => '', 'results' => $results, 'scanned' => 0];
+    }
+
+    public function syncChunk(array $state, int $actorId, int $limit = 50): array
+    {
+        $definitions = $this->sourceDefinitions();
+        $keys = array_keys($definitions);
+        $state['source_index'] = max(0, (int) ($state['source_index'] ?? 0));
+        $state['cursor'] = (string) ($state['cursor'] ?? '');
+        $state['scanned'] = (int) ($state['scanned'] ?? 0);
+        if (! isset($state['results']) || ! is_array($state['results'])) $state = $this->newSyncState();
+        if ($state['source_index'] >= count($keys)) return ['state' => $state, 'complete' => true, 'source' => null, 'chunk_count' => 0];
+
+        $source = $keys[$state['source_index']];
+        $definition = $definitions[$source];
+        $result = &$state['results'][$source];
+        try {
+            $rows = $this->sourceRowsPage($source, $state['cursor'], $limit);
+            if ($rows === null) {
+                $result['skipped']++;
+                $result['error'] = 'Source module tables are unavailable.';
+                $state['source_index']++;
+                $state['cursor'] = '';
+                return ['state' => $state, 'complete' => $state['source_index'] >= count($keys), 'source' => $source, 'chunk_count' => 0];
+            }
+            $classification = $this->classificationId($definition['classification']);
+            foreach ($rows as $row) {
+                $key = $this->sourceKey($source, $row);
+                try {
+                    $mapped = $this->mapRecord($source, $row);
+                    $mapped['citizen'] = $this->sanitizeMappedPerson($mapped['citizen']);
+                    if ($mapped['source_id'] === '' || $mapped['citizen']['first_name'] === '' || $mapped['citizen']['last_name'] === '') {
+                        $result['skipped']++;
+                    } else {
+                        $created = $this->syncRecord($source, $mapped, $classification, $actorId);
+                        $result[$created ? 'created' : 'updated']++;
+                    }
+                } catch (\Throwable $exception) {
+                    $result['failed']++;
+                    log_message('error', 'CIMS module sync failed for {source}: {message}', ['source' => $source, 'message' => $exception->getMessage()]);
+                }
+                $state['cursor'] = $key;
+                $state['scanned']++;
+            }
+            if (count($rows) < $limit) {
+                $state['source_index']++;
+                $state['cursor'] = '';
+            }
+        } catch (\Throwable $exception) {
+            $result['error'] = 'Source could not be processed. Check the application log.';
+            log_message('error', 'CIMS module source {source} unavailable: {message}', ['source' => $source, 'message' => $exception->getMessage()]);
+            $state['source_index']++;
+            $state['cursor'] = '';
+        }
+        return ['state' => $state, 'complete' => $state['source_index'] >= count($keys), 'source' => $source, 'chunk_count' => count($rows ?? [])];
+    }
+
+    private function sourceDefinitions(): array
+    {
+        return [
             'waterworks' => ['label' => 'Waterworks consumers', 'classification' => 'waterworks_consumer'],
             'business' => ['label' => 'Business establishment owners', 'classification' => 'business_establishment_owner'],
             'hr' => ['label' => 'HR employees', 'classification' => 'hr_employee'],
         ];
-        $results = [];
-        foreach ($sources as $source => $definition) {
-            $results[$source] = ['label' => $definition['label'], 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'error' => null];
-            try {
-                $rows = $this->sourceRows($source);
-                if ($rows === null) {
-                    $results[$source]['skipped'] = 1;
-                    $results[$source]['error'] = 'Source module tables are unavailable.';
-                    continue;
-                }
-                $classification = $this->classificationId($definition['classification']);
-                foreach ($rows as $row) {
-                    try {
-                        $mapped = $this->mapRecord($source, $row);
-                        $mapped['citizen'] = $this->sanitizeMappedPerson($mapped['citizen']);
-                        if ($mapped['source_id'] === '' || $mapped['citizen']['first_name'] === '' || $mapped['citizen']['last_name'] === '') {
-                            $results[$source]['skipped']++;
-                            continue;
-                        }
-                        $created = $this->syncRecord($source, $mapped, $classification, $actorId);
-                        $results[$source][$created ? 'created' : 'updated']++;
-                    } catch (\Throwable $exception) {
-                        $results[$source]['failed']++;
-                        log_message('error', 'CIMS module sync failed for {source}: {message}', ['source' => $source, 'message' => $exception->getMessage()]);
-                    }
-                }
-            } catch (\Throwable $exception) {
-                $results[$source]['error'] = $exception->getMessage();
-                log_message('error', 'CIMS module source {source} unavailable: {message}', ['source' => $source, 'message' => $exception->getMessage()]);
-            }
-        }
-        return $results;
     }
 
-    private function sourceRows(string $source): ?array
+    private function sourceRowsPage(string $source, string $cursor, int $limit): ?array
     {
         if ($source === 'waterworks') {
             if (! $this->db->tableExists('waterworks_customers')) return null;
-            return $this->db->table('waterworks_customers')->select('account_number, first_name, middle_name, last_name, civil_status, purok, barangay, contact_number')->get()->getResultArray();
+            $builder = $this->db->table('waterworks_customers')->select('account_number, first_name, middle_name, last_name, civil_status, purok, barangay, contact_number');
+            if ($cursor !== '') $builder->where('account_number >', $cursor);
+            return $builder->orderBy('account_number', 'ASC')->limit(min(100, max(1, $limit)))->get()->getResultArray();
         }
         if ($source === 'business') {
             if (! $this->db->tableExists('business_establishments')) return null;
-            return $this->db->table('business_establishments')->select('id, first_name, middle_name, last_name, extension_name, sex, owner_address, contact_number')->get()->getResultArray();
+            $builder = $this->db->table('business_establishments')->select('id, first_name, middle_name, last_name, extension_name, sex, owner_address, contact_number');
+            if ($cursor !== '') $builder->where('id >', (int) $cursor);
+            return $builder->orderBy('id', 'ASC')->limit(min(100, max(1, $limit)))->get()->getResultArray();
         }
         if (! $this->hr->hasEmployeeSchema()) return null;
-        return $this->hr->getEmployees('', 'all');
+        return $this->hr->getEmployeesPage($cursor, min(100, max(1, $limit)));
+    }
+
+    private function sourceKey(string $source, array $row): string
+    {
+        return $source === 'waterworks' ? (string) ($row['account_number'] ?? '')
+            : ($source === 'business' ? (string) ($row['id'] ?? '') : (string) ($row['empNumber'] ?? ''));
     }
 
     private function mapRecord(string $source, array $row): array

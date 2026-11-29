@@ -156,6 +156,7 @@ $routes->group('cims', static function ($routes) {
     $routes->get('imports', 'CimsRegistryToolsController::imports', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->post('imports', 'CimsRegistryToolsController::stageImport', ['filter' => 'cimsPermission:cims.imports.manage']);
     $routes->post('imports/sync-modules', 'CimsRegistryToolsController::syncModules', ['filter' => 'cimsPermission:cims.imports.manage']);
+    $routes->post('imports/purge', 'CimsRegistryToolsController::purgeRecords', ['filter' => ['cimsPermission:cims.citizens.view', 'isAdmin']]);
     $routes->get('imports/(:num)', 'CimsRegistryToolsController::importBatch/$1', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->post('imports/(:num)/post', 'CimsRegistryToolsController::postImport/$1', ['filter' => 'cimsPermission:cims.imports.manage']);
     $routes->post('imports/(:num)/cancel', 'CimsRegistryToolsController::cancelImport/$1', ['filter' => 'cimsPermission:cims.imports.manage']);
