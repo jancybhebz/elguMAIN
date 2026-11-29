@@ -1,0 +1,200 @@
+<?php
+
+namespace App\Services;
+
+use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\HTTP\Files\UploadedFile;
+use DomainException;
+use InvalidArgumentException;
+use Throwable;
+
+class TransactionDocumentService
+{
+    public function __construct(private ?BaseConnection $db = null) { $this->db ??= db_connect(); }
+
+    public function settings(): array
+    {
+        $values = [];
+        foreach ($this->db->table('tdms_settings')->get()->getResultArray() as $row) $values[$row['setting_key']] = $row['setting_value'];
+        return $values + ['transaction_prefix'=>'TRX-','transaction_next'=>'1','default_sla_days'=>'5','notification_channel'=>'email','otp_minutes'=>'10','archive_retention_years'=>'7','max_document_mb'=>'10','request_types'=>'General request','document_types'=>'Application,Correspondence,Supporting document'];
+    }
+
+    public function saveSettings(array $input): void
+    {
+        $current = $this->settings();
+        $values = [
+            'transaction_prefix' => trim((string) ($input['transaction_prefix'] ?? '')),
+            'transaction_next' => trim((string) ($input['transaction_next'] ?? '')),
+            'default_sla_days' => trim((string) ($input['default_sla_days'] ?? '')),
+            'notification_channel' => (string) ($input['notification_channel'] ?? ''),
+            'otp_minutes' => trim((string) ($input['otp_minutes'] ?? '')),
+            'archive_retention_years' => trim((string) ($input['archive_retention_years'] ?? '')),
+            'max_document_mb' => trim((string) ($input['max_document_mb'] ?? '')),
+            'request_types' => trim((string) ($input['request_types'] ?? $current['request_types'])),
+            'document_types' => trim((string) ($input['document_types'] ?? $current['document_types'])),
+        ];
+        if ($values['transaction_prefix'] === '' || mb_strlen($values['transaction_prefix']) > 20 || preg_match('/\A[A-Za-z0-9._-]+\z/', $values['transaction_prefix']) !== 1) throw new InvalidArgumentException('Use a 1–20 character transaction prefix with letters, numbers, period, underscore, or hyphen.');
+        foreach (['transaction_next'=>1,'default_sla_days'=>1,'otp_minutes'=>1,'archive_retention_years'=>1,'max_document_mb'=>1] as $key => $min) if (!ctype_digit($values[$key]) || (int)$values[$key] < $min || (int)$values[$key] > ($key === 'max_document_mb' ? 50 : 3650)) throw new InvalidArgumentException('Check transaction numbering, SLA, OTP, retention, and upload limit values.');
+        if ((int)$values['transaction_next'] < (int)$current['transaction_next']) throw new InvalidArgumentException('The next transaction number cannot be moved backwards.');
+        if (!in_array($values['notification_channel'], ['email','sms','both'], true)) throw new InvalidArgumentException('Choose email, SMS, or both for citizen notifications and document OTPs.');
+        foreach(['request_types','document_types'] as $key){$items=array_values(array_filter(array_map('trim',explode(',',$values[$key]))));if($items===[]||count($items)>50)throw new InvalidArgumentException('Configure between 1 and 50 request/document types.');foreach($items as $item)if(mb_strlen($item)>100)throw new InvalidArgumentException('Request and document type names must be 100 characters or fewer.');$values[$key]=implode(',',array_unique($items));}
+        $this->db->transStart();
+        foreach ($values as $key => $value) {$exists=$this->db->table('tdms_settings')->where('setting_key',$key)->countAllResults();if($exists)$this->db->table('tdms_settings')->where('setting_key', $key)->update(['setting_value'=>$value,'updated_at'=>gmdate('Y-m-d H:i:s')]);else $this->db->table('tdms_settings')->insert(['setting_key'=>$key,'setting_value'=>$value,'updated_at'=>gmdate('Y-m-d H:i:s')]);}
+        $this->db->transComplete();
+        if (!$this->db->transStatus()) throw new DomainException('Settings could not be saved.');
+    }
+
+    public function dashboard(): array
+    {
+        return [
+            'transactions' => (int)$this->db->table('tdms_transactions')->countAllResults(),
+            'open' => (int)$this->db->table('tdms_transactions')->whereNotIn('status',['completed','rejected'])->countAllResults(),
+            'overdue' => (int)$this->db->table('tdms_transactions')->where('due_at <',gmdate('Y-m-d H:i:s'))->whereNotIn('status',['completed','rejected'])->countAllResults(),
+            'documents' => (int)$this->db->table('tdms_documents')->countAllResults(),
+            'recent' => $this->transactions('', 8),
+        ];
+    }
+
+    public function transactions(string $query = '', int $limit = 100): array
+    {
+        $builder = $this->db->table('tdms_transactions')->orderBy('created_at','DESC')->limit($limit);
+        if (trim($query) !== '') $builder->groupStart()->like('transaction_number',$query)->orLike('subject',$query)->orLike('citizen_name',$query)->orLike('request_type',$query)->groupEnd();
+        return $builder->get()->getResultArray();
+    }
+
+    public function createTransaction(array $data, int $actor): array
+    {
+        $name=trim((string)($data['citizen_name']??'')); $subject=trim((string)($data['subject']??'')); $type=trim((string)($data['request_type']??''));
+        $email=trim((string)($data['citizen_email']??'')); $mobile=trim((string)($data['citizen_mobile']??''));
+        if ($name===''||$subject===''||$type===''||mb_strlen($name)>180||mb_strlen($subject)>240||mb_strlen($type)>120) throw new InvalidArgumentException('Enter a citizen name, request type, and subject within the allowed lengths.');
+        if(!in_array($type,array_filter(array_map('trim',explode(',',$this->settings()['request_types']))),true))throw new InvalidArgumentException('Choose a configured request type.');
+        if ($email!=='' && filter_var($email,FILTER_VALIDATE_EMAIL)===false) throw new InvalidArgumentException('Enter a valid citizen email address.');
+        if ($mobile!=='' && preg_match('/\A\+?[0-9]{7,18}\z/',$mobile)!==1) throw new InvalidArgumentException('Enter a valid citizen mobile number.');
+        $channel=$this->settings()['notification_channel'];
+        if (($channel==='email'&&$email==='')||($channel==='sms'&&$mobile==='')||($channel==='both'&&($email===''||$mobile===''))) throw new InvalidArgumentException('Enter contact details for each configured notification channel.');
+        $settings=$this->settings(); $now=gmdate('Y-m-d H:i:s'); $token=bin2hex(random_bytes(32));
+        $this->db->transBegin();
+        try {
+            if ($this->db->DBDriver==='MySQLi') $row=$this->db->query("SELECT setting_value FROM tdms_settings WHERE setting_key='transaction_next' FOR UPDATE")->getRowArray();
+            else $row=$this->db->table('tdms_settings')->where('setting_key','transaction_next')->get()->getRowArray();
+            $number=(int)($row['setting_value']??1); $transactionNumber=$settings['transaction_prefix'].str_pad((string)$number,7,'0',STR_PAD_LEFT);
+            $this->db->table('tdms_settings')->where('setting_key','transaction_next')->update(['setting_value'=>(string)($number+1),'updated_at'=>$now]);
+            $sla=max(1,(int)$settings['default_sla_days']);
+            $this->db->table('tdms_transactions')->insert(['transaction_number'=>$transactionNumber,'request_type'=>$type,'subject'=>$subject,'description'=>trim((string)($data['description']??'')),'citizen_name'=>$name,'citizen_email'=>$email?:null,'citizen_mobile'=>$mobile?:null,'status'=>'received','priority'=>in_array($data['priority']??'normal',['low','normal','high'],true)?$data['priority']:'normal','due_at'=>gmdate('Y-m-d H:i:s',time()+$sla*86400),'qr_token_hash'=>hash('sha256',$token),'created_by'=>$actor,'created_at'=>$now]);
+            $id=(int)$this->db->insertID();
+            $this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$id,'status'=>'received','remarks'=>'Request registered.','actor_id'=>$actor,'created_at'=>$now]);
+            $this->audit($actor,'transaction.created','transaction',$id,['transaction_number'=>$transactionNumber]);
+            if (!$this->db->transStatus()) throw new DomainException('Transaction could not be created.');
+            $this->db->transCommit();
+        } catch(Throwable $e) { $this->db->transRollback(); throw $e; }
+        $this->notify($email,$mobile,'Transaction '.$transactionNumber.' received','Your request "'.$subject.'" was received. Track it at '.site_url('transactions/verify/'.$token));
+        return ['id'=>$id,'number'=>$transactionNumber,'token'=>$token];
+    }
+
+    public function transaction(int $id): ?array { $row=$this->db->table('tdms_transactions')->where('id',$id)->get()->getRowArray(); if(!$row)return null; $row['history']=$this->db->table('tdms_transaction_history')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); return $row; }
+
+    public function updateStatus(int $id, string $status, string $remarks, int $actor): void
+    {
+        if (!in_array($status,['received','in_review','pending_information','approved','completed','rejected'],true)) throw new InvalidArgumentException('Choose a valid transaction status.');
+        $row=$this->db->table('tdms_transactions')->where('id',$id)->get()->getRowArray(); if(!$row)throw new InvalidArgumentException('Transaction was not found.');
+        $now=gmdate('Y-m-d H:i:s'); $this->db->transStart();
+        $this->db->table('tdms_transactions')->where('id',$id)->update(['status'=>$status,'updated_at'=>$now]);
+        $this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$id,'status'=>$status,'remarks'=>trim($remarks),'actor_id'=>$actor,'created_at'=>$now]);
+        $this->audit($actor,'transaction.status_changed','transaction',$id,['status'=>$status]); $this->db->transComplete();
+        if(!$this->db->transStatus())throw new DomainException('Status update could not be saved.');
+        $this->notify((string)$row['citizen_email'],(string)$row['citizen_mobile'],'Transaction '.$row['transaction_number'].' updated','The status of your request "'.$row['subject'].'" is now '.str_replace('_',' ',$status).'.');
+    }
+
+    public function bulkUpdateStatus(array $ids,string $status,int $actor): int
+    {
+        if(!in_array($status,['in_review','pending_information','approved','completed','rejected'],true))throw new InvalidArgumentException('Choose a valid bulk status.');$ids=array_values(array_unique(array_filter(array_map('intval',$ids),static fn($id)=>$id>0)));if($ids===[]||count($ids)>100)throw new InvalidArgumentException('Select between 1 and 100 requests.');$rows=$this->db->table('tdms_transactions')->whereIn('id',$ids)->get()->getResultArray();if(count($rows)!==count($ids))throw new InvalidArgumentException('One or more selected transactions were not found.');$now=gmdate('Y-m-d H:i:s');$this->db->transStart();foreach($rows as $row){$this->db->table('tdms_transactions')->where('id',$row['id'])->update(['status'=>$status,'updated_at'=>$now]);$this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$row['id'],'status'=>$status,'remarks'=>'Bulk status update.','actor_id'=>$actor,'created_at'=>$now]);$this->audit($actor,'transaction.bulk_status_changed','transaction',(int)$row['id'],['status'=>$status]);}$this->db->transComplete();if(!$this->db->transStatus())throw new DomainException('Bulk status update could not be saved.');foreach($rows as $row)$this->notify((string)$row['citizen_email'],(string)$row['citizen_mobile'],'Transaction '.$row['transaction_number'].' updated','The status of your request "'.$row['subject'].'" is now '.str_replace('_',' ',$status).'.');return count($rows);
+    }
+
+    public function documents(string $query='',int $limit=200): array
+    {
+        $builder=$this->db->table('tdms_documents d')->select('d.*, t.transaction_number')->join('tdms_transactions t','t.id=d.transaction_id','left')->orderBy('d.created_at','DESC')->limit($limit);
+        if(trim($query)!=='')$builder->groupStart()->like('d.title',$query)->orLike('d.document_type',$query)->orLike('d.search_text',$query)->orLike('t.transaction_number',$query)->groupEnd();
+        return $builder->get()->getResultArray();
+    }
+
+    public function storeDocument(?int $transactionId, string $direction, string $type, string $title, string $description, int $actor, UploadedFile $file): array
+    {
+        if(!in_array($direction,['incoming','outgoing'],true)||$type===''||$title===''||mb_strlen($title)>240||mb_strlen($type)>100)throw new InvalidArgumentException('Enter valid direction, document type, and title.');
+        if(!in_array($type,array_filter(array_map('trim',explode(',',$this->settings()['document_types']))),true))throw new InvalidArgumentException('Choose a configured document type.');
+        if($transactionId!==null && $this->db->table('tdms_transactions')->where('id',$transactionId)->countAllResults()!==1)throw new InvalidArgumentException('The linked transaction was not found.');
+        $max=(int)$this->settings()['max_document_mb']*1024*1024;
+        if(!$file->isValid()||$file->hasMoved()||$file->getSize()>$max)throw new InvalidArgumentException('Choose a valid document within the configured upload limit.');
+        $mime=(new \finfo(FILEINFO_MIME_TYPE))->file($file->getTempName()); $allowed=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png'];
+        if(!isset($allowed[$mime]))throw new InvalidArgumentException('Only PDF, JPEG, and PNG documents are accepted.');
+        $token=bin2hex(random_bytes(32)); $key=bin2hex(random_bytes(24)).'.'.$allowed[$mime]; $directory=WRITEPATH.'tdms-archive'.DIRECTORY_SEPARATOR;
+        if(!is_dir($directory)&&!mkdir($directory,0750,true)&&!is_dir($directory))throw new DomainException('Archive storage could not be prepared.');
+        if(!$file->move($directory,$key))throw new DomainException('Document could not be stored.');
+        $now=gmdate('Y-m-d H:i:s'); $row=['transaction_id'=>$transactionId,'direction'=>$direction,'document_type'=>$type,'title'=>$title,'description'=>$description,'original_name'=>mb_substr(basename($file->getClientName()),0,200),'storage_key'=>$key,'mime_type'=>$mime,'file_size'=>(int)$file->getSize(),'checksum'=>hash_file('sha256',$directory.$key),'search_text'=>trim($title.' '.$type.' '.$description),'qr_token_hash'=>hash('sha256',$token),'uploaded_by'=>$actor,'created_at'=>$now,'route_status'=>'unrouted'];
+        $this->db->table('tdms_documents')->insert($row); $id=(int)$this->db->insertID(); $this->audit($actor,'document.uploaded','document',$id,['direction'=>$direction,'type'=>$type]);
+        return ['id'=>$id,'token'=>$token];
+    }
+
+    public function documentPath(int $id): ?array
+    {
+        $row=$this->db->table('tdms_documents')->where('id',$id)->get()->getRowArray(); if(!$row)return null;
+        $path=WRITEPATH.'tdms-archive'.DIRECTORY_SEPARATOR.basename($row['storage_key']); if(!is_file($path))return null;
+        return ['row'=>$row,'path'=>$path];
+    }
+
+    public function workflow(): array { return $this->db->table('tdms_workflow_steps')->select('tdms_workflow_steps.*, offices.office_name, user_role.role_name')->join('offices','offices.id=tdms_workflow_steps.office_id','left')->join('user_role','user_role.id=tdms_workflow_steps.role_id','left')->orderBy('step_order')->get()->getResultArray(); }
+    public function offices(): array { return $this->db->table('offices')->orderBy('office_name')->get()->getResultArray(); }
+    public function roles(): array { return $this->db->table('user_role')->orderBy('role_name')->get()->getResultArray(); }
+
+    public function saveWorkflow(array $data, int $actor): void
+    {
+        $names=(array)($data['step_name']??[]); $offices=(array)($data['office_id']??[]); $roles=(array)($data['role_id']??[]); $types=(array)($data['document_type']??[]);
+        if(count($names)>30)throw new InvalidArgumentException('A workflow can have up to 30 steps.');
+        $this->db->transStart(); $this->db->table('tdms_workflow_steps')->delete(); $order=0;
+        foreach($names as $i=>$name){$name=trim((string)$name);if($name==='')continue;$order++;$office=(int)($offices[$i]??0);$role=(int)($roles[$i]??0);$type=trim((string)($types[$i]??''));$this->db->table('tdms_workflow_steps')->insert(['step_order'=>$order,'step_name'=>mb_substr($name,0,120),'office_id'=>$office?:null,'role_id'=>$role?:null,'document_type'=>$type!==''?mb_substr($type,0,100):null,'active'=>1,'created_at'=>gmdate('Y-m-d H:i:s')]);}
+        $this->audit($actor,'workflow.updated','workflow',null,['steps'=>$order]);$this->db->transComplete();if(!$this->db->transStatus())throw new DomainException('Workflow could not be saved.');
+    }
+
+    public function routeDocument(int $id, string $action, int $actor): void
+    {
+        $doc=$this->db->table('tdms_documents')->where('id',$id)->get()->getRowArray();if(!$doc)throw new InvalidArgumentException('Document was not found.');
+        $steps=$this->db->table('tdms_workflow_steps')->where('active',1)->groupStart()->where('document_type',null)->orWhere('document_type',$doc['document_type'])->groupEnd()->orderBy('step_order')->get()->getResultArray();
+        if($action==='start'){if($steps===[])throw new DomainException('Configure at least one matching workflow step first.');$step=0;$status='in_progress';}
+        elseif($action==='approve'||$action==='reject'){$current=(int)$doc['route_step'];if(!isset($steps[$current]))throw new DomainException('There is no active workflow step for this document.');$assignment=$steps[$current];$staff=$this->db->table('users')->select('role,office_id')->where('id',$actor)->get()->getRowArray();if(!$staff)throw new DomainException('Staff account was not found.');if($assignment['role_id']!==null&&(int)$assignment['role_id']!==(int)$staff['role'])throw new DomainException('This workflow step is assigned to another role.');if($assignment['office_id']!==null&&(int)$assignment['office_id']!==(int)$staff['office_id'])throw new DomainException('This workflow step is assigned to another office.');if($action==='reject'){$step=$current;$status='rejected';}else{$step=$current+1;$status=$step>=count($steps)?'completed':'in_progress';}}
+        else throw new InvalidArgumentException('Choose a valid routing action.');
+        $this->db->table('tdms_documents')->where('id',$id)->update(['route_step'=>$step,'route_status'=>$status,'updated_at'=>gmdate('Y-m-d H:i:s')]);$this->audit($actor,'document.routed','document',$id,['action'=>$action,'step'=>$step]);
+    }
+
+    public function requestOtp(int $id, int $actor, string $email, string $mobile): void
+    {
+        $doc=$this->db->table('tdms_documents')->where('id',$id)->get()->getRowArray();if(!$doc)throw new InvalidArgumentException('Document was not found.');
+        $email=trim($email);$mobile=trim($mobile);if($email!==''&&filter_var($email,FILTER_VALIDATE_EMAIL)===false)throw new InvalidArgumentException('Enter a valid OTP email address.');if($mobile!==''&&preg_match('/\A\+?[0-9]{7,18}\z/',$mobile)!==1)throw new InvalidArgumentException('Enter a valid OTP mobile number.');$channel=$this->settings()['notification_channel'];if(($channel==='email'&&$email==='')||($channel==='sms'&&$mobile==='')||($channel==='both'&&($email===''||$mobile==='')))throw new DomainException('Enter contact details for each configured notification channel.');
+        $otp=(string)random_int(100000,999999);$minutes=(int)$this->settings()['otp_minutes'];$this->db->table('tdms_documents')->where('id',$id)->update(['otp_hash'=>hash('sha256',$otp),'otp_expires_at'=>gmdate('Y-m-d H:i:s',time()+$minutes*60),'otp_attempts'=>0]);
+        $this->notify($email,$mobile,'Document download code','Your one-time download code is '.$otp.'. It expires in '.$minutes.' minutes.');$this->audit($actor,'document.otp_requested','document',$id,[]);
+    }
+
+    public function verifyOtp(int $id, string $otp, int $actor): ?array
+    {
+        $doc=$this->documentPath($id);if(!$doc)return null;$row=$doc['row'];
+        if(empty($row['otp_hash'])||empty($row['otp_expires_at'])||$row['otp_expires_at']<gmdate('Y-m-d H:i:s')||(int)$row['otp_attempts']>=5)return null;
+        if(!hash_equals($row['otp_hash'],hash('sha256',$otp))){$this->db->table('tdms_documents')->where('id',$id)->set('otp_attempts','otp_attempts+1',false)->update();return null;}
+        $this->db->table('tdms_documents')->where('id',$id)->update(['otp_hash'=>null,'otp_expires_at'=>null,'otp_attempts'=>0]);$this->audit($actor,'document.downloaded','document',$id,[]);return $doc;
+    }
+
+    public function verifyTransaction(string $token): ?array { if(strlen($token)!==64)return null;return $this->db->table('tdms_transactions')->select('transaction_number,request_type,subject,status,created_at,updated_at')->where('qr_token_hash',hash('sha256',$token))->get()->getRowArray() ?: null; }
+    public function auditLogs(): array { return $this->db->table('tdms_audit_logs a')->select('a.*,u.fullname')->join('users u','u.id=a.actor_id','left')->orderBy('a.created_at','DESC')->limit(300)->get()->getResultArray(); }
+    public function verifyDocument(string $token): ?array { if(strlen($token)!==64)return null;return $this->db->table('tdms_documents')->select('title,document_type,direction,route_status,created_at')->where('qr_token_hash',hash('sha256',$token))->get()->getRowArray() ?: null; }
+
+    public function qr(string $url): string
+    {
+        $builder=\Endroid\QrCode\Builder\Builder::create()->writer(new \Endroid\QrCode\Writer\PngWriter())->data($url)->size(240)->margin(8)->build();return $builder->getDataUri();
+    }
+
+    public function audit(?int $actor,string $action,string $type,?int $id,array $details): void { $this->db->table('tdms_audit_logs')->insert(['actor_id'=>$actor,'action'=>$action,'subject_type'=>$type,'subject_id'=>$id,'details_json'=>json_encode($details,JSON_UNESCAPED_SLASHES),'created_at'=>gmdate('Y-m-d H:i:s')]); }
+
+    private function notify(string $email,string $mobile,string $subject,string $message): void
+    {
+        $channel=$this->settings()['notification_channel'];$store=new SystemMessagingSettings();
+        if(in_array($channel,['email','both'],true)&&$email!=='')try{$settings=$store->get('email');if(!empty($settings['provider']))(new SmtpDeliveryService())->send($settings,$email,$subject,$message);}catch(Throwable $e){log_message('error','TDMS email delivery failed: {error}',['error'=>$e->getMessage()]);}
+        if(in_array($channel,['sms','both'],true)&&$mobile!=='')try{$settings=$store->get('sms');if(!empty($settings['provider']))(new HuaweiSmsGateway())->send($settings,$mobile,$subject.': '.$message);}catch(Throwable $e){log_message('error','TDMS SMS delivery failed: {error}',['error'=>$e->getMessage()]);}
+    }
+}

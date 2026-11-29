@@ -16,6 +16,7 @@ use App\Filters\FleetPermission;
 use App\Filters\BusinessPermitPermission;
 use App\Filters\HrSystemPermission;
 use App\Filters\TreasuryPermission;
+use App\Filters\TdmsPermission;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -58,6 +59,7 @@ class Filters extends BaseFilters
         'businessPermitPermission' => BusinessPermitPermission::class,
         'hrSystemPermission' => HrSystemPermission::class,
         'treasuryPermission' => TreasuryPermission::class,
+        'tdmsPermission' => TdmsPermission::class,
     ];
 
     /**
@@ -93,8 +95,8 @@ class Filters extends BaseFilters
      */
     public array $globals = [
         'before' => [
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*']],
             'csrf',
             // 'invalidchars',
         ],

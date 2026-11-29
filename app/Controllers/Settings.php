@@ -18,6 +18,7 @@ class Settings extends BaseController
             'smsInbox' => session()->getFlashdata('sms_inbox') ?? [],
             'treasurySettings' => (new \App\Services\TreasuryService())->settings(),
             'treasuryTaxClasses' => (new \App\Services\TreasuryService())->taxClasses(),
+            'tdmsSettings' => (new \App\Services\TransactionDocumentService())->settings(),
         ]));
     }
 
@@ -41,6 +42,13 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', $error->getMessage());
         }
         return redirect()->to(base_url('system-preferences') . '#treasury-finance-panel');
+    }
+
+    public function saveTdmsSettings()
+    {
+        try { (new \App\Services\TransactionDocumentService())->saveSettings($this->request->getPost()); session()->setFlashdata('notif_success', 'Transaction and Document settings saved.'); }
+        catch (\Throwable $error) { session()->setFlashdata('notif_error', $error->getMessage()); }
+        return redirect()->to(base_url('system-preferences') . '#tdms-settings');
     }
 
     public function saveEmailSettings()

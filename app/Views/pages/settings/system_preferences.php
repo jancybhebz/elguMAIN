@@ -11,6 +11,7 @@
     <li class="nav-item" role="presentation"><button class="nav-link" id="smtp-email-tab" data-bs-toggle="tab" data-bs-target="#smtp-email-panel" type="button" role="tab" aria-controls="smtp-email-panel" aria-selected="false">SMTP Email</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="sms-settings-tab" data-bs-toggle="tab" data-bs-target="#sms-settings-panel" type="button" role="tab" aria-controls="sms-settings-panel" aria-selected="false">SMS Settings</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="treasury-finance-tab" data-bs-toggle="tab" data-bs-target="#treasury-finance-panel" type="button" role="tab" aria-controls="treasury-finance-panel" aria-selected="false">Treasury &amp; Finance</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="tdms-settings-tab" data-bs-toggle="tab" data-bs-target="#tdms-settings-panel" type="button" role="tab" aria-controls="tdms-settings-panel" aria-selected="false">Transactions &amp; Documents</button></li>
 </ul>
 
 <div class="tab-content management-content">
@@ -189,6 +190,28 @@
             </div>
         </div>
     </section>
+    <section class="tab-pane fade" id="tdms-settings-panel" role="tabpanel" aria-labelledby="tdms-settings-tab" tabindex="0">
+        <form action="<?= base_url('system-preferences/tdms/save'); ?>" method="post" class="mt-4" style="max-width:900px">
+            <?= csrf_field(); ?>
+            <h2 class="h5">Transaction numbering and service levels</h2>
+            <div class="row g-3 mb-4">
+                <div class="col-md-4"><label class="form-label" for="tdmsPrefix">Transaction prefix</label><input class="form-control" id="tdmsPrefix" name="transaction_prefix" maxlength="20" value="<?= esc($tdmsSettings['transaction_prefix']); ?>" required></div>
+                <div class="col-md-4"><label class="form-label" for="tdmsNext">Next sequence</label><input class="form-control" id="tdmsNext" name="transaction_next" type="number" min="1" value="<?= esc($tdmsSettings['transaction_next']); ?>" required></div>
+                <div class="col-md-4"><label class="form-label" for="tdmsSla">Default SLA (days)</label><input class="form-control" id="tdmsSla" name="default_sla_days" type="number" min="1" max="3650" value="<?= esc($tdmsSettings['default_sla_days']); ?>" required></div>
+            </div>
+            <h2 class="h5">Notifications and secure access</h2>
+            <div class="row g-3 mb-4">
+                <div class="col-md-4"><label class="form-label" for="tdmsChannel">Notification and OTP channel</label><select class="form-select" id="tdmsChannel" name="notification_channel"><option value="email" <?= $tdmsSettings['notification_channel']==='email'?'selected':''; ?>>Email</option><option value="sms" <?= $tdmsSettings['notification_channel']==='sms'?'selected':''; ?>>SMS</option><option value="both" <?= $tdmsSettings['notification_channel']==='both'?'selected':''; ?>>Email and SMS</option></select></div>
+                <div class="col-md-4"><label class="form-label" for="tdmsOtp">OTP validity (minutes)</label><input class="form-control" id="tdmsOtp" name="otp_minutes" type="number" min="1" max="3650" value="<?= esc($tdmsSettings['otp_minutes']); ?>" required></div>
+                <div class="col-md-4"><label class="form-label" for="tdmsUpload">Maximum document size (MB)</label><input class="form-control" id="tdmsUpload" name="max_document_mb" type="number" min="1" max="50" value="<?= esc($tdmsSettings['max_document_mb']); ?>" required></div>
+                <div class="col-md-4"><label class="form-label" for="tdmsRetention">Archive retention (years)</label><input class="form-control" id="tdmsRetention" name="archive_retention_years" type="number" min="1" max="3650" value="<?= esc($tdmsSettings['archive_retention_years']); ?>" required></div>
+            </div>
+            <h2 class="h5">Request and document types</h2>
+            <div class="row g-3 mb-4"><div class="col-md-6"><label class="form-label" for="tdmsRequestTypes">Request types</label><textarea class="form-control" id="tdmsRequestTypes" name="request_types" rows="3" required><?= esc($tdmsSettings['request_types']); ?></textarea><div class="form-text">Separate values with commas.</div></div><div class="col-md-6"><label class="form-label" for="tdmsDocumentTypes">Document types</label><textarea class="form-control" id="tdmsDocumentTypes" name="document_types" rows="3" required><?= esc($tdmsSettings['document_types']); ?></textarea><div class="form-text">Separate values with commas.</div></div></div>
+            <p class="form-text">Email and SMS use the providers configured in their respective tabs. Retention is stored as policy metadata; automated deletion is not enabled.</p>
+            <div class="d-flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Save settings</button><a class="btn btn-outline-secondary" href="<?= base_url('transaction-documents/workflow'); ?>">Open routing workflow designer</a></div>
+        </form>
+    </section>
 </div>
 
 <div class="modal fade" id="officeModal" tabindex="-1" aria-labelledby="officeModalTitle" aria-hidden="true">
@@ -267,6 +290,7 @@ $(function () {
     if (window.location.hash === '#smtp-email') bootstrap.Tab.getOrCreateInstance(document.querySelector('#smtp-email-tab')).show();
     if (window.location.hash === '#sms-settings') bootstrap.Tab.getOrCreateInstance(document.querySelector('#sms-settings-tab')).show();
     if (window.location.hash === '#treasury-finance-panel') bootstrap.Tab.getOrCreateInstance(document.querySelector('#treasury-finance-tab')).show();
+    if (window.location.hash === '#tdms-settings') bootstrap.Tab.getOrCreateInstance(document.querySelector('#tdms-settings-tab')).show();
     $('#emailProvider').on('change', function () {
         const custom = this.value === 'custom';
         $('#customSmtpFields').toggleClass('d-none', !custom);
