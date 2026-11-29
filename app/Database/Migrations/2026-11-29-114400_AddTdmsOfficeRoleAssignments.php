@@ -14,7 +14,7 @@ class AddTdmsOfficeRoleAssignments extends Migration
         if ($fields !== []) $this->forge->addColumn('tdms_transactions', $fields);
 
         $indexes = array_column($this->db->getIndexData('tdms_transactions'), 'name');
-        $foreignKeys = array_column($this->db->getForeignKeyData('tdms_transactions'), 'name');
+        $foreignKeys = array_column($this->db->getForeignKeyData('tdms_transactions'), 'constraint_name');
         $addedIndex = false;
         if (!in_array('idx_tdms_transactions_office_status', $indexes, true)) {$this->forge->addKey(['office_id', 'status'], false, false, 'idx_tdms_transactions_office_status');$addedIndex=true;}
         if (!in_array('idx_tdms_transactions_role_status', $indexes, true)) {$this->forge->addKey(['assigned_role_id', 'status'], false, false, 'idx_tdms_transactions_role_status');$addedIndex=true;}
