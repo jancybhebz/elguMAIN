@@ -11,6 +11,7 @@ use App\Filters\ApplicationSecurityHeaders;
 use App\Filters\CimsPermission;
 use App\Filters\CimsEnabled;
 use App\Filters\WaterworksPermission;
+use App\Filters\PublicMarketPermission;
 use App\Filters\FleetPermission;
 use App\Filters\BusinessPermitPermission;
 use App\Filters\HrSystemPermission;
@@ -51,6 +52,7 @@ class Filters extends BaseFilters
         'cimsPermission' => CimsPermission::class,
         'cimsEnabled' => CimsEnabled::class,
         'waterworksPermission' => WaterworksPermission::class,
+        'publicMarketPermission' => PublicMarketPermission::class,
         'fleetPermission' => FleetPermission::class,
         'businessPermitPermission' => BusinessPermitPermission::class,
         'hrSystemPermission' => HrSystemPermission::class,

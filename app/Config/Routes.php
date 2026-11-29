@@ -13,6 +13,27 @@ $routes->get('blocked', 'Auth::forbiddenPage');
 
 $routes->get('dashboard', 'Home::index');
 
+$routes->get('public-market', 'PublicMarketController::dashboard', ['filter' => 'publicMarketPermission:dashboard.view']);
+$routes->group('public-market', static function ($routes) {
+    $routes->get('dashboard', 'PublicMarketController::dashboard', ['filter' => 'publicMarketPermission:dashboard.view']);
+    $routes->get('sections', 'PublicMarketController::sections', ['filter' => 'publicMarketPermission:stalls.view']);
+    $routes->post('sections', 'PublicMarketController::saveSection', ['filter' => 'publicMarketPermission:stalls.manage']);
+    $routes->post('sections/(:num)', 'PublicMarketController::saveSection/$1', ['filter' => 'publicMarketPermission:stalls.manage']);
+    $routes->get('stalls', 'PublicMarketController::stalls', ['filter' => 'publicMarketPermission:stalls.view']);
+    $routes->post('stalls', 'PublicMarketController::saveStall', ['filter' => 'publicMarketPermission:stalls.manage']);
+    $routes->post('stalls/(:num)', 'PublicMarketController::saveStall/$1', ['filter' => 'publicMarketPermission:stalls.manage']);
+    $routes->get('tenants', 'PublicMarketController::tenants', ['filter' => 'publicMarketPermission:tenants.view']);
+    $routes->post('tenants', 'PublicMarketController::saveTenant', ['filter' => 'publicMarketPermission:tenants.manage']);
+    $routes->post('tenants/(:num)', 'PublicMarketController::saveTenant/$1', ['filter' => 'publicMarketPermission:tenants.manage']);
+    $routes->get('assignments', 'PublicMarketController::assignments', ['filter' => 'publicMarketPermission:assignments.view']);
+    $routes->post('assignments', 'PublicMarketController::saveAssignment', ['filter' => 'publicMarketPermission:assignments.manage']);
+    $routes->post('assignments/(:num)/end', 'PublicMarketController::endAssignment/$1', ['filter' => 'publicMarketPermission:assignments.manage']);
+    $routes->post('assignments/(:num)/documents', 'PublicMarketController::uploadDocument/$1', ['filter' => 'publicMarketPermission:documents.manage']);
+    $routes->get('documents/(:num)', 'PublicMarketController::downloadDocument/$1', ['filter' => 'publicMarketPermission:documents.view']);
+    $routes->get('permissions', 'PublicMarketController::permissions', ['filter' => 'publicMarketPermission:permissions.manage']);
+    $routes->post('permissions', 'PublicMarketController::savePermissions', ['filter' => 'publicMarketPermission:permissions.manage']);
+});
+
 $routes->group('hr-system', static function ($routes) {
     $routes->get('/', 'HrSystemController::dashboard', ['filter' => 'hrSystemPermission:dashboard.view']);
     $routes->get('employees', 'HrSystemController::employees', ['filter' => 'hrSystemPermission:employees.view']);

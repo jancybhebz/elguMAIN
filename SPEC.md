@@ -8,7 +8,7 @@
 
 elguMAIN is a server-rendered municipal government operations application for Paete, Philippines. It is built on CodeIgniter 4 with PHP, MySQL, CI4 views, and Bootstrap-based layouts. Staff modules share one application login, user/role records, navigation, CSRF protection, and role/action authorization. The CIMS citizen portal uses the same application account store with citizen-specific linking and workflows.
 
-The main application areas are system administration, Citizen Information Management System (CIMS), HR System, Business Permits, Waterworks, and Fleet Management. A citizen portal controller/service and views are present, but most portal actions do not currently have explicit routes; only Waterworks portal request routes are registered. Feature availability and permissions are enforced through explicit routes and filters; generic menu pages also exist for configured menu entries.
+The main application areas are system administration, Citizen Information Management System (CIMS), HR System, Business Permits, Public Market, Waterworks, and Fleet Management. A citizen portal controller/service and views are present, but most portal actions do not currently have explicit routes; only Waterworks portal request routes are registered. Feature availability and permissions are enforced through explicit routes and filters; generic menu pages also exist for configured menu entries.
 
 ## 2. Repository and Architecture
 
@@ -47,6 +47,10 @@ Dashboard, establishment records, compliance, cases, notices, issuances, permiss
 
 Customer accounts, service requests and staged approvals, work orders, ledger/readings, payments, tariffs, surcharge, service areas, officers, citizen-account links, permissions, and legacy import. CLI commands include `waterworks:import` and workbook import. See `docs/waterworks/README.md` for prerequisites and safeguards.
 
+### Public Market
+
+One market's sections and stalls, tenant records with optional CIMS citizen links, active stall assignments and retained assignment history, lease terms and monthly rent values, private lease/permit document uploads and permission-gated downloads, overview counts, and role-based permissions. Billing, payment recording, and collections are not implemented. New data is stored in `market_*` tables by migration `CreatePublicMarket`. Set `PUBLIC_MARKET_ENABLED=false` to disable its routes, `PUBLIC_MARKET_DOCUMENT_MAX_MB` for upload size (default 10 MB), or `PUBLIC_MARKET_PRIVATE_STORAGE_PATH` for private file storage (default `writable/public-market-private`).
+
 ### Fleet Management
 
 Vehicles, drivers, assignments, trip tickets and approval/dispatch/completion, fuel requests/issues, maintenance, documents, incidents, settings, printable trip/fuel documents, and public verification routes for vehicles, trips, and fuel records. Actions are guarded by fleet permissions.
@@ -57,7 +61,7 @@ Vehicles, drivers, assignments, trip tickets and approval/dispatch/completion, f
 
 ## 4. Routes and API Surface
 
-The canonical route definitions are in `app/Config/Routes.php`. Route groups currently include `/hr-system`, `/business-permits`, `/waterworks`, `/fleet`, `/cims`, `/api/v1/cims`, `/users`, `/menu-management`, and `/system-preferences`, plus authentication, dashboard, generic menu, and limited `/citizen-portal/waterworks` routes. The code also contains citizen portal controllers/views without corresponding explicit routes for most of their methods.
+The canonical route definitions are in `app/Config/Routes.php`. Route groups currently include `/hr-system`, `/business-permits`, `/public-market`, `/waterworks`, `/fleet`, `/cims`, `/api/v1/cims`, `/users`, `/menu-management`, and `/system-preferences`, plus authentication, dashboard, generic menu, and limited `/citizen-portal/waterworks` routes. The code also contains citizen portal controllers/views without corresponding explicit routes for most of their methods.
 
 Public or unauthenticated exceptions include login/root, CIMS QR verification (`GET /cims/verify/{token}`), and Fleet verification (`GET /fleet/verify_vehicle/{token}`, `/fleet/verify_trip/{token}`, `/fleet/verify_fuel/{token}`). Other explicit routes are subject to global authentication/authorization and route-level module permissions, though the limited Waterworks portal routes should be reviewed against desired portal access. Mutating browser requests use global CSRF protection.
 
@@ -87,6 +91,7 @@ Permission identifiers and response details: `docs/cims/API_REFERENCE.md` and `d
 - **SMS:** `HuaweiSmsGateway` and SMS settings/test/inbox routes; runtime depends on Huawei modem/API reachability and configured credentials. A successful code path does not prove a live provider connection.
 - **HRMIS legacy database:** optional read-only staging connection for `hr-system:import-stage`; importer copies selected legacy data to the configured application database and does not merge legacy credentials.
 - **Waterworks legacy database:** optional source connection via `WATERWORKS_SOURCE_*`; import supports preview and explicit apply, skips repeat identifiers, and does not import source credentials.
+- **Public Market document storage:** PDF, JPEG, and PNG assignment attachments are signature-checked, checksum-recorded, and stored outside the public web root; downloads require the module's document-view permission. Storage path is configurable with `PUBLIC_MARKET_PRIVATE_STORAGE_PATH`.
 - **CIMS module synchronization:** import/synchronization workflows link registry data with application modules; this is internal database integration, not evidence of external third-party API availability.
 - **PDF/QR:** Dompdf generates documents/cards and Endroid QR Code generates QR assets.
 - **OAuth:** League OAuth2 client and Google provider are installed; email OAuth settings routes exist. Actual provider use requires configuration and callback validation.
@@ -123,3 +128,4 @@ This baseline was assembled by static inspection of source and repository docume
 ## 9. Change Log
 
 - 2026-11-29: Initial code-derived specification covering architecture, modules, route/API families, integrations, and technology stack.
+- 2026-11-29: Added the Public Market module with private documents, assignment history, and role-based access.
