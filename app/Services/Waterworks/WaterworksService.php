@@ -279,6 +279,17 @@ class WaterworksService
         return $customer;
     }
 
+    public function billingTransaction(int $transactionId): ?array
+    {
+        $transaction=$this->db->table('waterworks_transactions')->where('id',$transactionId)->get()->getRowArray();
+        if($transaction===null)return null;
+        $customer=$this->customer((string)$transaction['customer_id']);
+        if($customer===null)return null;
+        $row=array_merge($customer,$transaction);
+        $row['payments']=$this->db->table('waterworks_payments')->where('transaction_id',$transactionId)->orderBy('payment_date')->orderBy('id')->get()->getResultArray();
+        return $row;
+    }
+
     public function suggestedPeriod(string $account): string
     {
         $previous = $this->db->table('waterworks_transactions')->where('customer_id', $account)->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->get()->getRowArray();

@@ -120,6 +120,7 @@ $routes->group('waterworks', static function ($routes) {
     $routes->post('requests/(:num)/engineer/reject', 'WaterworksController::decideRequest/$1/engineer/reject', ['filter' => 'waterworksPermission:requests.review.engineer']);
     $routes->post('requests/(:num)/payment', 'WaterworksController::workOrderPayment/$1', ['filter' => 'waterworksPermission:payments.manage']);
     $routes->get('ledger', 'WaterworksController::ledger', ['filter' => 'waterworksPermission:billing.view']);
+    $routes->get('bills/(:num)/print', 'WaterworksController::printBill/$1', ['filter' => 'waterworksPermission:billing.view']);
     $routes->post('billing-batches', 'WaterworksController::generateBillingBatch', ['filter' => 'waterworksPermission:billing.manage']);
     $routes->get('billing-batches/(:num)/skipped', 'WaterworksController::skippedBillingBatchAccounts/$1', ['filter' => 'waterworksPermission:billing.view']);
     $routes->get('billing-batches/(:num)/accounts', 'WaterworksController::searchBillingBatchAccounts/$1', ['filter' => 'waterworksPermission:billing.manage']);
