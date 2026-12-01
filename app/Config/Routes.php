@@ -334,6 +334,7 @@ $routes->group('transaction-documents', static function ($routes) {
     $routes->post('documents', 'TransactionDocumentController::uploadDocument', ['filter'=>'tdmsPermission:documents.manage']);
     $routes->post('documents/(:num)/otp', 'TransactionDocumentController::requestOtp/$1', ['filter'=>'tdmsPermission:documents.view']);
     $routes->post('documents/(:num)/download', 'TransactionDocumentController::downloadDocument/$1', ['filter'=>'tdmsPermission:documents.view']);
+    $routes->post('documents/(:num)/reindex', 'TransactionDocumentController::reindexDocument/$1', ['filter'=>'tdmsPermission:documents.manage']);
     $routes->post('documents/(:num)/route', 'TransactionDocumentController::routeDocument/$1', ['filter'=>'tdmsPermission:documents.manage']);
     $routes->get('workflow', 'TransactionDocumentController::workflow', ['filter'=>'tdmsPermission:workflow.manage']);
     $routes->get('audit', 'TransactionDocumentController::audit', ['filter'=>'tdmsPermission:audit.view']);

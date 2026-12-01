@@ -228,6 +228,38 @@ class TransactionDocumentService
         return ['row'=>$row,'path'=>$path];
     }
 
+    public function reindexDocument(int $id, int $actor): string
+    {
+        $row=$this->db->table('tdms_documents')->where('id',$id)->get()->getRowArray();
+        if(!$row)throw new InvalidArgumentException('Document was not found.');
+        if(($row['text_extraction_status']??'')!=='failed')throw new InvalidArgumentException('Only documents with failed text extraction can be reindexed.');
+        $path=WRITEPATH.'tdms-archive'.DIRECTORY_SEPARATOR.basename($row['storage_key']);
+        if(!is_file($path)) {
+            $message='The archived source file is missing.';
+            $this->db->table('tdms_documents')->where('id',$id)->update(['text_extraction_error'=>$message]);
+            $this->audit($actor,'document.reindex_failed','document',$id,['error'=>$message]);
+            throw new DomainException($message);
+        }
+        $extension=strtolower(pathinfo($row['storage_key'],PATHINFO_EXTENSION));
+        try {
+            $result=(new TdmsTextExtractor())->extract($path,$extension);
+            $searchText=trim(($row['original_name']??'').' '.($row['title']??'').' '.($row['document_type']??'').' '.($row['description']??'').' '.trim($result['text']));
+            $now=gmdate('Y-m-d H:i:s');
+            $this->db->transStart();
+            $this->db->table('tdms_documents')->where('id',$id)->update(['search_text'=>mb_strcut($searchText,0,60000,'UTF-8'),'text_extraction_status'=>$result['method'],'text_extraction_error'=>null,'text_extracted_at'=>$now,'updated_at'=>$now]);
+            $this->audit($actor,'document.reindexed','document',$id,['method'=>$result['method']]);
+            $this->db->transComplete();
+            if(!$this->db->transStatus())throw new DomainException('Extracted text could not be saved to the archive.');
+            return $result['method'];
+        } catch(Throwable $e) {
+            if($this->db->transStatus()===false)$this->db->transRollback();
+            $message=mb_substr($e->getMessage(),0,1000);
+            $this->db->table('tdms_documents')->where('id',$id)->update(['text_extraction_status'=>'failed','text_extraction_error'=>$message,'text_extracted_at'=>gmdate('Y-m-d H:i:s')]);
+            $this->audit($actor,'document.reindex_failed','document',$id,['error'=>$message]);
+            throw new DomainException('Reindex failed: '.$message,0,$e);
+        }
+    }
+
     public function workflow(): array { return $this->db->table('tdms_workflow_steps')->select('tdms_workflow_steps.*, offices.office_name, user_role.role_name')->join('offices','offices.id=tdms_workflow_steps.office_id','left')->join('user_role','user_role.id=tdms_workflow_steps.role_id','left')->orderBy('step_order')->get()->getResultArray(); }
     public function offices(): array { return $this->db->table('offices')->where('status','active')->orderBy('office_name')->get()->getResultArray(); }
     public function roles(): array { return $this->db->table('user_role')->orderBy('role_name')->get()->getResultArray(); }
