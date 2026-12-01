@@ -28,6 +28,10 @@
     saveState.textContent = 'Unsaved changes';
   }
 
+  function hasDecision(row) {
+    return field(row, 'allowApprove').checked || field(row, 'allowReject').checked;
+  }
+
   function syncRows() {
     const currentRows = rows();
     const empty = document.getElementById('workflowEmptyState');
@@ -131,11 +135,27 @@
     if (event.target.matches('[data-field]')) { markDirty(); updatePreview(); }
   });
   form.addEventListener('change', (event) => {
+    const row = event.target.closest('[data-workflow-step]');
+    if (row && ['allowApprove', 'allowReject'].includes(event.target.dataset.field) && !hasDecision(row)) {
+      event.target.checked = true;
+      saveState.textContent = 'Each step must allow Approve, Reject, or both.';
+      updatePreview();
+      return;
+    }
     if (event.target.matches('[data-field]')) { markDirty(); syncRows(); }
   });
   previewRequestType.addEventListener('change', updatePreview);
   previewDocumentType.addEventListener('change', updatePreview);
-  form.addEventListener('submit', () => { dirty = false; });
+  form.addEventListener('submit', (event) => {
+    const invalidRow = rows().find((row) => !hasDecision(row));
+    if (invalidRow) {
+      event.preventDefault();
+      saveState.textContent = 'Each step must allow Approve, Reject, or both.';
+      field(invalidRow, 'allowApprove').focus();
+      return;
+    }
+    dirty = false;
+  });
   window.addEventListener('beforeunload', (event) => {
     if (!dirty) return;
     event.preventDefault();
