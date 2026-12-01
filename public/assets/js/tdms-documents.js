@@ -9,21 +9,30 @@
   const body = document.getElementById('documentViewBody');
   const status = document.getElementById('documentViewStatus');
   const fileBase = modal.dataset.fileBase.replace(/\/$/, '');
+  const previewPanel = document.getElementById('documentViewPreviewPanel');
+  const previewFrame = document.getElementById('documentViewPreviewFrame');
+  const previewTitle = document.getElementById('documentViewPreviewTitle');
 
   function text(nodeId, value) {
     document.getElementById(nodeId).textContent = value || '—';
   }
 
   function fileLink(url, label, forceDownload = false) {
-    const link = document.createElement('a');
-    link.className = 'btn btn-sm btn-outline-secondary me-1';
-    link.href = forceDownload ? `${url}?download=1` : url;
-    link.textContent = label;
-    if (!forceDownload) {
-      link.target = '_blank';
-      link.rel = 'noopener';
+    if (forceDownload) {
+      const link = document.createElement('a');
+      link.className = 'btn btn-sm btn-outline-secondary me-1';
+      link.href = `${url}?download=1`;
+      link.textContent = label;
+      return link;
     }
-    return link;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-sm btn-outline-secondary me-1';
+    button.dataset.previewUrl = `${url}?preview=1`;
+    button.dataset.previewTitle = label;
+    button.textContent = label;
+    return button;
   }
 
   function loadAttachments(attachments) {
@@ -49,7 +58,9 @@
       const actions = document.createElement('div');
       actions.className = 'mt-2';
       const url = `${fileBase}/${encodeURIComponent(file.id)}/file`;
-      actions.append(fileLink(url, 'Open'), fileLink(url, 'Download', true));
+      const previewButton = fileLink(url, 'Preview');
+      previewButton.dataset.previewTitle = file.original_name || file.title || 'Document preview';
+      actions.append(previewButton, fileLink(url, 'Download', true));
       item.append(name, details, actions);
       list.append(item);
     });
@@ -64,6 +75,9 @@
     body.hidden = true;
     status.textContent = '';
     document.getElementById('documentViewAttachments').replaceChildren();
+    previewFrame.src = 'about:blank';
+    previewPanel.hidden = true;
+    previewFrame.hidden = true;
 
     try {
       const response = await fetch(trigger.dataset.documentUrl, {
@@ -88,7 +102,9 @@
       const fileName = document.createElement('span');
       fileName.className = 'me-2';
       fileName.textContent = `${documentData.original_name || ''} · ${documentData.mime_type || ''} · ${Math.ceil(Number(documentData.file_size || 0) / 1024)} KB`;
-      fileContainer.append(fileName, fileLink(fileUrl, 'Open'), fileLink(fileUrl, 'Download', true));
+      const previewButton = fileLink(fileUrl, 'Preview');
+      previewButton.dataset.previewTitle = documentData.original_name || documentData.title || 'Document preview';
+      fileContainer.append(fileName, previewButton, fileLink(fileUrl, 'Download', true));
       const extractionStatus = String(documentData.text_extraction_status || 'not processed').replaceAll('_', ' ');
       text('documentViewExtractionStatus', documentData.text_extraction_error
         ? `${extractionStatus}: ${documentData.text_extraction_error}`
@@ -101,5 +117,29 @@
     } finally {
       loading.hidden = true;
     }
+  });
+
+  modal.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-preview-url]');
+    if (button) {
+      previewTitle.textContent = button.dataset.previewTitle || 'Document preview';
+      previewFrame.title = `Preview: ${previewTitle.textContent}`;
+      previewFrame.src = button.dataset.previewUrl;
+      previewPanel.hidden = false;
+      previewFrame.hidden = false;
+      previewPanel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    if (event.target.closest('#closeDocumentPreview')) {
+      previewFrame.src = 'about:blank';
+      previewPanel.hidden = true;
+      previewFrame.hidden = true;
+    }
+  });
+
+  modal.addEventListener('hidden.bs.modal', () => {
+    previewFrame.src = 'about:blank';
+    previewPanel.hidden = true;
+    previewFrame.hidden = true;
   });
 })();

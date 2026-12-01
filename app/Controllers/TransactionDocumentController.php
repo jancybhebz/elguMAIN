@@ -25,7 +25,51 @@ class TransactionDocumentController extends BaseController
     private function exportCsv(string $filename,array $header,array $rows){$path=WRITEPATH.bin2hex(random_bytes(12)).'.csv';$handle=fopen($path,'wb');fputcsv($handle,$header);foreach($rows as $row){$safe=array_map(static function($value){$text=(string)$value;return preg_match('/\A\s*[=+@-]/',$text)===1?"'".$text:$text;},$row);fputcsv($handle,$safe);}fclose($handle);return $this->response->download($path,null)->setFileName($filename)->setFileDelete(true);}
     public function uploadDocument(){try{$file=$this->request->getFile('document');if($file===null)throw new \InvalidArgumentException('Choose a document to upload.');$saved=$this->tdms->storeDocument((int)$this->request->getPost('transaction_id')?:null,(string)$this->request->getPost('direction'),(string)$this->request->getPost('document_type'),(string)$this->request->getPost('title'),(string)$this->request->getPost('description'),$this->actor(),$file);$this->session->setFlashdata('notif_success','Document archived.');$this->session->setFlashdata('tdms_document_qr_'.$saved['id'],$this->tdms->qr(site_url('documents/verify/'.$saved['token'])));}catch(Throwable $e){$this->fail($e);}return redirect()->to(base_url('transaction-documents/documents'));}
     public function documentView(int $id){$document=$this->tdms->documentDetails($id);if($document===null)return $this->response->setStatusCode(404)->setJSON(['error'=>'Document not found.']);$this->tdms->audit($this->actor(),'document.viewed','document',$id,[]);return $this->response->setJSON($document);}
-    public function documentFile(int $id){$document=$this->tdms->documentPath($id);if($document===null)return $this->response->setStatusCode(404)->setBody('Document not found.');$row=$document['row'];$filename=basename((string)$row['original_name']);$inline=in_array((string)$row['mime_type'],['application/pdf','image/jpeg','image/png'],true)&&$this->request->getGet('download')!=='1';$this->tdms->audit($this->actor(),$inline?'document.previewed':'document.downloaded','document',$id,[]);if(!$inline)return $this->response->download($document['path'],null)->setFileName($filename);$contents=file_get_contents($document['path']);if($contents===false)return $this->response->setStatusCode(404)->setBody('Document file is unavailable.');$fallback=preg_replace('/[^A-Za-z0-9._-]/','_',$filename)?:'document';return $this->response->setHeader('Content-Type',(string)$row['mime_type'])->setHeader('Content-Disposition','inline; filename="'.$fallback.'"; filename*=UTF-8\'\''.rawurlencode($filename))->setHeader('X-Content-Type-Options','nosniff')->setBody($contents);}
+    public function documentFile(int $id)
+    {
+        $document = $this->tdms->documentPath($id);
+        if ($document === null) return $this->response->setStatusCode(404)->setBody('Document not found.');
+
+        $row = $document['row'];
+        $filename = basename((string) $row['original_name']);
+        $download = $this->request->getGet('download') === '1';
+        $preview = $this->request->getGet('preview') === '1';
+        if ($download) {
+            $this->tdms->audit($this->actor(), 'document.downloaded', 'document', $id, []);
+            return $this->response->download($document['path'], null)->setFileName($filename);
+        }
+        if ($preview) {
+            $this->response->getCSP()->clearDirective('frame-ancestors');
+            $this->response->getCSP()->addFrameAncestor('self');
+        }
+
+        $mime = strtolower((string) $row['mime_type']);
+        $inlineMime = in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true);
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $inlineText = $preview && $extension === 'txt' && in_array($mime, ['text/plain', 'application/octet-stream'], true);
+        if ($inlineMime || $inlineText) {
+            $contents = file_get_contents($document['path']);
+            if ($contents === false) return $this->response->setStatusCode(404)->setBody('Document file is unavailable.');
+            $this->tdms->audit($this->actor(), 'document.previewed', 'document', $id, []);
+            $fallback = preg_replace('/[^A-Za-z0-9._-]/', '_', $filename) ?: 'document';
+            return $this->response
+                ->setHeader('Content-Type', $inlineText ? 'text/plain; charset=UTF-8' : $mime)
+                ->setHeader('Content-Disposition', 'inline; filename="' . $fallback . '"; filename*=UTF-8\'\'' . rawurlencode($filename))
+                ->setHeader('X-Content-Type-Options', 'nosniff')
+                ->setBody($contents);
+        }
+
+        if (!$preview) {
+            $this->tdms->audit($this->actor(), 'document.downloaded', 'document', $id, []);
+            return $this->response->download($document['path'], null)->setFileName($filename);
+        }
+
+        $this->tdms->audit($this->actor(), 'document.previewed', 'document', $id, []);
+        return $this->response->setBody(view('tdms/file_preview', [
+            'document' => $row,
+            'downloadUrl' => base_url('transaction-documents/documents/' . $id . '/file?download=1'),
+        ]));
+    }
     public function reindexDocument(int $id){try{$method=$this->tdms->reindexDocument($id,$this->actor());$this->session->setFlashdata('notif_success',$method==='ocr'?'Document OCR completed and its text is searchable.':'Document text was extracted and is searchable.');}catch(Throwable $e){$this->fail($e);}return redirect()->to(base_url('transaction-documents/documents'));}
     public function routeDocument(int $id){try{$this->tdms->routeDocument($id,(string)$this->request->getPost('action'),$this->actor());$this->session->setFlashdata('notif_success','Document routing updated.');}catch(Throwable $e){$this->fail($e);}return redirect()->to(base_url('transaction-documents/documents'));}
     public function workflow(){return $this->page('tdms/workflow','Routing workflow designer',['steps'=>$this->tdms->workflow(),'offices'=>$this->tdms->offices(),'roles'=>$this->tdms->roles(),'requestTypes'=>$this->tdms->requestTypes(),'documentTypes'=>$this->tdms->documentTypes()]);}
