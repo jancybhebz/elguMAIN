@@ -14,7 +14,9 @@
         "codeigniter4/framework": "^4.7.4",
         "dompdf/dompdf": "3.1.6",
         "endroid/qr-code": "5.1",
+        "gufy/pdftohtml-php": "^2.0",
         "icetee/huawei-lte-api-php": "dev-master",
+        "izisoft/tesseract_ocr": "^2.12",
         "league/oauth2-client": "2.8",
         "league/oauth2-google": "4.0",
         "phpmailer/phpmailer": "6.10"

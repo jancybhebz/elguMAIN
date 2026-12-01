@@ -81,8 +81,11 @@ class TransactionDocumentService
         return $builder->get()->getResultArray();
     }
 
-    public function createTransaction(array $data, int $actor): array
+    public function createTransaction(array $data, int $actor, array $attachments = []): array
     {
+        $attachments = array_values(array_filter($attachments, static fn($file) => $file instanceof UploadedFile && $file->getError() !== UPLOAD_ERR_NO_FILE));
+        if (count($attachments) > 10) throw new InvalidArgumentException('Attach no more than 10 files to one transaction.');
+        if (($data['attach_documents'] ?? '') === '1' && $attachments === []) throw new InvalidArgumentException('Choose at least one file or clear Attach Document.');
         $name=trim((string)($data['citizen_name']??'')); $subject=trim((string)($data['subject']??'')); $type=trim((string)($data['request_type']??''));
         $email=trim((string)($data['citizen_email']??'')); $mobile=trim((string)($data['citizen_mobile']??''));
         if ($name===''||$subject===''||$type===''||mb_strlen($name)>180||mb_strlen($subject)>240||mb_strlen($type)>120) throw new InvalidArgumentException('Enter a citizen name, request type, and subject within the allowed lengths.');
@@ -95,6 +98,7 @@ class TransactionDocumentService
         if($officeId>0&&$this->db->table('offices')->where(['id'=>$officeId,'status'=>'active'])->countAllResults()!==1)throw new InvalidArgumentException('Choose an active office from System Preferences.');
         if($roleId>0&&$this->db->table('user_role')->where('id',$roleId)->countAllResults()!==1)throw new InvalidArgumentException('Choose a defined staff role.');
         $settings=$this->settings(); $now=gmdate('Y-m-d H:i:s'); $token=bin2hex(random_bytes(32));
+        $storedFiles = [];
         $this->db->transBegin();
         try {
             if ($this->db->DBDriver==='MySQLi') $row=$this->db->query("SELECT setting_value FROM tdms_settings WHERE setting_key='transaction_next' FOR UPDATE")->getRowArray();
@@ -106,14 +110,65 @@ class TransactionDocumentService
             $id=(int)$this->db->insertID();
             $this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$id,'status'=>'received','remarks'=>'Request registered.','actor_id'=>$actor,'created_at'=>$now]);
             $this->audit($actor,'transaction.created','transaction',$id,['transaction_number'=>$transactionNumber]);
+            foreach ($attachments as $file) $storedFiles[] = $this->storeTransactionAttachment($id, $subject, $actor, $file);
             if (!$this->db->transStatus()) throw new DomainException('Transaction could not be created.');
             $this->db->transCommit();
-        } catch(Throwable $e) { $this->db->transRollback(); throw $e; }
+        } catch(Throwable $e) { $this->db->transRollback(); foreach ($storedFiles as $storedPath) @unlink($storedPath); throw $e; }
         $this->notify($email,$mobile,'Transaction '.$transactionNumber.' received','Your request "'.$subject.'" was received. Track it at '.site_url('transactions/verify/'.$token));
         return ['id'=>$id,'number'=>$transactionNumber,'token'=>$token];
     }
 
-    public function transaction(int $id): ?array { $row=$this->db->table('tdms_transactions t')->select('t.*,o.office_name,r.role_name')->join('offices o','o.id=t.office_id','left')->join('user_role r','r.id=t.assigned_role_id','left')->where('t.id',$id)->get()->getRowArray(); if(!$row)return null; $row['history']=$this->db->table('tdms_transaction_history')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); return $row; }
+    private function storeTransactionAttachment(int $transactionId, string $subject, int $actor, UploadedFile $file): string
+    {
+        $max=(int)$this->settings()['max_document_mb']*1024*1024;
+        if(!$file->isValid()||$file->hasMoved()||$file->getSize()<1||$file->getSize()>$max)throw new InvalidArgumentException('Each attachment must be a valid file within the configured upload limit.');
+        $original=mb_substr(basename(str_replace('\\','/',$file->getClientName())),0,200);
+        $extension=strtolower(pathinfo($original,PATHINFO_EXTENSION));
+        $extensions=['pdf','doc','docx','xlsx','txt','jpg','jpeg','png','tif','tiff'];
+        if(!in_array($extension,$extensions,true))throw new InvalidArgumentException('Unsupported attachment type: '.$original);
+        $temp=$file->getTempName();$mime=(new \finfo(FILEINFO_MIME_TYPE))->file($temp)?:'application/octet-stream';
+        $expected=['pdf'=>['application/pdf'],'doc'=>['application/msword','application/x-ole-storage','application/octet-stream'],'docx'=>['application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/zip','application/octet-stream'],'xlsx'=>['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/zip','application/octet-stream'],'txt'=>['text/plain','application/octet-stream'],'jpg'=>['image/jpeg'],'jpeg'=>['image/jpeg'],'png'=>['image/png'],'tif'=>['image/tiff'],'tiff'=>['image/tiff']];
+        if(!in_array($mime,$expected[$extension],true))throw new InvalidArgumentException('The file contents do not match the selected file type: '.$original);
+        $header=file_get_contents($temp,false,null,0,8)?:'';
+        if($extension==='pdf'&&!str_starts_with($header,'%PDF-'))throw new InvalidArgumentException('The PDF file signature is invalid.');
+        if(in_array($extension,['doc','docx','xlsx'],true)&&!str_starts_with($header,"\xD0\xCF\x11\xE0")&&!str_starts_with($header,"PK\x03\x04"))throw new InvalidArgumentException('The Office document signature is invalid.');
+        if(in_array($extension,['docx','xlsx'],true)) {
+            if(!class_exists(\ZipArchive::class))throw new DomainException('PHP ZIP support is required to validate Office attachments.');
+            $zip=new \ZipArchive();
+            if($zip->open($temp)!==true)throw new InvalidArgumentException('The Office document archive is invalid.');
+            $requiredEntry=$extension==='docx'?'word/document.xml':'xl/workbook.xml';
+            $valid=$zip->locateName('[Content_Types].xml')!==false&&$zip->locateName($requiredEntry)!==false;
+            $zip->close();
+            if(!$valid)throw new InvalidArgumentException('The Office document is missing required content.');
+        }
+        if($extension==='doc'&&substr($header,0,8)!=="\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")throw new InvalidArgumentException('The legacy Word document signature is invalid.');
+        if(in_array($extension,['jpg','jpeg'],true)&&!str_starts_with($header,"\xFF\xD8\xFF"))throw new InvalidArgumentException('The image file signature is invalid.');
+        if($extension==='png'&&!str_starts_with($header,"\x89PNG\r\n\x1A\n"))throw new InvalidArgumentException('The image file signature is invalid.');
+        if(in_array($extension,['tif','tiff'],true)&&!in_array(substr($header,0,4),["II*\x00","MM\x00*"],true))throw new InvalidArgumentException('The image file signature is invalid.');
+        if($extension==='txt'&&str_contains($header,"\0"))throw new InvalidArgumentException('The text file contains binary data.');
+        $type=$this->db->table('tdms_document_types')->where('name','Supporting document')->where('active',1)->get()->getRowArray();
+        if(!$type)$type=$this->db->table('tdms_document_types')->where('active',1)->orderBy('name')->get()->getRowArray();
+        if(!$type)throw new DomainException('Activate a document type before attaching files to requests.');
+        $directory=WRITEPATH.'tdms-archive'.DIRECTORY_SEPARATOR;
+        if(!is_dir($directory)&&!mkdir($directory,0750,true)&&!is_dir($directory))throw new DomainException('Archive storage could not be prepared.');
+        $key=bin2hex(random_bytes(24)).'.'.$extension;
+        if(!$file->move($directory,$key))throw new DomainException('An attachment could not be stored.');
+        $path=$directory.$key;
+        $status='extracted';$extracted='';$error=null;
+        try { $result=(new TdmsTextExtractor())->extract($path,$extension);$extracted=trim($result['text']);$status=$result['method']; }
+        catch(\Throwable $e) { $status='failed';$error=mb_substr($e->getMessage(),0,1000); }
+        $now=gmdate('Y-m-d H:i:s');$token=bin2hex(random_bytes(32));
+        $searchText=trim($original.' '.$subject.' '.$type['name'].' '.$extracted);
+        try {
+            $this->db->table('tdms_documents')->insert(['transaction_id'=>$transactionId,'direction'=>'incoming','document_type'=>$type['name'],'title'=>$original,'description'=>'Attachment submitted with transaction request.','original_name'=>$original,'storage_key'=>$key,'mime_type'=>$mime,'file_size'=>(int)$file->getSize(),'checksum'=>hash_file('sha256',$path),'search_text'=>mb_strcut($searchText,0,60000,'UTF-8'),'text_extraction_status'=>$status,'text_extraction_error'=>$error,'text_extracted_at'=>$now,'qr_token_hash'=>hash('sha256',$token),'uploaded_by'=>$actor,'created_at'=>$now,'route_status'=>'unrouted']);
+            $id=(int)$this->db->insertID();
+            $this->audit($actor,'document.transaction_attachment_added','document',$id,['transaction_id'=>$transactionId,'type'=>$type['name'],'extraction_status'=>$status]);
+            if(!$this->db->transStatus())throw new DomainException('Attachment metadata could not be saved.');
+        } catch (\Throwable $e) { @unlink($path); throw $e; }
+        return $path;
+    }
+
+    public function transaction(int $id): ?array { $row=$this->db->table('tdms_transactions t')->select('t.*,o.office_name,r.role_name')->join('offices o','o.id=t.office_id','left')->join('user_role r','r.id=t.assigned_role_id','left')->where('t.id',$id)->get()->getRowArray(); if(!$row)return null; $row['history']=$this->db->table('tdms_transaction_history')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); $row['documents']=$this->db->table('tdms_documents')->select('id,title,original_name,mime_type,file_size,text_extraction_status,text_extraction_error,created_at')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); return $row; }
 
     public function assignTransaction(int $id,int $officeId,int $roleId,int $actor): void
     {
