@@ -16,7 +16,7 @@ class TransactionDocumentService
     {
         $values = [];
         foreach ($this->db->table('tdms_settings')->get()->getResultArray() as $row) $values[$row['setting_key']] = $row['setting_value'];
-        return $values + ['transaction_prefix'=>'TRX-','transaction_next'=>'1','default_sla_days'=>'5','notification_channel'=>'email','otp_minutes'=>'10','archive_retention_years'=>'7','max_document_mb'=>'10'];
+        return $values + ['transaction_prefix'=>'TRX-','transaction_next'=>'1','default_sla_days'=>'5','notification_channel'=>'email','archive_retention_years'=>'7','max_document_mb'=>'10'];
     }
 
     public function requestTypes(bool $activeOnly = false): array { $builder=$this->db->table('tdms_request_types')->orderBy('name');if($activeOnly)$builder->where('active',1);return $builder->get()->getResultArray(); }
@@ -30,14 +30,13 @@ class TransactionDocumentService
             'transaction_next' => trim((string) ($input['transaction_next'] ?? '')),
             'default_sla_days' => trim((string) ($input['default_sla_days'] ?? '')),
             'notification_channel' => (string) ($input['notification_channel'] ?? ''),
-            'otp_minutes' => trim((string) ($input['otp_minutes'] ?? '')),
             'archive_retention_years' => trim((string) ($input['archive_retention_years'] ?? '')),
             'max_document_mb' => trim((string) ($input['max_document_mb'] ?? '')),
         ];
         if ($values['transaction_prefix'] === '' || mb_strlen($values['transaction_prefix']) > 20 || preg_match('/\A[A-Za-z0-9._-]+\z/', $values['transaction_prefix']) !== 1) throw new InvalidArgumentException('Use a 1–20 character transaction prefix with letters, numbers, period, underscore, or hyphen.');
-        foreach (['transaction_next'=>1,'default_sla_days'=>1,'otp_minutes'=>1,'archive_retention_years'=>1,'max_document_mb'=>1] as $key => $min) if (!ctype_digit($values[$key]) || (int)$values[$key] < $min || (int)$values[$key] > ($key === 'max_document_mb' ? 50 : 3650)) throw new InvalidArgumentException('Check transaction numbering, SLA, OTP, retention, and upload limit values.');
+        foreach (['transaction_next'=>1,'default_sla_days'=>1,'archive_retention_years'=>1,'max_document_mb'=>1] as $key => $min) if (!ctype_digit($values[$key]) || (int)$values[$key] < $min || (int)$values[$key] > ($key === 'max_document_mb' ? 50 : 3650)) throw new InvalidArgumentException('Check transaction numbering, SLA, retention, and upload limit values.');
         if ((int)$values['transaction_next'] < (int)$current['transaction_next']) throw new InvalidArgumentException('The next transaction number cannot be moved backwards.');
-        if (!in_array($values['notification_channel'], ['email','sms','both'], true)) throw new InvalidArgumentException('Choose email, SMS, or both for citizen notifications and document OTPs.');
+        if (!in_array($values['notification_channel'], ['email','sms','both'], true)) throw new InvalidArgumentException('Choose email, SMS, or both for citizen notifications.');
         $this->db->transStart();
         foreach ($values as $key => $value) {$exists=$this->db->table('tdms_settings')->where('setting_key',$key)->countAllResults();if($exists)$this->db->table('tdms_settings')->where('setting_key', $key)->update(['setting_value'=>$value,'updated_at'=>gmdate('Y-m-d H:i:s')]);else $this->db->table('tdms_settings')->insert(['setting_key'=>$key,'setting_value'=>$value,'updated_at'=>gmdate('Y-m-d H:i:s')]);}
         $this->db->transComplete();
@@ -51,14 +50,14 @@ class TransactionDocumentService
         if($this->db->table($table)->where('name',$name)->where('id !=',$id)->countAllResults()>0)throw new InvalidArgumentException('That type name already exists.');
         $old=$id>0?$this->db->table($table)->where('id',$id)->get()->getRowArray():null;if($id>0&&!$old)throw new InvalidArgumentException('Type not found.');
         $now=gmdate('Y-m-d H:i:s');$payload=['name'=>$name,'active'=>$active?1:0,'updated_at'=>$now];
-        if($id>0){$this->db->transStart();$this->db->table($table)->where('id',$id)->update($payload);if($old['name']!==$name){if($kind==='request')$this->db->table('tdms_transactions')->where('request_type',$old['name'])->update(['request_type'=>$name]);else{$this->db->table('tdms_documents')->where('document_type',$old['name'])->update(['document_type'=>$name]);$this->db->table('tdms_workflow_steps')->where('document_type',$old['name'])->update(['document_type'=>$name]);}}$idResult=$id;}else{$payload['created_at']=$now;$this->db->table($table)->insert($payload);$idResult=(int)$this->db->insertID();}
+        if($id>0){$this->db->transStart();$this->db->table($table)->where('id',$id)->update($payload);if($old['name']!==$name){if($kind==='request'){$this->db->table('tdms_transactions')->where('request_type',$old['name'])->update(['request_type'=>$name]);$this->db->table('tdms_workflow_steps')->where('request_type',$old['name'])->update(['request_type'=>$name]);}else{$this->db->table('tdms_documents')->where('document_type',$old['name'])->update(['document_type'=>$name]);$this->db->table('tdms_workflow_steps')->where('document_type',$old['name'])->update(['document_type'=>$name]);}}$idResult=$id;}else{$payload['created_at']=$now;$this->db->table($table)->insert($payload);$idResult=(int)$this->db->insertID();}
         $this->audit($actor,'type.'.$kind.'.saved',$kind.'_type',$idResult,['name'=>$name,'active'=>$active]);if($id>0){$this->db->transComplete();if(!$this->db->transStatus())throw new DomainException('Type could not be saved.');}return $idResult;
     }
 
     public function deleteType(string $kind,int $id,int $actor): string
     {
         $table=match($kind){'request'=>'tdms_request_types','document'=>'tdms_document_types',default=>throw new InvalidArgumentException('Unknown type catalog.')};$row=$this->db->table($table)->where('id',$id)->get()->getRowArray();if(!$row)throw new InvalidArgumentException('Type not found.');
-        $usage=$kind==='request'?$this->db->table('tdms_transactions')->where('request_type',$row['name'])->countAllResults():($this->db->table('tdms_documents')->where('document_type',$row['name'])->countAllResults()+$this->db->table('tdms_workflow_steps')->where('document_type',$row['name'])->countAllResults());
+        $usage=$kind==='request'?($this->db->table('tdms_transactions')->where('request_type',$row['name'])->countAllResults()+$this->db->table('tdms_workflow_steps')->where('request_type',$row['name'])->countAllResults()):($this->db->table('tdms_documents')->where('document_type',$row['name'])->countAllResults()+$this->db->table('tdms_workflow_steps')->where('document_type',$row['name'])->countAllResults());
         if($usage>0){$this->db->table($table)->where('id',$id)->update(['active'=>0,'updated_at'=>gmdate('Y-m-d H:i:s')]);$result='deactivated';}else{$this->db->table($table)->where('id',$id)->delete();$result='deleted';}
         $this->audit($actor,'type.'.$kind.'.'.$result,$kind.'_type',$id,['name'=>$row['name'],'usage'=>$usage]);return $result;
     }
@@ -197,11 +196,35 @@ class TransactionDocumentService
 
     public function documents(string $query='',int $limit=200): array
     {
-        $builder=$this->db->table('tdms_documents d')->select('d.*, t.transaction_number')->join('tdms_transactions t','t.id=d.transaction_id','left')->orderBy('d.created_at','DESC')->limit($limit);
+        $builder=$this->db->table('tdms_documents d')->select('d.*, t.transaction_number, t.request_type, t.subject AS transaction_subject')->join('tdms_transactions t','t.id=d.transaction_id','left')->orderBy('d.created_at','DESC')->limit($limit);
         if(trim($query)!=='')$builder->groupStart()->like('d.title',$query)->orLike('d.document_type',$query)->orLike('d.search_text',$query)->orLike('t.transaction_number',$query)->groupEnd();
         $rows=$builder->get()->getResultArray();
-        foreach($rows as &$row){$row['assigned_office']=null;$row['assigned_role']=null;if($row['route_status']!=='in_progress')continue;$steps=$this->db->table('tdms_workflow_steps')->select('tdms_workflow_steps.*,offices.office_name,user_role.role_name')->join('offices','offices.id=tdms_workflow_steps.office_id','left')->join('user_role','user_role.id=tdms_workflow_steps.role_id','left')->where('active',1)->groupStart()->where('document_type',null)->orWhere('document_type',$row['document_type'])->groupEnd()->orderBy('step_order')->get()->getResultArray();$current=$steps[(int)$row['route_step']]??null;if($current){$row['assigned_office']=$current['office_name'];$row['assigned_role']=$current['role_name'];}}
+        foreach($rows as &$row){$row['assigned_office']=null;$row['assigned_role']=null;$row['allow_approve']=0;$row['allow_reject']=0;if($row['route_status']==='unrouted')continue;if($row['route_status']!=='in_progress')continue;$steps=$this->matchingWorkflowSteps($row['request_type']!==null?(string)$row['request_type']:null,(string)$row['document_type'],true);$current=$steps[(int)$row['route_step']]??null;if($current){$row['assigned_office']=$current['office_name'];$row['assigned_role']=$current['role_name'];$row['allow_approve']=(int)$current['allow_approve'];$row['allow_reject']=(int)$current['allow_reject'];}}
         unset($row);return $rows;
+    }
+
+    public function documentDetails(int $id): ?array
+    {
+        $document=$this->db->table('tdms_documents d')->select('d.id,d.transaction_id,d.direction,d.document_type,d.title,d.description,d.original_name,d.mime_type,d.file_size,d.search_text,d.text_extraction_status,d.text_extraction_error,d.text_extracted_at,d.route_status,d.created_at,t.transaction_number,t.request_type,t.subject AS transaction_subject,t.citizen_name')
+            ->join('tdms_transactions t','t.id=d.transaction_id','left')->where('d.id',$id)->get()->getRowArray();
+        if(!$document)return null;
+        if($document['transaction_id']!==null){
+            $attachments=$this->db->table('tdms_documents')->select('id,title,original_name,document_type,mime_type,file_size,text_extraction_status,created_at')->where('transaction_id',$document['transaction_id'])->orderBy('created_at','ASC')->get()->getResultArray();
+        }else{
+            $attachments=[$this->db->table('tdms_documents')->select('id,title,original_name,document_type,mime_type,file_size,text_extraction_status,created_at')->where('id',$id)->get()->getRowArray()];
+        }
+        $document['attachments']=$attachments;
+        return $document;
+    }
+
+    private function matchingWorkflowSteps(?string $requestType, string $documentType, bool $withAssignments = false): array
+    {
+        $builder=$this->db->table('tdms_workflow_steps');
+        if($withAssignments)$builder->select('tdms_workflow_steps.*,offices.office_name,user_role.role_name')->join('offices','offices.id=tdms_workflow_steps.office_id','left')->join('user_role','user_role.id=tdms_workflow_steps.role_id','left');
+        $builder->where('active',1)->groupStart()->where('request_type',null);
+        if($requestType!==null)$builder->orWhere('request_type',$requestType);
+        $builder->groupEnd()->groupStart()->where('document_type',null)->orWhere('document_type',$documentType)->groupEnd()->orderBy('step_order');
+        return $builder->get()->getResultArray();
     }
 
     public function storeDocument(?int $transactionId, string $direction, string $type, string $title, string $description, int $actor, UploadedFile $file): array
@@ -266,37 +289,25 @@ class TransactionDocumentService
 
     public function saveWorkflow(array $data, int $actor): void
     {
-        $names=(array)($data['step_name']??[]); $offices=(array)($data['office_id']??[]); $roles=(array)($data['role_id']??[]); $types=(array)($data['document_type']??[]);
+        $names=(array)($data['step_name']??[]); $offices=(array)($data['office_id']??[]); $roles=(array)($data['role_id']??[]); $requestTypes=(array)($data['request_type']??[]); $documentTypes=(array)($data['document_type']??[]); $allowApprove=(array)($data['allow_approve']??[]); $allowReject=(array)($data['allow_reject']??[]);
         if(count($names)>30)throw new InvalidArgumentException('A workflow can have up to 30 steps.');
-        $this->db->transStart(); $this->db->table('tdms_workflow_steps')->delete(); $order=0;
-        foreach($names as $i=>$name){$name=trim((string)$name);if($name==='')continue;$order++;$office=(int)($offices[$i]??0);$role=(int)($roles[$i]??0);$type=trim((string)($types[$i]??''));$this->db->table('tdms_workflow_steps')->insert(['step_order'=>$order,'step_name'=>mb_substr($name,0,120),'office_id'=>$office?:null,'role_id'=>$role?:null,'document_type'=>$type!==''?mb_substr($type,0,100):null,'active'=>1,'created_at'=>gmdate('Y-m-d H:i:s')]);}
-        $this->audit($actor,'workflow.updated','workflow',null,['steps'=>$order]);$this->db->transComplete();if(!$this->db->transStatus())throw new DomainException('Workflow could not be saved.');
+        $existingRules=$this->db->table('tdms_workflow_steps')->select('request_type,document_type')->get()->getResultArray();
+        $existingRequestRules=array_column($existingRules,'request_type');$existingDocumentRules=array_column($existingRules,'document_type');
+        $normalized=[];
+        foreach($names as $i=>$name){$name=trim((string)$name);if($name==='')continue;if(mb_strlen($name)>120)throw new InvalidArgumentException('Step names must be 120 characters or fewer.');$requestType=trim((string)($requestTypes[$i]??''));$documentType=trim((string)($documentTypes[$i]??''));$approve=isset($allowApprove[$i])?(int)$allowApprove[$i]===1:true;$reject=isset($allowReject[$i])?(int)$allowReject[$i]===1:true;if(!$approve&&!$reject)throw new InvalidArgumentException('Each workflow step must allow Approve, Reject, or both.');if($requestType!==''&&$this->db->table('tdms_request_types')->where(['name'=>$requestType,'active'=>1])->countAllResults()!==1&&!in_array($requestType,$existingRequestRules,true))throw new InvalidArgumentException('Choose an active request type or preserve an existing configured rule.');if($documentType!==''&&$this->db->table('tdms_document_types')->where(['name'=>$documentType,'active'=>1])->countAllResults()!==1&&!in_array($documentType,$existingDocumentRules,true))throw new InvalidArgumentException('Choose an active document type or preserve an existing configured rule.');$normalized[]=['step_name'=>$name,'office_id'=>(int)($offices[$i]??0)?:null,'role_id'=>(int)($roles[$i]??0)?:null,'request_type'=>$requestType!==''?$requestType:null,'document_type'=>$documentType!==''?$documentType:null,'allow_approve'=>$approve?1:0,'allow_reject'=>$reject?1:0];}
+        $this->db->transStart(); $this->db->table('tdms_workflow_steps')->delete();
+        foreach($normalized as $order=>$step)$this->db->table('tdms_workflow_steps')->insert(['step_order'=>$order+1,'step_name'=>$step['step_name'],'office_id'=>$step['office_id'],'role_id'=>$step['role_id'],'request_type'=>$step['request_type'],'document_type'=>$step['document_type'],'allow_approve'=>$step['allow_approve'],'allow_reject'=>$step['allow_reject'],'active'=>1,'created_at'=>gmdate('Y-m-d H:i:s')]);
+        $this->audit($actor,'workflow.updated','workflow',null,['steps'=>count($normalized)]);$this->db->transComplete();if(!$this->db->transStatus())throw new DomainException('Workflow could not be saved.');
     }
 
     public function routeDocument(int $id, string $action, int $actor): void
     {
-        $doc=$this->db->table('tdms_documents')->where('id',$id)->get()->getRowArray();if(!$doc)throw new InvalidArgumentException('Document was not found.');
-        $steps=$this->db->table('tdms_workflow_steps')->where('active',1)->groupStart()->where('document_type',null)->orWhere('document_type',$doc['document_type'])->groupEnd()->orderBy('step_order')->get()->getResultArray();
+        $doc=$this->db->table('tdms_documents d')->select('d.*,t.request_type')->join('tdms_transactions t','t.id=d.transaction_id','left')->where('d.id',$id)->get()->getRowArray();if(!$doc)throw new InvalidArgumentException('Document was not found.');
+        $steps=$this->matchingWorkflowSteps($doc['request_type']!==null?(string)$doc['request_type']:null,(string)$doc['document_type']);
         if($action==='start'){if($steps===[])throw new DomainException('Configure at least one matching workflow step first.');$step=0;$status='in_progress';}
-        elseif($action==='approve'||$action==='reject'){$current=(int)$doc['route_step'];if(!isset($steps[$current]))throw new DomainException('There is no active workflow step for this document.');$assignment=$steps[$current];$staff=$this->db->table('users')->select('role,office_id')->where('id',$actor)->get()->getRowArray();if(!$staff)throw new DomainException('Staff account was not found.');if($assignment['role_id']!==null&&(int)$assignment['role_id']!==(int)$staff['role'])throw new DomainException('This workflow step is assigned to another role.');if($assignment['office_id']!==null&&(int)$assignment['office_id']!==(int)$staff['office_id'])throw new DomainException('This workflow step is assigned to another office.');if($action==='reject'){$step=$current;$status='rejected';}else{$step=$current+1;$status=$step>=count($steps)?'completed':'in_progress';}}
+        elseif($action==='approve'||$action==='reject'){$current=(int)$doc['route_step'];if(!isset($steps[$current]))throw new DomainException('There is no active workflow step for this document.');$assignment=$steps[$current];if((int)$assignment['allow_'.$action]!==1)throw new DomainException('This action is not enabled for the current workflow step.');$staff=$this->db->table('users')->select('role,office_id')->where('id',$actor)->get()->getRowArray();if(!$staff)throw new DomainException('Staff account was not found.');if($assignment['role_id']!==null&&(int)$assignment['role_id']!==(int)$staff['role'])throw new DomainException('This workflow step is assigned to another role.');if($assignment['office_id']!==null&&(int)$assignment['office_id']!==(int)$staff['office_id'])throw new DomainException('This workflow step is assigned to another office.');if($action==='reject'){$step=$current;$status='rejected';}else{$step=$current+1;$status=$step>=count($steps)?'completed':'in_progress';}}
         else throw new InvalidArgumentException('Choose a valid routing action.');
         $this->db->table('tdms_documents')->where('id',$id)->update(['route_step'=>$step,'route_status'=>$status,'updated_at'=>gmdate('Y-m-d H:i:s')]);$this->audit($actor,'document.routed','document',$id,['action'=>$action,'step'=>$step]);
-    }
-
-    public function requestOtp(int $id, int $actor, string $email, string $mobile): void
-    {
-        $doc=$this->db->table('tdms_documents')->where('id',$id)->get()->getRowArray();if(!$doc)throw new InvalidArgumentException('Document was not found.');
-        $email=trim($email);$mobile=trim($mobile);if($email!==''&&filter_var($email,FILTER_VALIDATE_EMAIL)===false)throw new InvalidArgumentException('Enter a valid OTP email address.');if($mobile!==''&&preg_match('/\A\+?[0-9]{7,18}\z/',$mobile)!==1)throw new InvalidArgumentException('Enter a valid OTP mobile number.');$channel=$this->settings()['notification_channel'];if(($channel==='email'&&$email==='')||($channel==='sms'&&$mobile==='')||($channel==='both'&&($email===''||$mobile==='')))throw new DomainException('Enter contact details for each configured notification channel.');
-        $otp=(string)random_int(100000,999999);$minutes=(int)$this->settings()['otp_minutes'];$this->db->table('tdms_documents')->where('id',$id)->update(['otp_hash'=>hash('sha256',$otp),'otp_expires_at'=>gmdate('Y-m-d H:i:s',time()+$minutes*60),'otp_attempts'=>0]);
-        $this->notify($email,$mobile,'Document download code','Your one-time download code is '.$otp.'. It expires in '.$minutes.' minutes.');$this->audit($actor,'document.otp_requested','document',$id,[]);
-    }
-
-    public function verifyOtp(int $id, string $otp, int $actor): ?array
-    {
-        $doc=$this->documentPath($id);if(!$doc)return null;$row=$doc['row'];
-        if(empty($row['otp_hash'])||empty($row['otp_expires_at'])||$row['otp_expires_at']<gmdate('Y-m-d H:i:s')||(int)$row['otp_attempts']>=5)return null;
-        if(!hash_equals($row['otp_hash'],hash('sha256',$otp))){$this->db->table('tdms_documents')->where('id',$id)->set('otp_attempts','otp_attempts+1',false)->update();return null;}
-        $this->db->table('tdms_documents')->where('id',$id)->update(['otp_hash'=>null,'otp_expires_at'=>null,'otp_attempts'=>0]);$this->audit($actor,'document.downloaded','document',$id,[]);return $doc;
     }
 
     public function verifyTransaction(string $token): ?array { if(strlen($token)!==64)return null;return $this->db->table('tdms_transactions')->select('transaction_number,request_type,subject,status,created_at,updated_at')->where('qr_token_hash',hash('sha256',$token))->get()->getRowArray() ?: null; }

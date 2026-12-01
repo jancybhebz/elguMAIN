@@ -332,8 +332,8 @@ $routes->group('transaction-documents', static function ($routes) {
     $routes->post('transactions/(:num)/assignment', 'TransactionDocumentController::assignTransaction/$1', ['filter'=>'tdmsPermission:transactions.manage']);
     $routes->get('documents', 'TransactionDocumentController::documents', ['filter'=>'tdmsPermission:documents.view']);
     $routes->post('documents', 'TransactionDocumentController::uploadDocument', ['filter'=>'tdmsPermission:documents.manage']);
-    $routes->post('documents/(:num)/otp', 'TransactionDocumentController::requestOtp/$1', ['filter'=>'tdmsPermission:documents.view']);
-    $routes->post('documents/(:num)/download', 'TransactionDocumentController::downloadDocument/$1', ['filter'=>'tdmsPermission:documents.view']);
+    $routes->get('documents/(:num)/view', 'TransactionDocumentController::documentView/$1', ['filter'=>'tdmsPermission:documents.view']);
+    $routes->get('documents/(:num)/file', 'TransactionDocumentController::documentFile/$1', ['filter'=>'tdmsPermission:documents.view']);
     $routes->post('documents/(:num)/reindex', 'TransactionDocumentController::reindexDocument/$1', ['filter'=>'tdmsPermission:documents.manage']);
     $routes->post('documents/(:num)/route', 'TransactionDocumentController::routeDocument/$1', ['filter'=>'tdmsPermission:documents.manage']);
     $routes->get('workflow', 'TransactionDocumentController::workflow', ['filter'=>'tdmsPermission:workflow.manage']);

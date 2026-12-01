@@ -1,3 +1,11 @@
+<?php
+$MenuCategory = is_array($MenuCategory ?? null) ? $MenuCategory : [];
+$user = is_array($user ?? null) ? $user : [];
+$SystemPreferences = is_array($SystemPreferences ?? null) ? $SystemPreferences : [];
+$segment = $segment ?? '';
+$subsegment = $subsegment ?? '';
+$sidebarRole = (int) ($user['role'] ?? session()->get('role') ?? 0);
+?>
 <nav id="sidebar" class="sidebar js-sidebar admin-sidebar" aria-label="Main navigation">
     <div class="sidebar-content js-simplebar">
         <a class="sidebar-brand admin-sidebar__brand" href="<?= base_url(); ?>">
@@ -10,7 +18,7 @@
                     <?= esc($mCategory['menu_category']); ?>
                 </li>
                 <?php
-                $Menu = getMenu($mCategory['menuCategoryID'], $user['role']);
+                $Menu = getMenu($mCategory['menuCategoryID'], $sidebarRole);
                 foreach ($Menu as $menu) :
                     if ($menu['parent'] == 0) :
                 ?>
@@ -21,7 +29,7 @@
                         </li>
                     <?php
                     else :
-                        $SubMenu =  getSubMenu($menu['menu_id'], $user['role']);
+                        $SubMenu =  getSubMenu($menu['menu_id'], $sidebarRole);
                     ?>
                         <li class="sidebar-item <?= ($segment == $menu['url']) ? 'active' : ''; ?>">
                             <a data-bs-target="#menu-<?= esc($menu['menu_id'], 'attr'); ?>" data-bs-toggle="collapse" class="sidebar-link collapsed" aria-expanded="<?= ($segment == $menu['url']) ? 'true' : 'false'; ?>">

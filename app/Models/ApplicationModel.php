@@ -373,13 +373,16 @@ class ApplicationModel extends Model
      */
     public function createUser($dataUser)
     {
+        $now = date('Y-m-d H:i:s');
+
         return $this->db->table('users')->insert([
             'fullname'    => $dataUser['inputFullname'],
             'username'    => $dataUser['inputUsername'],
             'password'    => password_hash($dataUser['inputPassword'], PASSWORD_DEFAULT),
             'role'        => $dataUser['inputRole'],
             'office_id'   => $dataUser['inputOffice'],
-            'created_at'  => date('Y-m-d H:i:s')
+            'created_at'  => $now,
+            'updated_at'  => $now,
         ]);
     }
 
@@ -406,6 +409,7 @@ class ApplicationModel extends Model
             'password'         => $password,
             'role'             => $dataUser['inputRole'],
             'office_id'        => $dataUser['inputOffice'],
+            'updated_at'       => date('Y-m-d H:i:s'),
         ], ['id' => $dataUser['userID']]);
     }
 
