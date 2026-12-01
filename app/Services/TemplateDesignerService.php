@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Services;
+
+use CodeIgniter\Database\BaseConnection;
+use DomainException;
+
+class TemplateDesignerService
+{
+    private BaseConnection $db;
+
+    public function __construct(?BaseConnection $db = null)
+    {
+        $this->db = $db ?? db_connect();
+    }
+
+    public function outputs(): array
+    {
+        $outputs = [
+            'fleet.trip-ticket' => ['module' => 'Fleet', 'name' => 'Trip ticket', 'format' => 'document', 'tokens' => ['trip_ticket_number','document_number','reference_number','status','vehicle','vehicle_code','plate_number','driver','driver_name','license_number','office','destination','purpose','passenger_count','passenger_names','departure_datetime','arrival_datetime','start_odometer','end_odometer','distance_travelled','remarks','verification_code','verification_url','prepared_by','approved_by','system_name','lgu_name','office_name','document_title']],
+            'fleet.fuel-slip' => ['module' => 'Fleet', 'name' => 'Fuel slip', 'format' => 'document', 'tokens' => ['fuel_reference_number','document_number','reference_number','status','vehicle','vehicle_code','plate_number','driver','driver_name','fuel_type','liters_issued','unit_cost','total_cost','vendor_name','receipt_number','odometer_reading','remarks','issued_at','verification_code','verification_url','prepared_by','approved_by','system_name','lgu_name','office_name','document_title']],
+            'treasury.form51' => ['module' => 'Treasury', 'name' => 'FORM-51 receipt', 'format' => 'document', 'tokens' => ['receipt_header','serial_number','payer_name','source','payment_method','cheque_reference','payment_reference','amount','collected_at','cashier']],
+            'waterworks.work-order' => ['module' => 'Waterworks', 'name' => 'Work order', 'format' => 'document', 'tokens' => ['request_number','status','account_number','consumer_name','service_address','contact_number','type_of_service','connection_type','meter_number','remarks','landmarks','work_schedule','date_completed'], 'collections' => ['payments' => ['or_no','payment_amount','remarks','created_at'], 'officers' => ['fullname','position']]],
+            'cims.certificate' => ['module' => 'CIMS', 'name' => 'Certificate', 'format' => 'document', 'tokens' => ['citizen_name','cid','purpose','certificate_no','issued_date','issuing_office','barangay']],
+            'cims.citizen-id' => ['module' => 'CIMS', 'name' => 'Citizen ID card', 'format' => 'document', 'tokens' => ['citizen_name','cid','birth_date','barangay','verification_status','issued_date','expiry_date','qr_data_uri','photo_data_uri','notice','system_name']],
+            'notification.tdms.received' => ['module' => 'Notifications', 'name' => 'Transaction received', 'format' => 'email', 'tokens' => ['transaction_number','subject','citizen_name','verification_url']],
+            'notification.tdms.updated' => ['module' => 'Notifications', 'name' => 'Transaction status update', 'format' => 'email', 'tokens' => ['transaction_number','subject','status']],
+            'notification.tdms.sms' => ['module' => 'Notifications', 'name' => 'Transaction SMS', 'format' => 'sms', 'tokens' => ['transaction_number','subject','status','verification_url']],
+            'notification.cims.email' => ['module' => 'Notifications', 'name' => 'CIMS notification email', 'format' => 'email', 'tokens' => ['subject','body']],
+        ];
+        if ($this->db->tableExists('cims_certificate_types')) {
+            foreach ($this->db->table('cims_certificate_types')->select('code,title')->get()->getResultArray() as $type) {
+                $outputs['cims.certificate.'.strtolower((string)$type['code'])] = ['module'=>'CIMS','name'=>'Certificate · '.$type['title'],'format'=>'document','tokens'=>['citizen_name','cid','purpose','certificate_no','issued_date','issuing_office','barangay']];
+            }
+        }
+        return $outputs;
+    }
+
+    public function ensureDefaults(): void
+    {
+        if (! $this->db->tableExists('document_templates')) return;
+        $this->importFleetTemplates();
+        foreach ($this->outputs() as $code => $output) {
+            if ($this->db->table('document_templates')->where('template_code', $code)->countAllResults() > 0) continue;
+            [$html, $css] = $this->defaultContent($code);
+            if (str_starts_with($code,'cims.certificate.') && $this->db->tableExists('cims_certificate_types')) {
+                $type=$this->db->table('cims_certificate_types')->where('code',substr($code,strlen('cims.certificate.')))->get()->getRowArray();
+                if($type && trim((string)($type['template_html']??''))!=='')$html=(string)$type['template_html'];
+            }
+            $this->db->table('document_templates')->insert(['template_code'=>$code,'module_name'=>$output['module'],'template_name'=>$output['name'],'template_format'=>$output['format'],'content_html'=>$html,'content_css'=>$css,'active'=>1,'created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')]);
+        }
+    }
+
+    public function templates(): array
+    {
+        $this->ensureDefaults();
+        return $this->db->table('document_templates')->orderBy('module_name')->orderBy('template_name')->get()->getResultArray();
+    }
+
+    public function template(int $id): ?array
+    {
+        return $this->db->table('document_templates')->where('id', $id)->get()->getRowArray() ?: null;
+    }
+
+    public function save(array $data, int $id = 0): int
+    {
+        $code = trim((string)($data['template_code'] ?? ''));
+        $output = $this->outputs()[$code] ?? null;
+        $name = trim((string)($data['template_name'] ?? ''));
+        $html = (string)($data['content_html'] ?? '');
+        $css = (string)($data['content_css'] ?? '');
+        if (! $output || $name === '' || mb_strlen($name) > 120 || mb_strlen($html) > 100000 || mb_strlen($css) > 40000) throw new DomainException('Choose a supported output and enter a template name and content within the size limits.');
+        $this->validateContent($html, $css, $output);
+        $row = ['template_code'=>$code,'module_name'=>$output['module'],'template_name'=>$name,'template_format'=>$output['format'],'content_html'=>$html,'content_css'=>$css,'active'=>isset($data['active']) && $data['active'] !== '0' ? 1 : 0,'updated_at'=>gmdate('Y-m-d H:i:s')];
+        if ($id > 0) {
+            if ($this->template($id) === null) throw new DomainException('Template not found.');
+            $this->db->table('document_templates')->where('id',$id)->update($row);
+            if($row['active'])$this->db->table('document_templates')->where('template_code',$code)->where('id !=',$id)->update(['active'=>0]);
+            return $id;
+        }
+        $row['created_at'] = gmdate('Y-m-d H:i:s');
+        $this->db->table('document_templates')->insert($row);
+        $newId=(int)$this->db->insertID();
+        if($row['active'])$this->db->table('document_templates')->where('template_code',$code)->where('id !=',$newId)->update(['active'=>0]);
+        return $newId;
+    }
+
+    public function delete(int $id): void
+    {
+        $template = $this->template($id);
+        if ($template === null) throw new DomainException('Template not found.');
+        $code=(string)$template['template_code'];
+        $this->db->table('document_templates')->where('id',$id)->delete();
+        if($this->db->table('document_templates')->where('template_code',$code)->countAllResults()===0){$output=$this->outputs()[$code]??null;if($output){$default=$this->defaultContent($code);$this->db->table('document_templates')->insert(['template_code'=>$code,'module_name'=>$output['module'],'template_name'=>$output['name'],'template_format'=>$output['format'],'content_html'=>$default[0],'content_css'=>$default[1],'active'=>1,'created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')]);}}
+    }
+
+    public function render(string $code, array $tokens, string $fallback = '', string $fallbackCss = ''): array
+    {
+        $this->ensureDefaults();
+        $row = $this->db->table('document_templates')->where(['template_code'=>$code,'active'=>1])->orderBy('updated_at','DESC')->orderBy('id','DESC')->get()->getRowArray();
+        $defaults=$this->defaultContent($code);
+        $html = (string)($row['content_html'] ?? ($fallback!==''?$fallback:$defaults[0]));
+        $css = (string)($row['content_css'] ?? ($fallbackCss!==''?$fallbackCss:$defaults[1]));
+        $html = $this->renderPartials($html, $tokens);
+        foreach ($tokens as $key => $value) if (!is_array($value)) $html = str_replace('{{'.$key.'}}', esc((string)$value), $html);
+        return ['html'=>$html,'css'=>$css,'tokens'=>$tokens];
+    }
+
+    public function renderMessage(string $code, array $tokens, string $fallback): string
+    {
+        $this->ensureDefaults();
+        $row=$this->db->table('document_templates')->where(['template_code'=>$code,'active'=>1])->orderBy('updated_at','DESC')->orderBy('id','DESC')->get()->getRowArray();
+        $source=(string)($row['content_html']??$fallback);
+        foreach($tokens as $key=>$value) if(!is_array($value)) $source=str_replace('{{'.$key.'}}',(string)$value,$source);
+        return trim(strip_tags($source));
+    }
+
+    public function renderEmail(string $code, array $tokens, string $fallback): string
+    {
+        $rendered=$this->render($code,$tokens,$fallback);
+        return '<!doctype html><html><head><meta charset="utf-8"><style>'.$rendered['css'].'</style></head><body>'.$rendered['html'].'</body></html>';
+    }
+
+    private function validateContent(string $html, string $css, array $output): void
+    {
+        if (preg_match('/<\s*(script|iframe|object|embed|form|svg|style|link|meta|base)\b|\son[a-z]+\s*=|javascript\s*:/i', $html.$css) || preg_match('/@import|url\s*\(|expression\s*\(|behavior\s*:/i',$html.$css) || preg_match('/(?:href|src|srcset)\s*=\s*[\'\"]\s*(?:https?:|\/\/|data:)/i',$html)) throw new DomainException('Scripts, embedded content, event handlers, external assets, and unsafe URLs are not allowed.');
+        preg_match_all('/\{\{\s*([#\/]?)([a-zA-Z0-9_]+)\s*\}\}/', $html.$css, $matches, PREG_SET_ORDER);
+        $allowed=$output['tokens'];
+        foreach($output['collections']??[] as $collection=>$fields){$allowed[]=$collection;foreach($fields as $field)$allowed[]=$field;}
+        foreach($matches as $match) if(!in_array($match[2],$allowed,true)) throw new DomainException('Unsupported template token: '.$match[2]);
+    }
+
+    private function renderPartials(string $html, array $tokens): string
+    {
+        for($pass=0;$pass<5;$pass++){
+            $before=$html;
+            $html=preg_replace_callback('/\{\{#([a-zA-Z0-9_]+)\}\}(.*?)\{\{\/\1\}\}/s',function($m)use($tokens){$rows=$tokens[$m[1]]??[];if(!is_array($rows))return ''; $out='';foreach($rows as $row){$part=$m[2];foreach((array)$row as $key=>$value)$part=str_replace('{{'.$key.'}}',esc((string)$value),$part);$out.=$part;}return $out;},$html)??$html;
+            if($before===$html)break;
+        }
+        return $html;
+    }
+
+    private function defaultContent(string $code): array
+    {
+        $html=match($code){
+            'fleet.trip-ticket'=>'<h1>Trip Ticket</h1><p>{{lgu_name}} · {{office_name}}</p><table><tr><th>Ticket</th><td>{{trip_ticket_number}}</td></tr><tr><th>Status</th><td>{{status}}</td></tr><tr><th>Vehicle / Driver</th><td>{{vehicle}} · {{driver_name}}</td></tr><tr><th>Destination / purpose</th><td>{{destination}} · {{purpose}}</td></tr><tr><th>Passengers</th><td>{{passenger_count}} · {{passenger_names}}</td></tr><tr><th>Departure / arrival</th><td>{{departure_datetime}} · {{arrival_datetime}}</td></tr></table><p>Remarks: {{remarks}}</p><p>Verify: {{verification_url}}</p>',
+            'fleet.fuel-slip'=>'<h1>Fuel Slip</h1><p>{{lgu_name}} · {{office_name}}</p><table><tr><th>Reference</th><td>{{fuel_reference_number}}</td></tr><tr><th>Vehicle / driver</th><td>{{vehicle}} · {{driver_name}}</td></tr><tr><th>Fuel</th><td>{{fuel_type}} · {{liters_issued}} L</td></tr><tr><th>Total</th><td>{{total_cost}}</td></tr><tr><th>Vendor / receipt</th><td>{{vendor_name}} · {{receipt_number}}</td></tr></table><p>Verify: {{verification_url}}</p>',
+            'treasury.form51'=>'<h1>{{receipt_header}}</h1><p>FORM-51 · Official receipt · No. {{serial_number}}</p><p>Received from: {{payer_name}}</p><p>For: {{source}}</p><p>Method: {{payment_method}}</p><p>Amount: ₱{{amount}}</p><p>Date: {{collected_at}}</p><p>Cashier: {{cashier}}</p>',
+            'waterworks.work-order'=>'<h1>Waterworks Work Order</h1><p>Request: {{request_number}} · {{status}}</p><p>Consumer: {{consumer_name}} · {{account_number}}</p><p>Address: {{service_address}}</p><p>Service: {{type_of_service}}</p><p>{{remarks}}</p><h2>Payments</h2>{{#payments}}<p>{{or_no}} · ₱{{payment_amount}} · {{created_at}} {{remarks}}</p>{{/payments}}<h2>Officers</h2>{{#officers}}<p>{{fullname}} · {{position}}</p>{{/officers}}',
+            'cims.certificate'=>'<h1>Certification</h1><p>This certifies that {{citizen_name}} ({{cid}}) {{purpose}}.</p><p>Issued {{issued_date}} by {{issuing_office}}.</p><p>Barangay: {{barangay}} · Certificate no. {{certificate_no}}</p>',
+            'cims.citizen-id'=>'<article class="citizen-template"><header><strong>{{system_name}}</strong><h1>Citizen Identification Card</h1></header><section><img class="citizen-template-photo" src="{{photo_data_uri}}" alt="Citizen photo"><div><strong>{{citizen_name}}</strong><p>Citizen ID: {{cid}}</p><p>Birth date: {{birth_date}}</p><p>Barangay: {{barangay}}</p><p>Status: {{verification_status}}</p><p>Issued: {{issued_date}} · {{expiry_date}}</p></div><img class="citizen-template-qr" src="{{qr_data_uri}}" alt="Citizen QR code"></section><footer>{{notice}}</footer></article>',
+            'notification.tdms.received'=>'Your request "{{subject}}" was received. Track it at {{verification_url}}',
+            'notification.tdms.updated'=>'The status of your request "{{subject}}" is now {{status}}.',
+            'notification.tdms.sms'=>'{{transaction_number}}: {{subject}} is now {{status}}.',
+            'notification.cims.email'=>'{{body}}',
+            default=>'{{body}}',
+        };
+        $css='body{font-family:Arial,sans-serif;color:#1f2937;font-size:12px;margin:24px}h1{text-align:center;font-size:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #6b7280;padding:7px;text-align:left}th{width:30%}@media print{body{margin:0}}';
+        if($code==='cims.citizen-id')$css='.citizen-template{font-family:Arial,sans-serif;color:#183b36;border:1px solid #b8cbc6;padding:5mm;box-sizing:border-box}.citizen-template header{text-align:center;border-bottom:1px solid #b8cbc6;padding-bottom:3mm}.citizen-template h1{font-size:14pt;margin:2mm}.citizen-template section{display:flex;align-items:center;gap:4mm;padding:3mm 0}.citizen-template-photo{width:22mm;height:28mm;object-fit:cover;border:1px solid #b8cbc6}.citizen-template-qr{width:22mm;height:22mm}.citizen-template p{margin:1mm 0;font-size:8pt}.citizen-template footer{font-size:6.5pt;border-top:1px solid #b8cbc6;padding-top:2mm}';
+        return [$html,$css];
+    }
+
+    private function importFleetTemplates(): void
+    {
+        if(!$this->db->tableExists('fleet_print_templates'))return;
+        foreach(['FLEET_TRIP_TICKET'=>'fleet.trip-ticket','FLEET_FUEL_SLIP'=>'fleet.fuel-slip'] as $old=>$code){
+            $row=$this->db->table('fleet_print_templates')->where('template_code',$old)->get()->getRowArray();
+            if(!$row)continue;
+            $combined=(string)($row['header_html']??'').(string)($row['body_html']??'').(string)($row['footer_html']??'');
+            if($this->db->table('document_templates')->where('template_code',$code)->countAllResults()===0){$output=$this->outputs()[$code];$this->db->table('document_templates')->insert(['template_code'=>$code,'module_name'=>$output['module'],'template_name'=>$output['name'],'template_format'=>'document','content_html'=>$combined,'content_css'=>(string)($row['css']??''),'active'=>1,'created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s')]);}
+        }
+    }
+}

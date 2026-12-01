@@ -22,7 +22,7 @@ class SmtpDeliveryService
         return ['access_token' => $token->getToken(), 'refresh_token' => (string) $token->getRefreshToken(), 'expires' => $token->getExpires()];
     }
 
-    public function send(array $settings, string $to, string $subject, string $body): void
+    public function send(array $settings, string $to, string $subject, string $body, bool $html = false): void
     {
         $mail = new PHPMailer(true);
         $mail->isSMTP();
@@ -49,6 +49,7 @@ class SmtpDeliveryService
         $mail->setFrom((string) $settings['from_email'], (string) $settings['from_name']);
         $mail->addAddress($to);
         $mail->Subject = $subject;
+        if ($html) $mail->isHTML(true);
         $mail->Body = $body;
         $mail->send();
     }

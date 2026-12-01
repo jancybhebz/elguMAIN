@@ -789,18 +789,16 @@ class FleetService
     }
 
     private function render_print_document($template_code, $category, $title, $tokens, $fallback) {
-        $template = $this -> get_active_print_template($template_code, $category);
-        $source = $template ? $template : $fallback;
-        foreach (array('header_html','body_html','footer_html','css') as $key) {
-            if (!isset($source[$key]) || trim((string) $source[$key]) === '') {
-                $source[$key] = isset($fallback[$key]) ? $fallback[$key] : '';
-            }
-        }
+        $sharedCode = $template_code === 'FLEET_TRIP_TICKET' ? 'fleet.trip-ticket' : 'fleet.fuel-slip';
+        $legacy = $this -> get_active_print_template($template_code, $category) ?: $fallback;
+        $legacyHtml = (string)($legacy['header_html'] ?? '').(string)($legacy['body_html'] ?? '').(string)($legacy['footer_html'] ?? '');
+        $rendered = (new \App\Services\TemplateDesignerService())->render($sharedCode, $tokens, $legacyHtml, (string)($legacy['css'] ?? ''));
+        $source = $legacy;
         return array(
             'title' => $title,
             'template' => $source,
-            'css' => $this -> replace_template_tokens($source['css'], $tokens),
-            'html' => $this -> replace_template_tokens($source['header_html'].$source['body_html'].$source['footer_html'], $tokens),
+            'css' => $rendered['css'],
+            'html' => $rendered['html'],
             'tokens' => $tokens
         );
     }

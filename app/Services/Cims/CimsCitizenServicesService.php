@@ -52,6 +52,10 @@ class CimsCitizenServicesService
             ]);
             $id = (int) $this->db->insertID();
         }
+        $designer=new \App\Services\TemplateDesignerService($this->db);
+        $designer->ensureDefaults();
+        $shared=$this->db->table('document_templates')->where('template_code','cims.certificate.'.$code)->orderBy('id','DESC')->get()->getRowArray();
+        if($shared!==null)$designer->save(['template_code'=>'cims.certificate.'.$code,'template_name'=>$shared['template_name'],'content_html'=>$template,'content_css'=>$shared['content_css'],'active'=>(string)$shared['active']],(int)$shared['id']);
         $this->audit->record($actorId, 'certificate.type_configured', 'certificate_type', $id, ['template_version' => $existing === null ? 1 : (int) $existing['template_version'] + 1, 'active' => (bool) ! empty($input['activate'])]);
         return $id;
     }
@@ -66,7 +70,9 @@ class CimsCitizenServicesService
         if ($activeOnly) {
             $builder->where('active', 1);
         }
-        return $builder->get()->getResultArray();
+        $rows=$builder->get()->getResultArray();
+        if(!$activeOnly&&$this->db->tableExists('document_templates'))foreach($rows as &$row){$shared=$this->db->table('document_templates')->where(['template_code'=>'cims.certificate.'.$row['code'],'active'=>1])->orderBy('id','DESC')->get()->getRowArray();if($shared)$row['template_html']=$shared['content_html'];}
+        return $rows;
     }
 
     public function requestCertificate(int $userId, int $citizenId, int $typeId, string $purpose): int
@@ -511,10 +517,10 @@ class CimsCitizenServicesService
             '{{issued_date}}' => date('F j, Y', strtotime($issuedAt)), '{{issuing_office}}' => $type['issuing_office'],
             '{{barangay}}' => (string) ($citizen['barangay'] ?? 'Municipality of Paete'),
         ];
-        foreach ($replacements as $placeholder => $value) {
-            $template = str_replace($placeholder, esc((string) $value), $template);
-        }
-        return $template;
+        $tokens=[];
+        foreach($replacements as $placeholder=>$value)$tokens[trim($placeholder,'{}')]=$value;
+        $rendered=(new \App\Services\TemplateDesignerService())->render('cims.certificate.'.strtolower((string)$type['code']),$tokens,$template);
+        return '<style>'.$rendered['css'].'</style>'.$rendered['html'];
     }
 
     private function sanitizeTemplate(string $html): string

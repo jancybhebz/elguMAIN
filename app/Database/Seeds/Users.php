@@ -25,6 +25,7 @@ class Users extends Seeder
                 'users' => $this->menu($categories['Settings'], 'Users', 'users', 'user'),
                 'menu-management' => $this->menu($categories['Settings'], 'Menu Management', 'menu-management', 'command'),
                 'system-preferences' => $this->menu($categories['Settings'], 'System Preferences', 'system-preferences', 'sliders'),
+                'template-designer' => $this->menu($categories['Settings'], 'Template Designer', 'template-designer', 'file-text'),
                 'waterworks' => $this->menu($categories['Waterworks'], 'Waterworks', 'waterworks', 'droplet'),
             ];
 

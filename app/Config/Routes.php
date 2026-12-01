@@ -120,6 +120,10 @@ $routes->group('waterworks', static function ($routes) {
     $routes->post('requests/(:num)/engineer/reject', 'WaterworksController::decideRequest/$1/engineer/reject', ['filter' => 'waterworksPermission:requests.review.engineer']);
     $routes->post('requests/(:num)/payment', 'WaterworksController::workOrderPayment/$1', ['filter' => 'waterworksPermission:payments.manage']);
     $routes->get('ledger', 'WaterworksController::ledger', ['filter' => 'waterworksPermission:billing.view']);
+    $routes->post('billing-batches', 'WaterworksController::generateBillingBatch', ['filter' => 'waterworksPermission:billing.manage']);
+    $routes->get('billing-batches/(:num)/skipped', 'WaterworksController::skippedBillingBatchAccounts/$1', ['filter' => 'waterworksPermission:billing.view']);
+    $routes->get('billing-batches/(:num)/accounts', 'WaterworksController::searchBillingBatchAccounts/$1', ['filter' => 'waterworksPermission:billing.manage']);
+    $routes->post('billing-batches/(:num)/readings', 'WaterworksController::replaceBatchReading/$1', ['filter' => 'waterworksPermission:billing.manage']);
     $routes->post('ledger/readings/preview', 'WaterworksController::previewReading', ['filter' => 'waterworksPermission:billing.manage']);
     $routes->post('ledger/readings', 'WaterworksController::postReading', ['filter' => 'waterworksPermission:billing.manage']);
     $routes->post('payments/(:num)', 'WaterworksController::postPayment/$1', ['filter' => 'waterworksPermission:payments.manage']);
@@ -317,6 +321,11 @@ $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($
     $routes->post('tdms/request-types/(:num)/delete', 'Settings::deleteTdmsType/request/$1');
     $routes->post('tdms/document-types/save', 'Settings::saveTdmsType/document');
     $routes->post('tdms/document-types/(:num)/delete', 'Settings::deleteTdmsType/document/$1');
+});
+$routes->group('template-designer', ['filter' => 'isAdmin'], static function ($routes) {
+    $routes->get('/', 'TemplateDesignerController::index');
+    $routes->post('save', 'TemplateDesignerController::save');
+    $routes->post('delete/(:num)', 'TemplateDesignerController::delete/$1');
 });
 $routes->get('transactions/verify/(:segment)', 'TransactionDocumentController::verifyTransaction/$1');
 $routes->get('documents/verify/(:segment)', 'TransactionDocumentController::verifyDocument/$1');

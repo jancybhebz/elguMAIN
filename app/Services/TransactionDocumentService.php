@@ -113,7 +113,7 @@ class TransactionDocumentService
             if (!$this->db->transStatus()) throw new DomainException('Transaction could not be created.');
             $this->db->transCommit();
         } catch(Throwable $e) { $this->db->transRollback(); foreach ($storedFiles as $storedPath) @unlink($storedPath); throw $e; }
-        $this->notify($email,$mobile,'Transaction '.$transactionNumber.' received','Your request "'.$subject.'" was received. Track it at '.site_url('transactions/verify/'.$token));
+        $this->notify($email,$mobile,'Transaction '.$transactionNumber.' received','Your request "'.$subject.'" was received. Track it at '.site_url('transactions/verify/'.$token),['template'=>'received','transaction_number'=>$transactionNumber,'subject'=>$subject,'citizen_name'=>$name,'verification_url'=>site_url('transactions/verify/'.$token)]);
         return ['id'=>$id,'number'=>$transactionNumber,'token'=>$token];
     }
 
@@ -186,12 +186,12 @@ class TransactionDocumentService
         $this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$id,'status'=>$status,'remarks'=>trim($remarks),'actor_id'=>$actor,'created_at'=>$now]);
         $this->audit($actor,'transaction.status_changed','transaction',$id,['status'=>$status]); $this->db->transComplete();
         if(!$this->db->transStatus())throw new DomainException('Status update could not be saved.');
-        $this->notify((string)$row['citizen_email'],(string)$row['citizen_mobile'],'Transaction '.$row['transaction_number'].' updated','The status of your request "'.$row['subject'].'" is now '.str_replace('_',' ',$status).'.');
+        $this->notify((string)$row['citizen_email'],(string)$row['citizen_mobile'],'Transaction '.$row['transaction_number'].' updated','The status of your request "'.$row['subject'].'" is now '.str_replace('_',' ',$status).'.',['template'=>'updated','transaction_number'=>$row['transaction_number'],'subject'=>$row['subject'],'status'=>str_replace('_',' ',$status)]);
     }
 
     public function bulkUpdateStatus(array $ids,string $status,int $actor): int
     {
-        if(!in_array($status,['in_review','pending_information','approved','completed','rejected'],true))throw new InvalidArgumentException('Choose a valid bulk status.');$ids=array_values(array_unique(array_filter(array_map('intval',$ids),static fn($id)=>$id>0)));if($ids===[]||count($ids)>100)throw new InvalidArgumentException('Select between 1 and 100 requests.');$rows=$this->db->table('tdms_transactions')->whereIn('id',$ids)->get()->getResultArray();if(count($rows)!==count($ids))throw new InvalidArgumentException('One or more selected transactions were not found.');$now=gmdate('Y-m-d H:i:s');$this->db->transStart();foreach($rows as $row){$this->db->table('tdms_transactions')->where('id',$row['id'])->update(['status'=>$status,'updated_at'=>$now]);$this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$row['id'],'status'=>$status,'remarks'=>'Bulk status update.','actor_id'=>$actor,'created_at'=>$now]);$this->audit($actor,'transaction.bulk_status_changed','transaction',(int)$row['id'],['status'=>$status]);}$this->db->transComplete();if(!$this->db->transStatus())throw new DomainException('Bulk status update could not be saved.');foreach($rows as $row)$this->notify((string)$row['citizen_email'],(string)$row['citizen_mobile'],'Transaction '.$row['transaction_number'].' updated','The status of your request "'.$row['subject'].'" is now '.str_replace('_',' ',$status).'.');return count($rows);
+        if(!in_array($status,['in_review','pending_information','approved','completed','rejected'],true))throw new InvalidArgumentException('Choose a valid bulk status.');$ids=array_values(array_unique(array_filter(array_map('intval',$ids),static fn($id)=>$id>0)));if($ids===[]||count($ids)>100)throw new InvalidArgumentException('Select between 1 and 100 requests.');$rows=$this->db->table('tdms_transactions')->whereIn('id',$ids)->get()->getResultArray();if(count($rows)!==count($ids))throw new InvalidArgumentException('One or more selected transactions were not found.');$now=gmdate('Y-m-d H:i:s');$this->db->transStart();foreach($rows as $row){$this->db->table('tdms_transactions')->where('id',$row['id'])->update(['status'=>$status,'updated_at'=>$now]);$this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$row['id'],'status'=>$status,'remarks'=>'Bulk status update.','actor_id'=>$actor,'created_at'=>$now]);$this->audit($actor,'transaction.bulk_status_changed','transaction',(int)$row['id'],['status'=>$status]);}$this->db->transComplete();if(!$this->db->transStatus())throw new DomainException('Bulk status update could not be saved.');foreach($rows as $row)$this->notify((string)$row['citizen_email'],(string)$row['citizen_mobile'],'Transaction '.$row['transaction_number'].' updated','The status of your request "'.$row['subject'].'" is now '.str_replace('_',' ',$status).'.',['template'=>'updated','transaction_number'=>$row['transaction_number'],'subject'=>$row['subject'],'status'=>str_replace('_',' ',$status)]);return count($rows);
     }
 
     public function documents(string $query='',int $limit=200): array
@@ -321,10 +321,11 @@ class TransactionDocumentService
 
     public function audit(?int $actor,string $action,string $type,?int $id,array $details): void { $this->db->table('tdms_audit_logs')->insert(['actor_id'=>$actor,'action'=>$action,'subject_type'=>$type,'subject_id'=>$id,'details_json'=>json_encode($details,JSON_UNESCAPED_SLASHES),'created_at'=>gmdate('Y-m-d H:i:s')]); }
 
-    private function notify(string $email,string $mobile,string $subject,string $message): void
+    private function notify(string $email,string $mobile,string $subject,string $message,array $tokens=[]): void
     {
         $channel=$this->settings()['notification_channel'];$store=new SystemMessagingSettings();
-        if(in_array($channel,['email','both'],true)&&$email!=='')try{$settings=$store->get('email');if(!empty($settings['provider']))(new SmtpDeliveryService())->send($settings,$email,$subject,$message);}catch(Throwable $e){log_message('error','TDMS email delivery failed: {error}',['error'=>$e->getMessage()]);}
-        if(in_array($channel,['sms','both'],true)&&$mobile!=='')try{$settings=$store->get('sms');if(!empty($settings['provider']))(new HuaweiSmsGateway())->send($settings,$mobile,$subject.': '.$message);}catch(Throwable $e){log_message('error','TDMS SMS delivery failed: {error}',['error'=>$e->getMessage()]);}
+        $designer=new \App\Services\TemplateDesignerService();$isReceived=($tokens['template']??'')==='received';$emailCode=$isReceived?'notification.tdms.received':'notification.tdms.updated';unset($tokens['template']);
+        if(in_array($channel,['email','both'],true)&&$email!=='')try{$settings=$store->get('email');if(!empty($settings['provider']))(new SmtpDeliveryService())->send($settings,$email,$subject,$designer->renderEmail($emailCode,$tokens,$subject."\n\n".$message),true);}catch(Throwable $e){log_message('error','TDMS email delivery failed: {error}',['error'=>$e->getMessage()]);}
+        if(in_array($channel,['sms','both'],true)&&$mobile!=='')try{$settings=$store->get('sms');if(!empty($settings['provider']))(new HuaweiSmsGateway())->send($settings,$mobile,$designer->renderMessage('notification.tdms.sms',$tokens,$subject.': '.$message));}catch(Throwable $e){log_message('error','TDMS SMS delivery failed: {error}',['error'=>$e->getMessage()]);}
     }
 }

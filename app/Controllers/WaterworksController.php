@@ -66,9 +66,47 @@ class WaterworksController extends BaseController
     public function ledger()
     {
         $account = trim((string) $this->request->getGet('account_number'));
-        if ($account === '') return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => null, 'preview' => null, 'suggestedPeriod' => '']);
-        try { return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => $this->waterworks->ledger($account), 'preview' => null, 'suggestedPeriod' => $this->waterworks->suggestedPeriod($account)]); }
-        catch (Throwable $e) { $this->flash($e); return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => null, 'preview' => null, 'suggestedPeriod' => '']); }
+        $data = [
+            'batches' => $this->waterworks->billingBatches(), 'areas' => $this->waterworks->areas(),
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+        ];
+        if ($account === '') return $this->page('waterworks/ledger', 'Billing and ledger', array_merge($data, ['customer' => null, 'preview' => null, 'suggestedPeriod' => '']));
+        try { return $this->page('waterworks/ledger', 'Billing and ledger', array_merge($data, ['customer' => $this->waterworks->ledger($account), 'preview' => null, 'suggestedPeriod' => $this->waterworks->suggestedPeriod($account)])); }
+        catch (Throwable $e) { $this->flash($e); return $this->page('waterworks/ledger', 'Billing and ledger', array_merge($data, ['customer' => null, 'preview' => null, 'suggestedPeriod' => ''])); }
+    }
+
+    public function generateBillingBatch()
+    {
+        try {
+            $result = $this->waterworks->generateBillingBatch(
+                trim((string) $this->request->getPost('cycle_from')), trim((string) $this->request->getPost('cycle_to')),
+                (int) $this->request->getPost('barangay_id'), (int) $this->request->getPost('area_id'), $this->actor()
+            );
+            $this->session->setFlashdata('notif_success', 'Batch billing generated: ' . $result['generated'] . ' bills, ' . $result['skipped'] . ' accounts skipped.');
+        } catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/ledger'));
+    }
+
+    public function searchBillingBatchAccounts(int $batchId)
+    {
+        return $this->response->setJSON(['results' => $this->waterworks->searchBillingBatchAccounts($batchId, (string) $this->request->getGet('q'))]);
+    }
+
+    public function skippedBillingBatchAccounts(int $batchId)
+    {
+        return $this->response->setJSON(['results' => $this->waterworks->skippedBillingBatchAccounts($batchId)]);
+    }
+
+    public function replaceBatchReading(int $batchId)
+    {
+        $account = trim((string) $this->request->getPost('account_number'));
+        try {
+            $meter = $this->request->getPost('reading_meter');
+            if (! is_numeric($meter)) throw new \InvalidArgumentException('Enter a valid meter reading.');
+            $this->waterworks->replaceBatchReading($batchId, $account, (float) $meter, $this->actor());
+            $this->session->setFlashdata('notif_success', 'Batch bill reading updated.');
+        } catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/ledger'));
     }
     public function previewReading()
     {
@@ -160,7 +198,11 @@ class WaterworksController extends BaseController
     public function printWorkOrder(int $id)
     {
         $workOrder = $this->waterworks->workOrder($id);
-        return $workOrder === null || ! in_array($workOrder['status'], ['ready', 'finished'], true) ? $this->notFound() : $this->page('waterworks/work_order_print', 'Work order ' . $workOrder['request_number'], ['workOrder' => $workOrder]);
+        if($workOrder===null||!in_array($workOrder['status'],['ready','finished'],true))return $this->notFound();
+        $name=trim(($workOrder['first_name']??'').' '.($workOrder['middle_name']??'').' '.($workOrder['last_name']??'').' '.($workOrder['organization_name']??''));
+        $tokens=['request_number'=>$workOrder['request_number'],'status'=>ucwords(str_replace('_',' ',$workOrder['status'])),'account_number'=>$workOrder['account_number'],'consumer_name'=>$name,'service_address'=>trim(($workOrder['area']?:'Area not assigned').', '.$workOrder['barangay']),'contact_number'=>$workOrder['contact_number'],'type_of_service'=>ucwords(str_replace('_',' ',$workOrder['type_of_service'])),'connection_type'=>$workOrder['connection_type'],'meter_number'=>$workOrder['meter_number']??'','remarks'=>$workOrder['remarks']??'','landmarks'=>$workOrder['landmarks']??'','work_schedule'=>$workOrder['work_schedule']??'','date_completed'=>$workOrder['date_completed']??'','payments'=>$workOrder['payments'],'officers'=>$workOrder['officers']];
+        $rendered=(new \App\Services\TemplateDesignerService())->render('waterworks.work-order',$tokens);
+        return view('pages/template_document',['title'=>'Work order '.$workOrder['request_number'],'renderedTemplate'=>$rendered]);
     }
     public function imports() { return $this->page('waterworks/imports', 'Legacy data import', ['runs' => db_connect()->table('waterworks_import_runs')->orderBy('id', 'DESC')->limit(20)->get()->getResultArray()]); }
     public function links() { return $this->page('waterworks/links', 'Citizen account links', ['links' => $this->waterworks->pendingLinks()]); }
