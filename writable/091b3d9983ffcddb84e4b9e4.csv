@@ -1,0 +1,2 @@
+Title,Direction,Type,Transaction,Filename,"MIME type","Size bytes","Text extraction status","Text extraction error","Route status",Created
+"Request iBPLS V2 - LGU Paete.pdf",incoming,"Supporting document",TRX-0000002,"Request iBPLS V2 - LGU Paete.pdf",application/pdf,1142133,text,,unrouted,"2026-12-01 16:45:59"
