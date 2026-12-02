@@ -28,6 +28,7 @@ class BusinessPermitService
     private const NUMERIC = ['capital_investment', 'gross_sales', 'total_amount_paid', 'male_employees', 'female_employees', 'employee_count', 'business_area', 'floor_area', 'gross_sales_essential', 'gross_sales_non_essential', 'surcharge', 'interest'];
     private const DATE_FIELDS = ['application_date', 'or_date', 'or_date_2', 'or_date_3', 'or_date_4', 'date_issued', 'valid_until'];
     private const TYPES = ['compliance', 'case', 'notice', 'issuance'];
+    public const ISSUANCE_TYPES = ['permit' => 'Business Permit', 'certification' => 'Certification'];
     private BaseConnection $db;
 
     public function __construct(?BaseConnection $db = null) { $this->db = $db ?? db_connect(); }
@@ -202,7 +203,17 @@ class BusinessPermitService
         $allowed = match ($type) { 'compliance' => ['open', 'compliant', 'non_compliant', 'follow_up'], 'case' => ['open', 'under_review', 'resolved', 'closed'], 'notice' => ['draft', 'issued', 'served', 'cancelled'], default => ['draft', 'issued', 'active', 'revoked'] };
         $status = trim((string) ($input['status'] ?? ($type === 'notice' || $type === 'issuance' ? 'draft' : 'open')));
         if (! in_array($status, $allowed, true)) throw new InvalidArgumentException('Choose a valid status.');
-        $row = ['establishment_id' => $establishmentId, 'title' => $title, 'status' => $status, 'start_date' => $this->nullableDate($input['start_date'] ?? ''), 'due_date' => $this->nullableDate($input['due_date'] ?? ''), 'closed_date' => $this->nullableDate($input['closed_date'] ?? ''), 'recipient' => trim((string) ($input['recipient'] ?? '')) ?: null, 'reference_no' => trim((string) ($input['reference_no'] ?? '')) ?: null, 'notes' => trim((string) ($input['notes'] ?? '')) ?: null, 'updated_by' => $actor, 'updated_at' => gmdate('Y-m-d H:i:s')];
+        $issuanceType = null;
+        if ($type === 'issuance') {
+            $issuanceType = trim((string) ($input['issuance_type'] ?? 'permit'));
+            if ($issuanceType === '') {
+                $issuanceType = 'permit';
+            }
+            if (! array_key_exists($issuanceType, self::ISSUANCE_TYPES)) {
+                throw new InvalidArgumentException('Choose a valid issuance type.');
+            }
+        }
+        $row = ['establishment_id' => $establishmentId, 'issuance_type' => $issuanceType, 'title' => $title, 'status' => $status, 'start_date' => $this->nullableDate($input['start_date'] ?? ''), 'due_date' => $this->nullableDate($input['due_date'] ?? ''), 'closed_date' => $this->nullableDate($input['closed_date'] ?? ''), 'recipient' => trim((string) ($input['recipient'] ?? '')) ?: null, 'reference_no' => trim((string) ($input['reference_no'] ?? '')) ?: null, 'notes' => trim((string) ($input['notes'] ?? '')) ?: null, 'updated_by' => $actor, 'updated_at' => gmdate('Y-m-d H:i:s')];
         if ($id !== null) {
             $existing = $this->db->table('business_records')->where(['id' => $id, 'record_type' => $type])->get()->getRowArray();
             if ($existing === null) throw new DomainException('Record not found.');

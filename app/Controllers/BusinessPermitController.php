@@ -3,12 +3,18 @@
 namespace App\Controllers;
 
 use App\Services\BusinessPermitService;
+use App\Services\BusinessPermitTemplateService;
 use Throwable;
 
 class BusinessPermitController extends BaseController
 {
     private BusinessPermitService $permits;
-    public function __construct() { $this->permits = new BusinessPermitService(); }
+    private BusinessPermitTemplateService $templates;
+    public function __construct()
+    {
+        $this->permits = new BusinessPermitService();
+        $this->templates = new BusinessPermitTemplateService();
+    }
     private function permissionCodes(): array
     {
         return array_column(db_connect()->table('business_role_permissions rp')->select('p.permission_code')->join('business_permissions p', 'p.id = rp.permission_id')->where('rp.role_id', (int) $this->session->get('role'))->get()->getResultArray(), 'permission_code');
@@ -54,7 +60,15 @@ class BusinessPermitController extends BaseController
     {
         $titles = ['compliance' => 'Compliance monitoring', 'case' => 'Case management', 'notice' => 'Notices', 'issuance' => 'Issuances'];
         if (! isset($titles[$type])) return $this->notFound();
-        return $this->page('business_permits/records', $titles[$type], ['recordType' => $type, 'records' => $this->permits->records($type), 'establishments' => $this->permits->establishments()]);
+        $templates = in_array($type, BusinessPermitTemplateService::TYPES, true)
+            ? $this->templates->templates($type, true)
+            : [];
+        return $this->page('business_permits/records', $titles[$type], [
+            'recordType' => $type,
+            'records' => $this->permits->records($type),
+            'establishments' => $this->permits->establishments(),
+            'templates' => $templates,
+        ]);
     }
     public function saveRecord(string $type, ?int $id = null)
     {
@@ -62,6 +76,72 @@ class BusinessPermitController extends BaseController
         catch (Throwable $e) { $this->fail($e); }
         $path = $type === 'case' ? 'cases' : ($type === 'issuance' ? 'issuances' : $type);
         return redirect()->to(base_url('business-permits/' . $path));
+    }
+
+    public function templates()
+    {
+        $this->response->getCSP()->addStyleSrcAttr('unsafe-inline');
+        return $this->page('business_permits/templates', 'Business templates', [
+            'templates' => $this->templates->templates(),
+            'tokenCatalog' => BusinessPermitTemplateService::tokenCatalog(),
+            'sampleTokens' => BusinessPermitTemplateService::sampleTokens(),
+            'starterTemplates' => BusinessPermitTemplateService::starterTemplates(),
+        ]);
+    }
+
+    public function saveTemplate(?int $id = null)
+    {
+        try {
+            $post = $this->request->getPost();
+            $targetId = $id ?? (int) ($post['id'] ?? 0);
+            $this->templates->save($post, $this->actor(), $targetId);
+            $this->session->setFlashdata('notif_success', $targetId > 0 ? 'Business template updated.' : 'Business template created.');
+        } catch (Throwable $e) {
+            $this->fail($e);
+        }
+        return redirect()->to(base_url('business-permits/templates'));
+    }
+
+    public function deleteTemplate(int $id)
+    {
+        try {
+            $this->templates->delete($id);
+            $this->session->setFlashdata('notif_success', 'Business template deleted.');
+        } catch (Throwable $e) {
+            $this->fail($e);
+        }
+        return redirect()->to(base_url('business-permits/templates'));
+    }
+
+    public function printRecord(int $recordId)
+    {
+        $record = db_connect()->table('business_records')->where('id', $recordId)->get()->getRowArray();
+        if ($record === null || ! in_array($record['record_type'], BusinessPermitTemplateService::TYPES, true)) {
+            return $this->notFound();
+        }
+        $required = $record['record_type'] === 'notice' ? 'notices.view' : 'issuances.view';
+        if (! in_array($required, $this->permissionCodes(), true)) {
+            return $this->response->setStatusCode(403)->setBody(view('pages/commons/forbidden'));
+        }
+        $establishment = $this->permits->establishment((int) $record['establishment_id']);
+        $templateId = (int) $this->request->getGet('template_id');
+        if ($templateId > 0) {
+            $template = $this->templates->template($templateId);
+            if ($template === null || $template['template_type'] !== $record['record_type']) {
+                return $this->notFound();
+            }
+        } else {
+            $template = $this->templates->defaultTemplate((string) $record['record_type']);
+        }
+        if ($template === null) {
+            return $this->notFound();
+        }
+        $preferences = $this->data['SystemPreferences'] ?? [];
+        $rendered = $this->templates->render((int) $template['id'], $record, $establishment, is_array($preferences) ? $preferences : []);
+        return view('pages/template_document', [
+            'title' => (string) $record['title'],
+            'renderedTemplate' => $rendered,
+        ]);
     }
 
     public function permissions()

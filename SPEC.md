@@ -41,7 +41,7 @@ Dashboard, imported employee directory/details, Work Authority request creation/
 
 ### Business Permits
 
-Dashboard, establishment records, compliance, cases, notices, issuances, permission administration, and staged batch imports. Establishment detail profiles group owner, business, permit, and payment information and expose permission-gated quick-create modals for compliance, cases, notices, and issuances. These actions use the existing type-specific management permissions and record endpoints. Import batches are validated before posting; review `docs` and service behavior for the current supported source formats and field rules.
+Dashboard, establishment records, compliance, cases, notices, issuances, business notice/issuance templates, permission administration, and staged batch imports. Establishment detail profiles group owner, business, permit, and payment information and expose permission-gated quick-create modals for compliance, cases, notices, and issuances. Business Templates (`/business-permits/templates`, gated by `templates.view` and `templates.manage`) stores HTML/CSS templates in `business_templates` (migration `CreateBusinessTemplates`) and provides a TinyMCE WYSIWYG editor with drag-and-drop Business Permit token variables and layout blocks; Notices and Issuances can be printed through `/business-permits/records/{id}/print` using the default or selected active template. Import batches are validated before posting; review `docs` and service behavior for the current supported source formats and field rules.
 
 ### Waterworks
 
@@ -118,7 +118,7 @@ No external payment gateway, government identity provider, or general-purpose AP
 | Runtime | PHP `^8.1` in Composer manifest; README documents PHP 8.4 |
 | Framework | CodeIgniter 4 `^4.7.4` |
 | Database | MySQL-compatible CI4 connection and migrations |
-| UI | PHP views, Bootstrap 5 documented in README, JavaScript/AJAX, DataTables, locally bundled GrapesJS 0.23.9 for visual template editing |
+| UI | PHP views, Bootstrap 5 documented in README, JavaScript/AJAX, DataTables, locally bundled GrapesJS 0.23.9 and TinyMCE 8.10.2 for visual template editing |
 | PDF / QR | `dompdf/dompdf` 3.1.6; `endroid/qr-code` 5.1 |
 | Messaging | PHPMailer 6.10 and CI4 email; Huawei LTE API PHP dev-master package |
 | OAuth | `league/oauth2-client` 2.8; `league/oauth2-google` 4.0 |
@@ -129,7 +129,7 @@ There is no frontend package manifest at repository root; Composer is the declar
 
 ## 7. Security and Operational Boundaries
 
-Global filters include login, authorization, CSRF, HTTPS redirect, secure headers, application security headers, and configured page cache/performance/debug toolbar filters. Individual module filters enforce action permissions. Template Designer routes are administrator-only; saves validate output-specific tokens and reject script tags, embedded documents, event handlers, unsafe URL schemes, and external CSS assets. Public QR/verification endpoints intentionally bypass staff login. Sensitive contact data requires encryption configuration. Import commands may touch large or sensitive datasets; follow module documentation, use read-only source credentials, preview first, and review target connection before applying.
+Global filters include login, authorization, CSRF, HTTPS redirect, secure headers, application security headers, and configured page cache/performance/debug toolbar filters. Individual module filters enforce action permissions. Template Designer routes are administrator-only; saves validate output-specific tokens and reject script tags, embedded documents, event handlers, unsafe URL schemes, and external CSS assets. Its editor page permits inline style attributes for editor controls, locally bundles GrapesJS 0.23.9 and TinyMCE 8.10.2 (TinyMCE configured for GPLv2+), disables editor telemetry and remote icon CSS, and keeps external connections blocked. Public QR/verification endpoints intentionally bypass staff login. Sensitive contact data requires encryption configuration. Import commands may touch large or sensitive datasets; follow module documentation, use read-only source credentials, preview first, and review target connection before applying.
 
 Transaction & Document staff routes require `tdmsPermission` granular permissions. System Preferences TDMS settings remain administrator-only. Document files are stored outside the public web root; archive backup and retention operations must account for `writable/tdms-archive` separately from the database.
 
@@ -143,7 +143,12 @@ This baseline was assembled by static inspection of source and repository docume
 
 ## 9. Change Log
 
+- 2026-12-02: Added `issuance_type` (`Business Permit`, `Certification`) to Business Permits issuance records via migration `AddBusinessIssuanceType` and exposed `{{issuance_type}}` in Business Templates.
+- 2026-12-02: Added Business Templates (`/business-permits/templates`) with a TinyMCE WYSIWYG drag-and-drop HTML/CSS editor, Business Permit token variables, `business_templates` persistence (`CreateBusinessTemplates`), `templates.view`/`templates.manage` permissions, and printable Notice/Issuance output (`/business-permits/records/{id}/print`); rebuilt Business Permits views and CSS.
 - 2026-12-02: Added Waterworks batch billing with provisional 10-unit bills, unique 10-digit billing numbers, account-specific actual-reading replacement, and `billing.manage` routes.
+- 2026-12-02: Served Bootstrap 5.1.1 CSS locally without its external source-map reference, removing the browser's blocked cross-origin source-map request under `connect-src 'self'`.
+- 2026-12-02: Scoped CSP style-attribute permission to the admin-only Template Designer for GrapesJS, disabled editor telemetry and remote icon CSS, and corrected modal initialization for the deployed Bootstrap API.
+- 2026-12-02: Added a locally bundled TinyMCE 8.10.2 rich-text mode to Template Designer, preserving visual drag-and-drop and HTML/CSS modes and keeping SMS templates in plain-text editing.
 - 2026-12-02: Added shared Template Designer for module documents and email/SMS notifications, with local GrapesJS editor assets and administrator-only CRUD routes; added printable Waterworks bills.
 - 2026-12-02: Rebuilt Business Permits establishment detail profile and added permission-gated quick-create modals for cases, compliance, notices, and issuances.
 - 2026-11-29: Initial code-derived specification covering architecture, modules, route/API families, integrations, and technology stack.

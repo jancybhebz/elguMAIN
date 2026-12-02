@@ -1,47 +1,495 @@
 <?= $this->extend('layouts/main'); ?>
+
+<?= $this->section('styles'); ?>
+<link rel="stylesheet" href="<?= base_url('assets/js/grapesjs/grapes.min.css'); ?>">
+<link rel="stylesheet" href="<?= base_url('assets/css/template-designer.css'); ?>">
+<?= $this->endSection(); ?>
+
 <?= $this->section('content'); ?>
-<div class="container-fluid px-3 px-md-4 py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div><h1 class="h3 mb-1">Template Designer</h1><div class="text-secondary">Document, email, and SMS templates</div></div><button class="btn btn-primary" type="button" id="newTemplate"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i> New template</button></div>
-    <?php if (session()->getFlashdata('template_error')): ?><div class="alert alert-danger" role="alert"><?= esc(session()->getFlashdata('template_error')); ?></div><?php endif; ?>
-    <?php if (session()->getFlashdata('template_success')): ?><div class="alert alert-success" role="status"><?= esc(session()->getFlashdata('template_success')); ?></div><?php endif; ?>
-    <div class="table-responsive"><table id="templates-table" class="table table-hover table-sm align-middle w-100"><thead><tr><th>Template</th><th>Module</th><th>Output</th><th>Format</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody><?php foreach($templates as $template): ?><tr data-template-id="<?= (int)$template['id']; ?>"><td class="fw-semibold"><?= esc($template['template_name']); ?></td><td><?= esc($template['module_name']); ?></td><td><?= esc($outputs[$template['template_code']]['name'] ?? $template['template_code']); ?></td><td><?= esc(strtoupper($template['template_format'])); ?></td><td><?= (int)$template['active'] ? 'Active' : 'Inactive'; ?></td><td><?= esc($template['updated_at']); ?></td><td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-secondary js-view" data-template-id="<?= (int)$template['id']; ?>" title="View template" aria-label="View template"><i class="fa-regular fa-eye"></i></button> <button type="button" class="btn btn-sm btn-outline-primary js-edit" data-template-id="<?= (int)$template['id']; ?>" title="Edit template" aria-label="Edit template"><i class="fa-regular fa-pen-to-square"></i></button> <button type="button" class="btn btn-sm btn-outline-danger js-delete" data-template-id="<?= (int)$template['id']; ?>" title="Delete template" aria-label="Delete template"><i class="fa-regular fa-trash-can"></i></button></td></tr><?php endforeach; ?></tbody></table></div>
+<div class="app-page">
+    <header class="app-header">
+        <div>
+            <div class="app-eyebrow">System Administration</div>
+            <h1 class="app-header__title">Template Designer</h1>
+            <p class="app-header__subtitle">Manage shared document, email, and SMS templates across modules.</p>
+        </div>
+        <div class="app-header__actions">
+            <button class="btn btn-primary" type="button" id="newTemplate">
+                <i data-feather="plus" aria-hidden="true"></i>
+                <span>New template</span>
+            </button>
+        </div>
+    </header>
+
+    <?php if (session()->getFlashdata('template_error')): ?>
+        <div class="alert alert-danger mb-0" role="alert"><?= esc(session()->getFlashdata('template_error')); ?></div>
+    <?php endif; ?>
+    <?php if (session()->getFlashdata('template_success')): ?>
+        <div class="alert alert-success mb-0" role="status"><?= esc(session()->getFlashdata('template_success')); ?></div>
+    <?php endif; ?>
+
+    <section class="app-card">
+        <div class="app-card__header">
+            <div>
+                <h2 class="app-card__title">Registered Templates</h2>
+                <p class="app-card__subtitle">Active templates override module defaults for their assigned output.</p>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table id="templates-table" class="table table-hover table-sm align-middle w-100">
+                <thead>
+                    <tr>
+                        <th>Template</th>
+                        <th>Module</th>
+                        <th>Output</th>
+                        <th>Format</th>
+                        <th>Status</th>
+                        <th>Updated</th>
+                        <th class="text-end actions-column">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($templates as $template): ?>
+                        <?php $isActive = (int) $template['active'] === 1; ?>
+                        <tr data-template-id="<?= (int) $template['id']; ?>">
+                            <td class="fw-semibold"><?= esc($template['template_name']); ?></td>
+                            <td><?= esc($template['module_name']); ?></td>
+                            <td><?= esc($outputs[$template['template_code']]['name'] ?? $template['template_code']); ?></td>
+                            <td><span class="badge text-bg-light border"><?= esc(strtoupper($template['template_format'])); ?></span></td>
+                            <td>
+                                <span class="badge <?= $isActive ? 'text-bg-success' : 'text-bg-secondary'; ?>">
+                                    <?= $isActive ? 'Active' : 'Inactive'; ?>
+                                </span>
+                            </td>
+                            <td class="text-secondary small"><?= esc($template['updated_at']); ?></td>
+                            <td class="text-end text-nowrap">
+                                <div class="app-table-actions">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary js-view" data-template-id="<?= (int) $template['id']; ?>" title="Preview template" aria-label="Preview template">
+                                        <i data-feather="eye" aria-hidden="true"></i>
+                                        <span>Preview</span>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary js-edit" data-template-id="<?= (int) $template['id']; ?>" title="Edit template" aria-label="Edit template">
+                                        <i data-feather="edit-2" aria-hidden="true"></i>
+                                        <span>Edit</span>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger js-delete" data-template-id="<?= (int) $template['id']; ?>" title="Delete template" aria-label="Delete template">
+                                        <i data-feather="trash-2" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
 </div>
 
-<div class="modal fade" id="templateEditorModal" tabindex="-1" aria-labelledby="templateEditorTitle" aria-hidden="true"><div class="modal-dialog modal-fullscreen-xl-down modal-xl modal-dialog-scrollable"><form method="post" action="<?= base_url('template-designer/save'); ?>" id="template-form" class="modal-content"><?= csrf_field(); ?><input type="hidden" name="id" id="template-id"><input type="hidden" name="content_html" id="template-html"><input type="hidden" name="content_css" id="template-css"><div class="modal-header"><div><h2 class="modal-title h5 mb-0" id="templateEditorTitle">New template</h2><div class="small text-secondary" id="template-output-label"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div class="alert alert-warning py-2" id="designer-editor-error" hidden>The visual editor could not start. Use HTML/CSS mode to continue editing.</div><div class="row g-2 mb-2"><div class="col-md-4"><label class="form-label" for="template-code">Module output</label><select class="form-select" id="template-code" name="template_code" required><option value="">Choose an output</option><?php foreach($outputs as $code=>$output): ?><option value="<?= esc($code); ?>" data-format="<?= esc($output['format']); ?>"><?= esc($output['module'].' · '.$output['name'].' ('.$output['format'].')'); ?></option><?php endforeach; ?></select></div><div class="col-md-5"><label class="form-label" for="template-name">Template name</label><input class="form-control" id="template-name" name="template_name" maxlength="120" required></div><div class="col-md-3 d-flex align-items-end"><label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="active" id="template-active" value="1" checked><span class="form-check-label">Active</span></label></div></div>
-<div class="d-flex flex-wrap gap-2 align-items-center border-bottom pb-2 mb-2"><div class="btn-group btn-group-sm" role="group" aria-label="Editor mode"><button type="button" class="btn btn-outline-secondary active" id="visual-mode">Visual</button><button type="button" class="btn btn-outline-secondary" id="source-mode">HTML/CSS</button></div><select class="form-select form-select-sm" id="token-picker" style="max-width:340px"><option value="">Insert a field or repeatable block</option></select><button type="button" class="btn btn-sm btn-outline-secondary" id="insert-token">Insert</button><button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="preview-template"><i class="fa-regular fa-eye me-1"></i>Preview</button></div>
-<div id="visual-workspace" class="row g-2"><div class="col-lg-9"><div id="visual-editor" style="height:58vh;min-height:430px"></div></div><aside class="col-lg-3"><div id="editor-blocks"></div><div id="editor-style" class="mt-2"></div></aside></div><div id="source-editor" class="d-none"><label class="form-label" for="html-source">HTML / text content</label><textarea class="form-control font-monospace mb-2" id="html-source" rows="12" spellcheck="false"></textarea><label class="form-label" for="css-source">CSS</label><textarea class="form-control font-monospace" id="css-source" rows="8" spellcheck="false"></textarea></div><div class="small text-secondary mt-2" id="editor-help">Use registered fields for the selected output. Repeat collections use {{#payments}} … {{/payments}} blocks.</div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit">Save template</button></div></form></div></div>
+<div class="modal fade app-form-modal" id="templateEditorModal" tabindex="-1" aria-labelledby="templateEditorTitle" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen-xl-down modal-xl modal-dialog-scrollable">
+        <form method="post" action="<?= base_url('template-designer/save'); ?>" id="template-form" class="modal-content">
+            <?= csrf_field(); ?>
+            <input type="hidden" name="id" id="template-id">
+            <input type="hidden" name="content_html" id="template-html">
+            <input type="hidden" name="content_css" id="template-css">
+            <div class="modal-header">
+                <div>
+                    <div class="app-eyebrow">Template Designer</div>
+                    <h2 class="modal-title h5 mb-0" id="templateEditorTitle">New template</h2>
+                    <div class="small text-secondary" id="template-output-label"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning py-2" id="designer-editor-error" hidden>The visual editor could not start. Use HTML/CSS mode to continue editing.</div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="template-code">Module output</label>
+                        <select class="form-select" id="template-code" name="template_code" required>
+                            <option value="">Choose an output</option>
+                            <?php foreach ($outputs as $code => $output): ?>
+                                <option value="<?= esc($code); ?>" data-format="<?= esc($output['format']); ?>"><?= esc($output['module'] . ' · ' . $output['name'] . ' (' . $output['format'] . ')'); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label" for="template-name">Template name</label>
+                        <input class="form-control" id="template-name" name="template_name" maxlength="120" required>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="active" id="template-active" value="1" checked>
+                            <label class="form-check-label" for="template-active">Active</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-items-center border-bottom pb-2 mb-3">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Editor mode">
+                        <button type="button" class="btn btn-outline-secondary active" id="visual-mode">
+                            <i data-feather="layout" aria-hidden="true"></i>
+                            <span>Visual</span>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" id="rich-mode">
+                            <i data-feather="type" aria-hidden="true"></i>
+                            <span>Rich text</span>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" id="source-mode">
+                            <i data-feather="code" aria-hidden="true"></i>
+                            <span>HTML/CSS</span>
+                        </button>
+                    </div>
+                    <select class="form-select form-select-sm template-token-picker" id="token-picker" aria-label="Template token">
+                        <option value="">Insert a field or repeatable block</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="insert-token">
+                        <i data-feather="plus-circle" aria-hidden="true"></i>
+                        <span>Insert</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary ms-auto" id="preview-template">
+                        <i data-feather="eye" aria-hidden="true"></i>
+                        <span>Preview</span>
+                    </button>
+                </div>
+                <div id="visual-workspace" class="row g-3">
+                    <div class="col-lg-9"><div id="visual-editor"></div></div>
+                    <aside class="col-lg-3 template-designer-sidebar">
+                        <div id="editor-blocks" class="template-designer-panel"></div>
+                        <div id="editor-style" class="template-designer-panel"></div>
+                    </aside>
+                </div>
+                <div id="rich-editor" class="d-none">
+                    <div class="alert alert-warning py-2" id="tiny-editor-error" hidden>The rich text editor could not start. Use HTML/CSS mode to continue editing.</div>
+                    <label class="form-label" for="rich-html">Rich text content</label>
+                    <textarea class="form-control" id="rich-html"></textarea>
+                </div>
+                <div id="source-editor" class="d-none">
+                    <label class="form-label" for="html-source">HTML / text content</label>
+                    <textarea class="form-control font-monospace mb-2" id="html-source" rows="12" spellcheck="false"></textarea>
+                </div>
+                <div id="css-editor" class="d-none">
+                    <label class="form-label" for="css-source">CSS</label>
+                    <textarea class="form-control font-monospace" id="css-source" rows="8" spellcheck="false"></textarea>
+                </div>
+                <div class="small text-secondary mt-2" id="editor-help">Use registered fields for the selected output. Repeat collections use {{#payments}} … {{/payments}} blocks.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-primary" type="submit">
+                    <i data-feather="save" aria-hidden="true"></i>
+                    <span>Save template</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 
-<div class="modal fade" id="viewTemplateModal" tabindex="-1" aria-labelledby="viewTemplateTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h5" id="viewTemplateTitle">Template preview</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><iframe id="template-preview-frame" title="Template preview" sandbox style="width:100%;height:65vh;border:1px solid #dee2e6"></iframe></div></div></div></div>
-<div class="modal fade" id="deleteTemplateModal" tabindex="-1" aria-labelledby="deleteTemplateTitle" aria-hidden="true"><div class="modal-dialog"><form method="post" id="delete-template-form" class="modal-content"><?= csrf_field(); ?><div class="modal-header"><h2 class="modal-title h5" id="deleteTemplateTitle">Delete template?</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body">This template will be permanently deleted. The module default will be restored for future output.</div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-danger">Delete</button></div></form></div></div>
+<div class="modal fade" id="viewTemplateModal" tabindex="-1" aria-labelledby="viewTemplateTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5 mb-0" id="viewTemplateTitle">Template preview</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <iframe id="template-preview-frame" class="template-preview-frame" title="Template preview" sandbox></iframe>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="deleteTemplateModal" tabindex="-1" aria-labelledby="deleteTemplateTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" id="delete-template-form" class="modal-content">
+            <?= csrf_field(); ?>
+            <div class="modal-header">
+                <h2 class="modal-title h5 mb-0" id="deleteTemplateTitle">Delete template?</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">This template will be permanently deleted. The module default will be restored for future output.</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger">
+                    <i data-feather="trash-2" aria-hidden="true"></i>
+                    <span>Delete</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+<?= $this->endSection(); ?>
 
 <?= $this->section('javascript'); ?>
-<link rel="stylesheet" href="<?= base_url('assets/js/grapesjs/grapes.min.css'); ?>">
 <script src="<?= base_url('assets/js/grapesjs/grapes.min.js'); ?>"></script>
+<script src="<?= base_url('assets/js/tinymce/tinymce.min.js'); ?>"></script>
 <script <?= csp_script_nonce(); ?>>
-(()=>{
- const outputs=<?= json_encode($outputs,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT); ?>;
- const rows=<?= json_encode($templates,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT); ?>;
- let editor; try { editor=window.grapesjs?.init({container:'#visual-editor',height:'58vh',storageManager:false,fromElement:false,panels:{defaults:[]},blockManager:{appendTo:'#editor-blocks',blocks:[{id:'section',label:'Section',content:'<section style="padding:16px"><h2>Section heading</h2><p>Write content here.</p></section>'},{id:'text',label:'Text',content:'<p>Text</p>'},{id:'table',label:'Table',content:'<table><tbody><tr><th>Label</th><td>Value</td></tr></tbody></table>'},{id:'signatures',label:'Signatures',content:'<div style="display:flex;gap:24px"><div style="flex:1;border-top:1px solid #333;padding-top:6px">Prepared by</div><div style="flex:1;border-top:1px solid #333;padding-top:6px">Approved by</div></div>'}]},traitManager:{appendTo:'#editor-style'},selectorManager:{appendTo:'#editor-style'},styleManager:{appendTo:'#editor-style'},canvas:{styles:[]}}); if(!editor)throw new Error("GrapesJS is unavailable.");}catch(error){console.error(error);document.getElementById("designer-editor-error")?.removeAttribute("hidden");}
- const modal=bootstrap.Modal.getOrCreateInstance(document.getElementById('templateEditorModal'));
- const srcMode=document.getElementById('source-mode'), visualMode=document.getElementById('visual-mode'), source=document.getElementById('source-editor'), visual=document.getElementById('visual-editor'), htmlSource=document.getElementById('html-source'), cssSource=document.getElementById('css-source'), code=document.getElementById('template-code'), picker=document.getElementById('token-picker');
- if(!editor)visualMode.disabled=true;
- document.getElementById('templateEditorModal').addEventListener('shown.bs.modal',()=>{requestAnimationFrame(()=>requestAnimationFrame(()=>{editor?.refresh();editor?.Canvas?.refresh();}));});
- let sourceActive=false;
- function syncFromVisual(){if(!editor)return;htmlSource.value=editor.getHtml();cssSource.value=editor.getCss();}
- function syncToVisual(){if(!editor)return;editor.setComponents(htmlSource.value);editor.setStyle(cssSource.value);}
- function changeMode(toSource){if(toSource===sourceActive)return;if(toSource)syncFromVisual();else syncToVisual();sourceActive=toSource;source.classList.toggle('d-none',!toSource);visual.classList.toggle('d-none',toSource);srcMode.classList.toggle('active',toSource);visualMode.classList.toggle('active',!toSource);if(!toSource)requestAnimationFrame(()=>{editor?.refresh();editor?.Canvas?.refresh();});}
- srcMode.addEventListener('click',()=>changeMode(true));visualMode.addEventListener('click',()=>changeMode(false));
- function updateTokens(){const out=outputs[code.value];picker.replaceChildren(new Option('Insert a field or repeatable block',''));if(!out)return;for(const key of out.tokens)picker.add(new Option('{{'+key+'}}','{{'+key+'}}'));for(const [group,fields] of Object.entries(out.collections||{})){const value='{{#'+group+'}}<tr>'+fields.map(f=>'<td>{{'+f+'}}</td>').join('')+'</tr>{{/'+group+'}}';picker.add(new Option('Repeatable rows: '+group,value));}}
- code.addEventListener('change',()=>{updateTokens();document.getElementById('template-output-label').textContent=code.options[code.selectedIndex]?.text||'';if(!document.getElementById('template-id').value){const active=rows.find(row=>row.template_code===code.value&&Number(row.active)===1);if(active){htmlSource.value=active.content_html;cssSource.value=active.content_css||'';if(editor){editor.setComponents(htmlSource.value);editor.setStyle(cssSource.value);}}}});
- document.getElementById('insert-token').addEventListener('click',()=>{const value=picker.value;if(!value)return;if(sourceActive||!editor){changeMode(true);const start=htmlSource.selectionStart,end=htmlSource.selectionEnd;htmlSource.setRangeText(value,start,end,'end');htmlSource.focus();}else{editor.addComponents(value);}});
- function loadTemplate(row){document.getElementById('template-id').value=row?.id||'';document.getElementById('template-name').value=row?.template_name||'';document.getElementById('template-active').checked=!row||Number(row.active)===1;code.value=row?.template_code||'';code.disabled=!!row;updateTokens();document.getElementById('template-output-label').textContent=code.options[code.selectedIndex]?.text||'';htmlSource.value=row?.content_html||'';cssSource.value=row?.content_css||'';if(editor){editor.setComponents(htmlSource.value);editor.setStyle(cssSource.value);}sourceActive=!editor;source.classList.toggle('d-none',!!editor);visual.classList.toggle('d-none',!editor);srcMode.classList.toggle('active',!editor);visualMode.classList.toggle('active',!!editor);document.getElementById('templateEditorTitle').textContent=row?'Edit template':'New template';modal.show();}
- document.getElementById('newTemplate').addEventListener('click',()=>{code.disabled=false;loadTemplate(null);});
- function openPreview(title,html,css){document.getElementById('viewTemplateTitle').textContent=title;document.getElementById('template-preview-frame').srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>'+css+'</style></head><body>'+html+'</body></html>';bootstrap.Modal.getOrCreateInstance(document.getElementById('viewTemplateModal')).show();}
- document.getElementById('templates-table').addEventListener('click',event=>{const button=event.target.closest('button.js-view,button.js-edit,button.js-delete');if(!button)return;const row=rows.find(item=>Number(item.id)===Number(button.dataset.templateId));if(!row)return;if(button.classList.contains('js-edit'))loadTemplate(row);else if(button.classList.contains('js-view'))openPreview(row.template_name,row.content_html,row.content_css||'');else{document.getElementById('delete-template-form').action='<?= base_url('template-designer/delete'); ?>/'+row.id;bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteTemplateModal')).show();}});
- document.getElementById('preview-template').addEventListener('click',()=>{const html=sourceActive||!editor?htmlSource.value:editor.getHtml();const css=sourceActive||!editor?cssSource.value:editor.getCss();openPreview(document.getElementById('template-name').value||'Template preview',html,css);});
- document.getElementById('template-form').addEventListener('submit',()=>{if(sourceActive||!editor){document.getElementById('template-html').value=htmlSource.value;document.getElementById('template-css').value=cssSource.value;}else{document.getElementById('template-html').value=editor.getHtml();document.getElementById('template-css').value=editor.getCss();}code.disabled=false;});
- if(window.DataTable)new DataTable('#templates-table',{responsive:true,pageLength:25,order:[[1,'asc'],[0,'asc']]});
+(() => {
+    const outputs = <?= json_encode($outputs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const rows = <?= json_encode($templates, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const editorModalElement = document.getElementById('templateEditorModal');
+    const previewModalElement = document.getElementById('viewTemplateModal');
+    const deleteModalElement = document.getElementById('deleteTemplateModal');
+    const modal = new bootstrap.Modal(editorModalElement);
+    const previewModal = new bootstrap.Modal(previewModalElement);
+    const deleteModal = new bootstrap.Modal(deleteModalElement);
+    const visualMode = document.getElementById('visual-mode');
+    const richMode = document.getElementById('rich-mode');
+    const srcMode = document.getElementById('source-mode');
+    const visualWorkspace = document.getElementById('visual-workspace');
+    const richWorkspace = document.getElementById('rich-editor');
+    const sourceWorkspace = document.getElementById('source-editor');
+    const cssWorkspace = document.getElementById('css-editor');
+    const htmlSource = document.getElementById('html-source');
+    const richHtml = document.getElementById('rich-html');
+    const cssSource = document.getElementById('css-source');
+    const code = document.getElementById('template-code');
+    const picker = document.getElementById('token-picker');
+    const templateBase = <?= json_encode(base_url('assets/js/tinymce'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    let editor, richEditor = null, richEditorPromise = null, activeMode = 'source';
+
+    try {
+        editor = window.grapesjs?.init({
+            container: '#visual-editor',
+            height: '58vh',
+            storageManager: false,
+            fromElement: false,
+            telemetry: false,
+            cssIcons: '',
+            panels: { defaults: [] },
+            blockManager: {
+                appendTo: '#editor-blocks',
+                blocks: [
+                    { id: 'section', label: 'Section', content: '<section class="template-section"><h2>Section heading</h2><p>Write content here.</p></section>' },
+                    { id: 'text', label: 'Text', content: '<p>Text</p>' },
+                    { id: 'table', label: 'Table', content: '<table><tbody><tr><th>Label</th><td>Value</td></tr></tbody></table>' },
+                    { id: 'signatures', label: 'Signatures', content: '<div class="template-signatures"><div>Prepared by</div><div>Approved by</div></div>' }
+                ]
+            },
+            traitManager: { appendTo: '#editor-style' },
+            selectorManager: { appendTo: '#editor-style' },
+            styleManager: { appendTo: '#editor-style' },
+            canvas: { styles: [] }
+        });
+        if (!editor) throw new Error('GrapesJS is unavailable.');
+    } catch (error) {
+        console.error(error);
+        document.getElementById('designer-editor-error')?.removeAttribute('hidden');
+    }
+    if (!editor) visualMode.disabled = true;
+
+    function refreshVisual() {
+        requestAnimationFrame(() => { editor?.refresh(); editor?.Canvas?.refresh(); });
+    }
+    function syncFromVisual() {
+        if (!editor) return;
+        htmlSource.value = editor.getHtml();
+        cssSource.value = editor.getCss();
+    }
+    function syncFromRich() {
+        if (richEditor) htmlSource.value = richEditor.getContent();
+    }
+    function syncToVisual() {
+        if (!editor) return;
+        editor.setComponents(htmlSource.value);
+        editor.setStyle(cssSource.value);
+    }
+
+    async function ensureRichEditor() {
+        richHtml.value = htmlSource.value;
+        if (richEditor) {
+            richEditor.setContent(htmlSource.value);
+            return richEditor;
+        }
+        if (richEditorPromise) return richEditorPromise;
+        if (!window.tinymce) {
+            document.getElementById('tiny-editor-error')?.removeAttribute('hidden');
+            return null;
+        }
+        richEditorPromise = window.tinymce.init({
+            target: richHtml,
+            base_url: templateBase,
+            suffix: '.min',
+            license_key: 'gpl',
+            skin: 'oxide',
+            skin_url: templateBase + '/skins/ui/oxide',
+            content_css: templateBase + '/skins/content/default/content.min.css',
+            icons: 'default',
+            icons_url: templateBase + '/icons/default/icons.min.js',
+            plugins: 'lists link table code fullscreen autoresize',
+            toolbar: 'undo redo | blocks | bold italic underline | alignleft aligncenter alignright | bullist numlist | link table | removeformat | fullscreen code',
+            menubar: false,
+            branding: false,
+            promotion: false,
+            statusbar: true,
+            height: 440,
+            resize: true,
+            convert_urls: false,
+            relative_urls: false,
+            setup(instance) {
+                instance.on('init', () => {
+                    richEditor = instance;
+                    instance.setContent(htmlSource.value);
+                });
+            }
+        }).then(instances => {
+            richEditor = instances[0] || window.tinymce.get('rich-html');
+            return richEditor;
+        }).catch(error => {
+            console.error(error);
+            document.getElementById('tiny-editor-error')?.removeAttribute('hidden');
+            return null;
+        });
+        return richEditorPromise;
+    }
+
+    function displayMode(mode) {
+        activeMode = mode;
+        visualWorkspace.classList.toggle('d-none', mode !== 'visual');
+        richWorkspace.classList.toggle('d-none', mode !== 'rich');
+        sourceWorkspace.classList.toggle('d-none', mode !== 'source');
+        cssWorkspace.classList.toggle('d-none', mode === 'visual');
+        visualMode.classList.toggle('active', mode === 'visual');
+        richMode.classList.toggle('active', mode === 'rich');
+        srcMode.classList.toggle('active', mode === 'source');
+        if (mode === 'visual') refreshVisual();
+    }
+
+    async function changeMode(mode) {
+        if (mode === activeMode) return;
+        if (activeMode === 'visual') syncFromVisual();
+        else if (activeMode === 'rich') syncFromRich();
+        if (mode === 'visual') syncToVisual();
+        displayMode(mode);
+        if (mode === 'rich') await ensureRichEditor();
+    }
+
+    visualMode.addEventListener('click', () => changeMode('visual'));
+    richMode.addEventListener('click', () => changeMode('rich'));
+    srcMode.addEventListener('click', () => changeMode('source'));
+    editorModalElement.addEventListener('shown.bs.modal', () => {
+        if (activeMode === 'visual') refreshVisual();
+    });
+
+    function updateTokens() {
+        const out = outputs[code.value];
+        picker.replaceChildren(new Option('Insert a field or repeatable block', ''));
+        if (!out) return;
+        for (const key of out.tokens) picker.add(new Option('{{' + key + '}}', '{{' + key + '}}'));
+        for (const [group, fields] of Object.entries(out.collections || {})) {
+            const value = '{{#' + group + '}}<tr>' + fields.map(f => '<td>{{' + f + '}}</td>').join('') + '</tr>{{/' + group + '}}';
+            picker.add(new Option('Repeatable rows: ' + group, value));
+        }
+    }
+
+    function updateFormatControls() {
+        const isSms = code.options[code.selectedIndex]?.dataset.format === 'sms';
+        richMode.disabled = isSms;
+        richMode.title = isSms ? 'Rich text editing is unavailable for SMS templates' : '';
+        if (isSms && activeMode === 'rich') changeMode('source');
+    }
+
+    code.addEventListener('change', () => {
+        updateTokens();
+        updateFormatControls();
+        document.getElementById('template-output-label').textContent = code.options[code.selectedIndex]?.text || '';
+        if (!document.getElementById('template-id').value) {
+            const active = rows.find(row => row.template_code === code.value && Number(row.active) === 1);
+            if (active) {
+                htmlSource.value = active.content_html;
+                cssSource.value = active.content_css || '';
+                if (editor) {
+                    editor.setComponents(htmlSource.value);
+                    editor.setStyle(cssSource.value);
+                }
+                if (richEditor) richEditor.setContent(htmlSource.value);
+            }
+        }
+    });
+
+    document.getElementById('insert-token').addEventListener('click', async () => {
+        const value = picker.value;
+        if (!value) return;
+        if (activeMode === 'rich') {
+            const instance = await ensureRichEditor();
+            instance?.insertContent(value);
+        } else if (activeMode === 'source') {
+            const start = htmlSource.selectionStart, end = htmlSource.selectionEnd;
+            htmlSource.setRangeText(value, start, end, 'end');
+            htmlSource.focus();
+        } else {
+            editor?.addComponents(value);
+        }
+    });
+
+    function loadTemplate(row) {
+        document.getElementById('template-id').value = row?.id || '';
+        document.getElementById('template-name').value = row?.template_name || '';
+        document.getElementById('template-active').checked = !row || Number(row.active) === 1;
+        code.value = row?.template_code || '';
+        code.disabled = !!row;
+        updateTokens();
+        updateFormatControls();
+        document.getElementById('template-output-label').textContent = code.options[code.selectedIndex]?.text || '';
+        htmlSource.value = row?.content_html || '';
+        cssSource.value = row?.content_css || '';
+        if (editor) {
+            editor.setComponents(htmlSource.value);
+            editor.setStyle(cssSource.value);
+        }
+        if (richEditor) richEditor.setContent(htmlSource.value);
+        document.getElementById('templateEditorTitle').textContent = row ? 'Edit template' : 'New template';
+        displayMode(editor ? 'visual' : 'source');
+        modal.show();
+    }
+
+    document.getElementById('newTemplate').addEventListener('click', () => {
+        code.disabled = false;
+        loadTemplate(null);
+    });
+
+    function openPreview(title, html, css) {
+        document.getElementById('viewTemplateTitle').textContent = title;
+        document.getElementById('template-preview-frame').srcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style <?= csp_style_nonce(); ?>>' + css + '</style></head><body>' + html + '</body></html>';
+        previewModal.show();
+    }
+
+    document.getElementById('templates-table').addEventListener('click', event => {
+        const button = event.target.closest('button.js-view,button.js-edit,button.js-delete');
+        if (!button) return;
+        const row = rows.find(item => Number(item.id) === Number(button.dataset.templateId));
+        if (!row) return;
+        if (button.classList.contains('js-edit')) loadTemplate(row);
+        else if (button.classList.contains('js-view')) openPreview(row.template_name, row.content_html, row.content_css || '');
+        else {
+            document.getElementById('delete-template-form').action = '<?= base_url('template-designer/delete'); ?>/' + row.id;
+            deleteModal.show();
+        }
+    });
+
+    document.getElementById('preview-template').addEventListener('click', () => {
+        if (activeMode === 'visual') syncFromVisual();
+        else if (activeMode === 'rich') syncFromRich();
+        openPreview(document.getElementById('template-name').value || 'Template preview', htmlSource.value, cssSource.value);
+    });
+
+    document.getElementById('template-form').addEventListener('submit', () => {
+        if (activeMode === 'visual') syncFromVisual();
+        else if (activeMode === 'rich') syncFromRich();
+        document.getElementById('template-html').value = htmlSource.value;
+        document.getElementById('template-css').value = cssSource.value;
+        code.disabled = false;
+    });
+
+    if (window.DataTable) {
+        new DataTable('#templates-table', {
+            responsive: true,
+            pageLength: 25,
+            order: [[1, 'asc'], [0, 'asc']],
+            columnDefs: [{ targets: 'actions-column', orderable: false, searchable: false }]
+        });
+    }
 })();
 </script>
-<?= $this->endSection(); ?>
 <?= $this->endSection(); ?>

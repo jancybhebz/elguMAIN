@@ -16,6 +16,9 @@ class TemplateDesignerController extends BaseController
 
     public function index()
     {
+        // GrapesJS manages its editor controls with dynamic style attributes.
+        // Keep the exception page-scoped; style elements still require the CSP nonce.
+        $this->response->getCSP()->addStyleSrcAttr('unsafe-inline');
         $this->templates->ensureDefaults();
         return view('pages/settings/template_designer', array_merge($this->data, [
             'title'=>'Template Designer', 'outputs'=>$this->templates->outputs(),
