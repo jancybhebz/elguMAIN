@@ -115,6 +115,12 @@ class CimsQrService
         return $result->getString();
     }
 
+    public function dataUriForCredential(array $credential): string
+    {
+        $token = service('encrypter')->decrypt(base64_decode((string) ($credential['token_encrypted'] ?? ''), true));
+        return 'data:image/svg+xml;base64,' . base64_encode($this->svgForToken($token));
+    }
+
     public function pdfCard(int $citizenId): string
     {
         $citizen = $this->db->table('cims_citizens')->where(['id' => $citizenId, 'record_status' => 'active'])->get()->getRowArray();
@@ -122,8 +128,7 @@ class CimsQrService
         if ($citizen === null || $credential === null) {
             throw new DomainException('An active citizen record and QR credential are required.');
         }
-        $token = service('encrypter')->decrypt(base64_decode($credential['token_encrypted'], true));
-        $qr = 'data:image/svg+xml;base64,' . base64_encode($this->svgForToken($token));
+        $qr = $this->dataUriForCredential($credential);
         $name = esc(trim(implode(' ', array_filter([$citizen['first_name'], $citizen['middle_name'], $citizen['last_name'], $citizen['suffix']]))));
         $cid = esc($citizen['cid']);
         $issued = esc(date('F j, Y', strtotime($credential['issued_at'])));

@@ -11,10 +11,10 @@
     <div class="dropdown">
         <button class="admin-user dropdown-toggle" type="button" id="userMenu" data-bs-toggle="dropdown" aria-expanded="false">
             <img src="<?= base_url('assets/images/avatar.png') ?>" class="admin-user__avatar" alt="">
-            <span class="admin-user__details"><strong><?= esc($user['fullname'] ?? 'User'); ?></strong><small><?= esc($user['role'] ?? ''); ?></small></span>
+            <span class="admin-user__details"><strong><?= esc($user['fullname'] ?? 'User'); ?></strong><small><?= esc($user['role_name'] ?? $user['role'] ?? ''); ?></small></span>
         </button>
         <div class="dropdown-menu dropdown-menu-end admin-user__menu" aria-labelledby="userMenu">
-            <div class="admin-user__menu-heading"><strong><?= esc($user['fullname'] ?? 'User'); ?></strong><span><?= esc($user['role'] ?? ''); ?></span></div>
+            <div class="admin-user__menu-heading"><strong><?= esc($user['fullname'] ?? 'User'); ?></strong><span><?= esc($user['role_name'] ?? $user['role'] ?? ''); ?></span></div>
             <div class="dropdown-divider"></div>
             <form action="<?= base_url('logout'); ?>" method="post">
                 <?= csrf_field(); ?>

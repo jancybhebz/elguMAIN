@@ -22,7 +22,7 @@
         <div class="table-responsive"><table class="table table-hover align-middle data-table" id="menusTable" width="100%">
             <thead><tr><th>Category</th><th>Icon</th><th>Title</th><th>URL</th><th class="actions-column">Actions</th></tr></thead><tbody>
                 <?php foreach ($Menus as $menu) : ?><tr>
-                    <td><?= esc($menu['category']); ?></td><td><i data-feather="<?= esc($menu['icon'], 'attr'); ?>" aria-label="<?= esc($menu['icon'], 'attr'); ?>"></i></td><td><?= esc($menu['title']); ?></td><td><?= esc($menu['url']); ?></td>
+                    <td><?= esc($menu['category']); ?></td><td><i data-feather="<?= esc(normalizeFeatherIcon($menu['icon'] ?? ''), 'attr'); ?>" aria-label="<?= esc($menu['icon'] ?? '', 'attr'); ?>"></i></td><td><?= esc($menu['title']); ?></td><td><?= esc($menu['url']); ?></td>
                     <td><button type="button" class="btn btn-outline-primary btn-sm edit-menu" data-bs-toggle="modal" data-bs-target="#menuModal" data-id="<?= esc($menu['menu_id']); ?>" data-category="<?= esc($menu['menu_category_id']); ?>" data-title="<?= esc($menu['title'], 'attr'); ?>" data-url="<?= esc($menu['url'], 'attr'); ?>" data-icon="<?= esc($menu['icon'], 'attr'); ?>">Edit</button></td>
                 </tr><?php endforeach; ?>
             </tbody>

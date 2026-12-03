@@ -85,7 +85,8 @@ class WaterworksController extends BaseController
 
     public function printBillingBatch(int $batchId)
     {
-        $result = $this->waterworks->billingBatchBills($batchId);
+        $page = max(1, (int) $this->request->getGet('page'));
+        $result = $this->waterworks->billingBatchBills($batchId, $page);
         if ($result === null) return $this->notFound();
         if ($result['bills'] === []) {
             $this->session->setFlashdata('notif_error', 'No generated bills found in this batch.');
@@ -106,9 +107,12 @@ class WaterworksController extends BaseController
             . "\n.batch-bill-page:last-child{margin-bottom:0;padding-bottom:0;border-bottom:none}"
             . "\n@media print{.batch-bill-page{margin-bottom:0;padding-bottom:0;border-bottom:none;page-break-after:always;break-after:page}.batch-bill-page:last-child{page-break-after:auto;break-after:auto}}";
 
+        $pageCount = (int) ceil($result['total'] / $result['pageSize']);
+        $page = $result['page'];
         return view('pages/template_document', [
             'title' => 'Waterworks batch bills #' . $batchId,
             'renderedTemplate' => ['html' => implode("\n", $pages), 'css' => $css],
+            'batchPrint' => ['batchId' => $batchId, 'page' => $page, 'pageCount' => $pageCount, 'total' => $result['total']],
         ]);
     }
 

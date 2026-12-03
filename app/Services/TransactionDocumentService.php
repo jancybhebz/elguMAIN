@@ -109,12 +109,27 @@ class TransactionDocumentService
             $id=(int)$this->db->insertID();
             $this->db->table('tdms_transaction_history')->insert(['transaction_id'=>$id,'status'=>'received','remarks'=>'Request registered.','actor_id'=>$actor,'created_at'=>$now]);
             $this->audit($actor,'transaction.created','transaction',$id,['transaction_number'=>$transactionNumber]);
+            $imsRequest = null;
+            if ($type === \App\Services\Ims\ImsService::TDMS_ITE_REQUEST_TYPE && $this->db->tableExists('ims_service_requests')) {
+                $imsRequest = (new \App\Services\Ims\ImsService($this->db))->createServiceRequestFromTdms([
+                    'id' => $id,
+                    'transaction_number' => $transactionNumber,
+                    'citizen_name' => $name,
+                    'citizen_email' => $email ?: null,
+                    'citizen_mobile' => $mobile ?: null,
+                    'office_id' => $officeId ?: null,
+                    'subject' => $subject,
+                    'description' => trim((string) ($data['description'] ?? '')),
+                    'priority' => in_array($data['priority'] ?? 'normal', ['low', 'normal', 'high'], true) ? $data['priority'] : 'normal',
+                    'due_at' => gmdate('Y-m-d H:i:s', time() + $sla * 86400),
+                ], $actor);
+            }
             foreach ($attachments as $file) $storedFiles[] = $this->storeTransactionAttachment($id, $subject, $actor, $file);
             if (!$this->db->transStatus()) throw new DomainException('Transaction could not be created.');
             $this->db->transCommit();
         } catch(Throwable $e) { $this->db->transRollback(); foreach ($storedFiles as $storedPath) @unlink($storedPath); throw $e; }
         $this->notify($email,$mobile,'Transaction '.$transactionNumber.' received','Your request "'.$subject.'" was received. Track it at '.site_url('transactions/verify/'.$token),['template'=>'received','transaction_number'=>$transactionNumber,'subject'=>$subject,'citizen_name'=>$name,'verification_url'=>site_url('transactions/verify/'.$token)]);
-        return ['id'=>$id,'number'=>$transactionNumber,'token'=>$token];
+        return ['id'=>$id,'number'=>$transactionNumber,'token'=>$token,'ims_request'=>$imsRequest];
     }
 
     private function storeTransactionAttachment(int $transactionId, string $subject, int $actor, UploadedFile $file): string
@@ -167,7 +182,7 @@ class TransactionDocumentService
         return $path;
     }
 
-    public function transaction(int $id): ?array { $row=$this->db->table('tdms_transactions t')->select('t.*,o.office_name,r.role_name')->join('offices o','o.id=t.office_id','left')->join('user_role r','r.id=t.assigned_role_id','left')->where('t.id',$id)->get()->getRowArray(); if(!$row)return null; $row['history']=$this->db->table('tdms_transaction_history')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); $row['documents']=$this->db->table('tdms_documents')->select('id,title,original_name,mime_type,file_size,text_extraction_status,text_extraction_error,created_at')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); return $row; }
+    public function transaction(int $id): ?array { $row=$this->db->table('tdms_transactions t')->select('t.*,o.office_name,r.role_name')->join('offices o','o.id=t.office_id','left')->join('user_role r','r.id=t.assigned_role_id','left')->where('t.id',$id)->get()->getRowArray(); if(!$row)return null; $row['history']=$this->db->table('tdms_transaction_history')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); $row['documents']=$this->db->table('tdms_documents')->select('id,title,original_name,mime_type,file_size,text_extraction_status,text_extraction_error,created_at')->where('transaction_id',$id)->orderBy('created_at','DESC')->get()->getResultArray(); $row['ims_request']=$this->db->tableExists('ims_service_requests')?($this->db->table('ims_service_requests')->where('tdms_transaction_id',$id)->get()->getRowArray()?:null):null; return $row; }
 
     public function assignTransaction(int $id,int $officeId,int $roleId,int $actor): void
     {

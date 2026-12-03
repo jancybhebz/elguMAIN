@@ -63,7 +63,8 @@ abstract class BaseController extends Controller
         $menuCategories = [];
         if ($this->session->get('isLoggedIn') === true) {
             $user = $this->ApplicationModel->getUserForSession((string) $this->session->get('username'));
-            $menuCategories = $this->ApplicationModel->getAccessMenuCategory((int) $this->session->get('role'));
+            $roleId = (int) ($user['role'] ?? $this->session->get('role') ?? 0);
+            $menuCategories = $this->ApplicationModel->getAccessMenuCategory($roleId);
         }
         $segment = $this->segment->getSegment(1);
         if ($segment) {

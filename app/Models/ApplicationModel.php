@@ -307,11 +307,29 @@ class ApplicationModel extends Model
 
     public function getAccessMenuCategory($role)
     {
-        return $this->db->table('user_menu_category')
-            ->select('*,user_menu_category.id AS menuCategoryID')
+        $roleId = (int) $role;
+        if ($roleId <= 0) {
+            return [];
+        }
+
+        $rows = $this->db->table('user_menu_category')
+            ->select('user_menu_category.id, user_menu_category.menu_category, user_menu_category.id AS menuCategoryID')
             ->join('user_access', 'user_menu_category.id = user_access.menu_category_id')
-            ->where(['user_access.role_id' => $role])
+            ->where(['user_access.role_id' => $roleId])
+            ->orderBy('user_menu_category.id', 'ASC')
             ->get()->getResultArray();
+
+        $categories = [];
+        $seen       = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id > 0 && ! isset($seen[$id])) {
+                $seen[$id]    = true;
+                $categories[] = $row;
+            }
+        }
+
+        return $categories;
     }
 
     /**

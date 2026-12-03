@@ -213,6 +213,14 @@ $canSeeClassificationsTab = $canViewClassifications || $canClassify;
     </section>
 </div>
 
+<?php
+$cardMarkup = view('cims/citizen_card', [
+    'citizen' => $citizen,
+    'qrCredential' => $qrCredential ?? null,
+    'systemName' => $SystemPreferences['application_name'] ?? 'Municipal Government',
+]);
+$cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>@media print{@page{margin:8mm}}</style></head><body style="margin:0;padding:12px;background:#fff;">' . $cardMarkup . '</body></html>';
+?>
 <div class="modal fade" id="citizenCardModal" tabindex="-1" aria-labelledby="citizenCardModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
@@ -220,7 +228,9 @@ $canSeeClassificationsTab = $canViewClassifications || $canClassify;
                 <h2 class="modal-title fs-5" id="citizenCardModalTitle">Citizen ID card</h2>
                 <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body"><?= view('cims/citizen_card', ['citizen' => $citizen, 'systemName' => $SystemPreferences['application_name'] ?? 'Municipal Government']); ?></div>
+            <div class="modal-body">
+                <iframe id="citizen-card-frame" title="Citizen ID card preview" class="w-100 border-0" style="min-height: 260px;" srcdoc="<?= esc($cardSrcdoc, 'attr'); ?>"></iframe>
+            </div>
             <div class="modal-footer">
                 <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button>
                 <button class="btn btn-primary" type="button" id="printCitizenIdCard">
@@ -232,5 +242,27 @@ $canSeeClassificationsTab = $canViewClassifications || $canClassify;
 </div>
 <?= $this->endSection(); ?>
 <?= $this->section('javascript'); ?>
-<script <?= csp_script_nonce() ?>>document.getElementById('printCitizenIdCard')?.addEventListener('click', function () { window.print(); });</script>
+<script <?= csp_script_nonce() ?>>
+(function () {
+    const modalEl = document.getElementById('citizenCardModal');
+    const frame = document.getElementById('citizen-card-frame');
+    const resizeFrame = function () {
+        if (!frame || !frame.contentDocument || !frame.contentDocument.body) return;
+        const height = frame.contentDocument.documentElement.scrollHeight || frame.contentDocument.body.scrollHeight;
+        if (height > 0) {
+            frame.style.height = (height + 8) + 'px';
+        }
+    };
+    frame?.addEventListener('load', resizeFrame);
+    modalEl?.addEventListener('shown.bs.modal', resizeFrame);
+    document.getElementById('printCitizenIdCard')?.addEventListener('click', function () {
+        if (frame?.contentWindow) {
+            frame.contentWindow.focus();
+            frame.contentWindow.print();
+            return;
+        }
+        window.print();
+    });
+})();
+</script>
 <?= $this->endSection(); ?>

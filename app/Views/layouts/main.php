@@ -37,6 +37,16 @@
 	</div>
 	<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
 	<script src="<?= base_url('assets/js/app.js') ?>"></script>
+	<script <?= csp_script_nonce() ?>>
+		if (window.feather && window.feather.icons) {
+			document.querySelectorAll('[data-feather]').forEach(function (el) {
+				var name = (el.getAttribute('data-feather') || '').trim();
+				if (!name || !Object.prototype.hasOwnProperty.call(window.feather.icons, name)) {
+					el.setAttribute('data-feather', 'circle');
+				}
+			});
+		}
+	</script>
 	<script src="https://cdn.datatables.net/2.3.6/js/dataTables.min.js"></script>
 	<script src="https://cdn.datatables.net/2.3.6/js/dataTables.bootstrap5.min.js"></script>
 	<script src="https://cdn.datatables.net/responsive/3.0.7/js/dataTables.responsive.min.js"></script>

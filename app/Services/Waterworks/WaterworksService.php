@@ -290,8 +290,8 @@ class WaterworksService
         return $row;
     }
 
-    /** Load a billing batch and all generated/updated bills with their recorded payments. */
-    public function billingBatchBills(int $batchId): ?array
+    /** Load one bounded page of generated bills with their recorded payments. */
+    public function billingBatchBills(int $batchId, int $page = 1, int $pageSize = 40): ?array
     {
         $batch = $this->db->table('waterworks_billing_batches b')
             ->select("b.*, COALESCE(br.name, 'All barangays') AS barangay, COALESCE(a.name, 'All areas') AS area", false)
@@ -301,8 +301,17 @@ class WaterworksService
             ->get()->getRowArray();
         if ($batch === null) return null;
 
+        $page = max(1, $page);
+        $pageSize = max(1, min(100, $pageSize));
+        $count = $this->db->table('waterworks_billing_batch_items')
+            ->where('batch_id', $batchId)
+            ->where('status !=', 'skipped')
+            ->where('transaction_id IS NOT NULL', null, false)
+            ->countAllResults();
+        $page = min($page, max(1, (int) ceil($count / $pageSize)));
+
         $bills = $this->db->table('waterworks_billing_batch_items i')
-            ->select('w.*, COALESCE(b.name, w.barangay) AS barangay, a.name AS area, t.*', false)
+            ->select('w.*, COALESCE(b.name, w.barangay) AS barangay, a.name AS area, t.*, t.id AS transaction_id', false)
             ->join('waterworks_transactions t', 't.id = i.transaction_id')
             ->join('waterworks_customers w', 'w.account_number = t.customer_id')
             ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')
@@ -312,10 +321,11 @@ class WaterworksService
             ->where('i.transaction_id IS NOT NULL', null, false)
             ->orderBy('t.billing_number', 'ASC')
             ->orderBy('t.id', 'ASC')
+            ->limit($pageSize, ($page - 1) * $pageSize)
             ->get()->getResultArray();
 
         $paymentsByTx = [];
-        $txIds = array_values(array_filter(array_map(static fn($row) => (int) ($row['id'] ?? 0), $bills)));
+        $txIds = array_values(array_filter(array_map(static fn($row) => (int) ($row['transaction_id'] ?? 0), $bills)));
         if ($txIds !== []) {
             $payments = $this->db->table('waterworks_payments')
                 ->whereIn('transaction_id', $txIds)
@@ -328,11 +338,11 @@ class WaterworksService
         }
 
         foreach ($bills as &$bill) {
-            $bill['payments'] = $paymentsByTx[(int) $bill['id']] ?? [];
+            $bill['payments'] = $paymentsByTx[(int) $bill['transaction_id']] ?? [];
         }
         unset($bill);
 
-        return ['batch' => $batch, 'bills' => $bills];
+        return ['batch' => $batch, 'bills' => $bills, 'total' => $count, 'page' => $page, 'pageSize' => $pageSize];
     }
 
     public function suggestedPeriod(string $account): string

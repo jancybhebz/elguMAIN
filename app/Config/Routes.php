@@ -183,6 +183,28 @@ $routes->group('fleet', static function ($routes) {
     $routes->post('permissions', 'FleetController::savePermissions', ['filter' => 'fleetPermission:permissions.manage']);
 });
 
+$routes->get('ims', 'ImsController::index', ['filter' => 'imsPermission:dashboard.view']);
+$routes->group('ims', static function ($routes) {
+    $routes->post('requests/(:num)/assign', 'ImsController::assignRequest/$1', ['filter' => 'imsPermission:requests.manage']);
+    $routes->post('requests/(:num)/status', 'ImsController::updateRequestStatus/$1', ['filter' => 'imsPermission:requests.manage']);
+    $routes->post('requests/(:num)/supplies', 'ImsController::issueSupplyToRequest/$1', ['filter' => 'imsPermission:requests.manage']);
+    $routes->get('requests/(:num)/print', 'ImsController::printJobOrder/$1', ['filter' => 'imsPermission:requests.view']);
+    $routes->post('equipment/save', 'ImsController::saveEquipment', ['filter' => 'imsPermission:equipment.manage']);
+    $routes->post('equipment/(:num)/assign', 'ImsController::assignEquipment/$1', ['filter' => 'imsPermission:equipment.manage']);
+    $routes->post('equipment/(:num)/return', 'ImsController::returnEquipment/$1', ['filter' => 'imsPermission:equipment.manage']);
+    $routes->post('equipment/(:num)/archive', 'ImsController::archiveEquipment/$1', ['filter' => 'imsPermission:equipment.manage']);
+    $routes->post('supplies/save', 'ImsController::saveSupply', ['filter' => 'imsPermission:supplies.manage']);
+    $routes->post('supplies/(:num)/stock', 'ImsController::adjustSupplyStock/$1', ['filter' => 'imsPermission:supplies.manage']);
+    $routes->post('supplies/(:num)/archive', 'ImsController::archiveSupply/$1', ['filter' => 'imsPermission:supplies.manage']);
+    $routes->post('maintenance/save', 'ImsController::saveMaintenance', ['filter' => 'imsPermission:maintenance.manage']);
+    $routes->post('maintenance/(:num)/complete', 'ImsController::completeMaintenance/$1', ['filter' => 'imsPermission:maintenance.manage']);
+    $routes->get('reports/requests.csv', 'ImsController::exportRequests', ['filter' => 'imsPermission:reports.view']);
+    $routes->get('reports/equipment.csv', 'ImsController::exportEquipment', ['filter' => 'imsPermission:reports.view']);
+    $routes->get('reports/supplies.csv', 'ImsController::exportSupplies', ['filter' => 'imsPermission:reports.view']);
+    $routes->get('permissions', 'ImsController::permissions', ['filter' => 'imsPermission:permissions.manage']);
+    $routes->post('permissions', 'ImsController::savePermissions', ['filter' => 'imsPermission:permissions.manage']);
+});
+
 $routes->group('cims', static function ($routes) {
     $routes->get('dashboard', 'CimsAdminController::dashboard', ['filter' => 'cimsPermission:cims.dashboard.view']);
     $routes->get('citizens', 'CimsAdminController::citizens', ['filter' => 'cimsPermission:cims.citizens.view']);
