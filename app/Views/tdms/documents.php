@@ -6,6 +6,69 @@
 <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#documentViewModal" data-document-url="<?= base_url('transaction-documents/documents/'.$row['id'].'/view'); ?>" data-file-url="<?= base_url('transaction-documents/documents/'.$row['id'].'/file'); ?>"><i class="fas fa-eye" aria-hidden="true"></i> View</button>
 <?php if(in_array('documents.manage',$tdmsPermissions,true)): ?><?php if(($row['text_extraction_status']??'')==='failed'): ?><form method="post" action="<?= base_url('transaction-documents/documents/'.$row['id'].'/reindex'); ?>" class="d-inline"><?= csrf_field(); ?><button class="btn btn-sm btn-outline-warning" title="Retry text extraction">Reindex</button></form><?php endif; ?><?php if($row['route_status']==='unrouted'): ?><form method="post" action="<?= base_url('transaction-documents/documents/'.$row['id'].'/route'); ?>" class="d-inline"><?= csrf_field(); ?><input type="hidden" name="action" value="start"><button class="btn btn-sm btn-outline-primary" title="Start routing">Route</button></form><?php elseif($row['route_status']==='in_progress'): ?><?php if((int)($row['allow_approve']??0)===1): ?><form method="post" action="<?= base_url('transaction-documents/documents/'.$row['id'].'/route'); ?>" class="d-inline"><?= csrf_field(); ?><input type="hidden" name="action" value="approve"><button class="btn btn-sm btn-outline-primary" title="Approve current step">Approve</button></form><?php endif; ?><?php if((int)($row['allow_reject']??0)===1): ?><form method="post" action="<?= base_url('transaction-documents/documents/'.$row['id'].'/route'); ?>" class="d-inline"><?= csrf_field(); ?><input type="hidden" name="action" value="reject"><button class="btn btn-sm btn-outline-danger" title="Reject current step">Reject</button></form><?php endif; ?><?php endif; ?><?php endif; ?>
 <?php $qr=session()->getFlashdata('tdms_document_qr_'.$row['id']); if($qr): ?><div class="mt-2"><img src="<?= esc($qr,'attr'); ?>" width="120" alt="Document verification QR code"></div><?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div>
-<div class="modal fade" id="documentViewModal" tabindex="-1" aria-labelledby="documentViewTitle" aria-hidden="true" data-file-base="<?= base_url('transaction-documents/documents'); ?>"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><div><h2 class="modal-title fs-5" id="documentViewTitle">Document details</h2><div class="small text-secondary" id="documentViewStatus" aria-live="polite"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div id="documentViewLoading" class="text-secondary">Loading document details…</div><div id="documentViewError" class="alert alert-danger" hidden></div><div id="documentViewBody" hidden><section class="mb-4" id="documentViewPreviewPanel" hidden aria-labelledby="documentViewPreviewTitle"><div class="d-flex justify-content-between align-items-center gap-2 mb-2"><h3 class="h6 mb-0 text-break" id="documentViewPreviewTitle">Document preview</h3><button class="btn btn-sm btn-outline-secondary" type="button" id="closeDocumentPreview" aria-label="Close preview"><i class="fas fa-times" aria-hidden="true"></i></button></div><iframe id="documentViewPreviewFrame" class="w-100 border rounded" title="Document preview" loading="lazy" referrerpolicy="no-referrer" style="height:65vh" hidden></iframe></section><dl class="row mb-4"><dt class="col-sm-3">Document type</dt><dd class="col-sm-9" id="documentViewType"></dd><dt class="col-sm-3">Transaction</dt><dd class="col-sm-9" id="documentViewTransaction"></dd><dt class="col-sm-3">File</dt><dd class="col-sm-9" id="documentViewFile"></dd><dt class="col-sm-3">Stored</dt><dd class="col-sm-9" id="documentViewCreated"></dd></dl><div class="row g-4"><section class="col-lg-7"><h3 class="h6">Indexed contents</h3><pre class="border rounded p-3 bg-light text-wrap" id="documentViewContents" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:50vh; overflow:auto"></pre><p class="small text-secondary mb-0" id="documentViewExtractionStatus"></p></section><section class="col-lg-5"><h3 class="h6">Attached documents</h3><ul class="list-group list-group-flush" id="documentViewAttachments"></ul></section></div></div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button></div></div></div></div>
+<div class="modal fade tdms-modal tdms-document-modal" id="documentViewModal" tabindex="-1" aria-labelledby="documentViewTitle" aria-hidden="true" data-file-base="<?= base_url('transaction-documents/documents'); ?>">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="tdms-modal__header-main">
+          <p class="tdms-modal__eyebrow">Document archive</p>
+          <div class="tdms-modal__title-row">
+            <h2 class="modal-title" id="documentViewTitle">Document details</h2>
+            <div class="small text-secondary" id="documentViewStatus" aria-live="polite"></div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div id="documentViewLoading" class="text-secondary">Loading document details…</div>
+        <div id="documentViewError" class="alert alert-danger" hidden></div>
+        <div id="documentViewBody" hidden>
+          <div class="tdms-doc-split">
+            <div class="tdms-doc-split__left">
+              <section class="tdms-panel">
+                <h3 class="tdms-panel__title">Document metadata</h3>
+                <dl class="row mb-0 small g-2">
+                  <dt class="col-sm-4 text-secondary">Document type</dt><dd class="col-sm-8 mb-1" id="documentViewType"></dd>
+                  <dt class="col-sm-4 text-secondary">Transaction</dt><dd class="col-sm-8 mb-1" id="documentViewTransaction"></dd>
+                  <dt class="col-sm-4 text-secondary">File</dt><dd class="col-sm-8 mb-1" id="documentViewFile"></dd>
+                  <dt class="col-sm-4 text-secondary">Stored</dt><dd class="col-sm-8 mb-0" id="documentViewCreated"></dd>
+                </dl>
+              </section>
+              <section class="tdms-panel">
+                <h3 class="tdms-panel__title">Indexed contents</h3>
+                <pre class="tdms-doc-contents text-wrap" id="documentViewContents"></pre>
+                <p class="small text-secondary mb-0" id="documentViewExtractionStatus"></p>
+              </section>
+              <section class="tdms-panel">
+                <h3 class="tdms-panel__title">Attached documents</h3>
+                <ul class="list-group list-group-flush" id="documentViewAttachments"></ul>
+              </section>
+            </div>
+            <div class="tdms-doc-split__right">
+              <section class="tdms-preview-panel" id="documentViewPreviewPanel" aria-labelledby="documentViewPreviewTitle">
+                <div class="tdms-preview-panel__header">
+                  <h3 class="h6 mb-0 text-break" id="documentViewPreviewTitle">Document preview</h3>
+                  <button class="btn btn-sm btn-outline-secondary" type="button" id="closeDocumentPreview" aria-label="Close preview" hidden><i class="fas fa-times" aria-hidden="true"></i></button>
+                </div>
+                <div class="tdms-preview-panel__body">
+                  <div class="tdms-preview-empty" id="documentViewPreviewEmpty">
+                    <i class="fas fa-file-alt tdms-preview-empty__icon" aria-hidden="true"></i>
+                    <div class="fw-semibold text-dark mb-1">No document preview selected</div>
+                    <div class="small">Select <strong>Preview</strong> on the file or an attachment on the left to display it here.</div>
+                  </div>
+                  <iframe id="documentViewPreviewFrame" class="tdms-preview-frame" title="Document preview" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
 </main><?= $this->endSection(); ?>
+<?= $this->section('styles'); ?><link href="<?= base_url('assets/css/tdms-modals.css'); ?>?v=<?= is_file(FCPATH . 'assets/css/tdms-modals.css') ? (int) filemtime(FCPATH . 'assets/css/tdms-modals.css') : 1; ?>" rel="stylesheet"><?= $this->endSection(); ?>
 <?= $this->section('javascript'); ?><script src="<?= base_url('assets/js/tdms-documents.js'); ?>?v=<?= is_file(FCPATH . 'assets/js/tdms-documents.js') ? (int) filemtime(FCPATH . 'assets/js/tdms-documents.js') : 1; ?>" defer></script><?= $this->endSection(); ?>

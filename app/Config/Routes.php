@@ -367,6 +367,7 @@ $routes->group('transaction-documents', static function ($routes) {
     $routes->post('transactions', 'TransactionDocumentController::createTransaction', ['filter'=>'tdmsPermission:transactions.manage']);
     $routes->post('transactions/bulk-status', 'TransactionDocumentController::bulkUpdateStatus', ['filter'=>'tdmsPermission:transactions.manage']);
     $routes->get('transactions/(:num)', 'TransactionDocumentController::transaction/$1', ['filter'=>'tdmsPermission:transactions.view']);
+    $routes->get('transactions/(:num)/view', 'TransactionDocumentController::transactionView/$1', ['filter'=>'tdmsPermission:transactions.view']);
     $routes->post('transactions/(:num)/status', 'TransactionDocumentController::updateStatus/$1', ['filter'=>'tdmsPermission:transactions.manage']);
     $routes->post('transactions/(:num)/assignment', 'TransactionDocumentController::assignTransaction/$1', ['filter'=>'tdmsPermission:transactions.manage']);
     $routes->get('documents', 'TransactionDocumentController::documents', ['filter'=>'tdmsPermission:documents.view']);

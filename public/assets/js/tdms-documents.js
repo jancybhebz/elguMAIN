@@ -12,6 +12,16 @@
   const previewPanel = document.getElementById('documentViewPreviewPanel');
   const previewFrame = document.getElementById('documentViewPreviewFrame');
   const previewTitle = document.getElementById('documentViewPreviewTitle');
+  const previewEmpty = document.getElementById('documentViewPreviewEmpty');
+  const closePreviewBtn = document.getElementById('closeDocumentPreview');
+
+  function resetPreview() {
+    previewFrame.src = 'about:blank';
+    previewFrame.hidden = true;
+    previewTitle.textContent = 'Document preview';
+    if (previewEmpty) previewEmpty.hidden = false;
+    if (closePreviewBtn) closePreviewBtn.hidden = true;
+  }
 
   function text(nodeId, value) {
     document.getElementById(nodeId).textContent = value || '—';
@@ -75,9 +85,7 @@
     body.hidden = true;
     status.textContent = '';
     document.getElementById('documentViewAttachments').replaceChildren();
-    previewFrame.src = 'about:blank';
-    previewPanel.hidden = true;
-    previewFrame.hidden = true;
+    resetPreview();
 
     try {
       const response = await fetch(trigger.dataset.documentUrl, {
@@ -125,21 +133,18 @@
       previewTitle.textContent = button.dataset.previewTitle || 'Document preview';
       previewFrame.title = `Preview: ${previewTitle.textContent}`;
       previewFrame.src = button.dataset.previewUrl;
-      previewPanel.hidden = false;
+      if (previewEmpty) previewEmpty.hidden = true;
+      if (closePreviewBtn) closePreviewBtn.hidden = false;
       previewFrame.hidden = false;
-      previewPanel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (window.matchMedia('(max-width: 991.98px)').matches && previewPanel) {
+        previewPanel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
       return;
     }
     if (event.target.closest('#closeDocumentPreview')) {
-      previewFrame.src = 'about:blank';
-      previewPanel.hidden = true;
-      previewFrame.hidden = true;
+      resetPreview();
     }
   });
 
-  modal.addEventListener('hidden.bs.modal', () => {
-    previewFrame.src = 'about:blank';
-    previewPanel.hidden = true;
-    previewFrame.hidden = true;
-  });
+  modal.addEventListener('hidden.bs.modal', resetPreview);
 })();
