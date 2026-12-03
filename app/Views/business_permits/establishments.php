@@ -1,7 +1,7 @@
 <?= $this->extend('layouts/main'); ?>
 
 <?= $this->section('styles'); ?>
-<link href="<?= base_url('assets/css/business-permits.css'); ?>" rel="stylesheet">
+<link href="<?= base_url('assets/css/business-permits.css'); ?>?v=<?= @filemtime(FCPATH . 'assets/css/business-permits.css') ?: '1'; ?>" rel="stylesheet">
 <?= $this->endSection(); ?>
 
 <?= $this->section('content'); ?>
@@ -99,7 +99,7 @@ $recordActions = [
                     <?php foreach ($recordActions as [$permission, $type, $label]): ?>
                         <?php if (in_array($permission, $businessPermissions ?? [], true)): ?>
                             <button type="button" class="btn btn-sm btn-outline-primary" data-record-action="<?= esc($type, 'attr'); ?>">
-                                <i data-feather="plus-circle" aria-hidden="true"></i>
+                                <svg class="feather" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
                                 <span><?= esc($label); ?></span>
                             </button>
                         <?php endif; ?>
@@ -495,8 +495,10 @@ $recordActions = [
     let activeEstablishment = null;
     let summaryRequestId = 0;
 
+    const getModalInstance = (modalEl) => bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+
     const transitionModal = (fromModal, onHidden) => {
-        const fromInstance = bootstrap.Modal.getOrCreateInstance(fromModal);
+        const fromInstance = getModalInstance(fromModal);
         if (!fromModal.classList.contains('show')) {
             onHidden();
             return;
@@ -624,7 +626,7 @@ $recordActions = [
             issuanceTypeSelect.value = 'permit';
         }
 
-        const recordInstance = bootstrap.Modal.getOrCreateInstance(recordModal);
+        const recordInstance = getModalInstance(recordModal);
         transitionModal(detailModal, () => recordInstance.show());
     });
 
@@ -634,7 +636,7 @@ $recordActions = [
             if (!activeEstablishment || !activeEstablishment.id) return;
             const targetId = activeEstablishment.id;
             const targetData = activeEstablishment;
-            const editInstance = bootstrap.Modal.getOrCreateInstance(establishmentModal);
+            const editInstance = getModalInstance(establishmentModal);
             transitionModal(detailModal, () => {
                 skipNextEstablishmentPopulate = true;
                 populateEstablishmentForm(true, targetId, targetData);
