@@ -77,20 +77,84 @@ class WaterworksController extends BaseController
 
     public function printBill(int $transactionId)
     {
-        $bill=$this->waterworks->billingTransaction($transactionId);
-        if($bill===null)return $this->notFound();
-        $name=trim(implode(' ',array_filter([$bill['first_name']??'',$bill['middle_name']??'',$bill['last_name']??'',$bill['organization_name']??''])));
-        $address=trim(implode(', ',array_filter([$bill['house_no']??'',$bill['street']??'',$bill['purok']??'',$bill['landmark']??''])));
-        $paid=array_sum(array_map(static fn($payment)=>(float)$payment['payment_amount'],$bill['payments']));
-        $last=$bill['payments']!==[]?$bill['payments'][array_key_last($bill['payments'])]:[];
-        $charge=(float)($bill['billing_amount']??0);
-        $surcharge=(float)($bill['billing_surcharge']??0);
-        $adjustments=(float)($bill['billing_meter_ips']??0);
-        $total=(float)($bill['billing_total']??($charge+$surcharge+$adjustments));
-        $previousBalance=max(0,$total-$charge-$surcharge-$adjustments);
-        $tokens=['billing_number'=>$bill['billing_number']??'','account_number'=>$bill['account_number'],'customer_name'=>$name,'contact_number'=>$bill['contact_number']??'','service_address'=>$address,'barangay'=>$bill['barangay']??'','area'=>$bill['area']??'','period_covered'=>$bill['period_covered'],'reading_date'=>$bill['reading_date'],'previous_reading'=>number_format((float)$bill['previous_reading'],3),'current_reading'=>number_format((float)$bill['reading_meter'],3),'consumption'=>number_format((float)$bill['reading_consumption'],3),'water_charge'=>number_format($charge,2),'surcharge'=>number_format($surcharge,2),'adjustments'=>number_format($adjustments,2),'previous_balance'=>number_format($previousBalance,2),'total_amount'=>number_format($total,2),'paid_to_date'=>number_format($paid,2),'balance_due'=>number_format((float)$bill['balance'],2),'last_payment_receipt'=>$last['or_no']??'','last_payment_date'=>$last['payment_date']??'','system_name'=>$this->data['SystemPreferences']['application_name']??'Municipal Waterworks','payments'=>array_map(static fn($payment)=>['receipt_number'=>$payment['or_no'],'payment_date'=>$payment['payment_date']??'','amount'=>number_format((float)$payment['payment_amount'],2),'remaining_balance'=>number_format((float)$payment['balance'],2)],$bill['payments'])];
-        $rendered=(new \App\Services\TemplateDesignerService())->render('waterworks.billing',$tokens);
-        return view('pages/template_document',['title'=>'Waterworks bill '.($bill['billing_number']??$bill['id']),'renderedTemplate'=>$rendered]);
+        $bill = $this->waterworks->billingTransaction($transactionId);
+        if ($bill === null) return $this->notFound();
+        $rendered = (new \App\Services\TemplateDesignerService())->render('waterworks.billing', $this->billTemplateTokens($bill));
+        return view('pages/template_document', ['title' => 'Waterworks bill ' . ($bill['billing_number'] ?? $bill['id']), 'renderedTemplate' => $rendered]);
+    }
+
+    public function printBillingBatch(int $batchId)
+    {
+        $result = $this->waterworks->billingBatchBills($batchId);
+        if ($result === null) return $this->notFound();
+        if ($result['bills'] === []) {
+            $this->session->setFlashdata('notif_error', 'No generated bills found in this batch.');
+            return redirect()->to(base_url('waterworks/ledger'));
+        }
+
+        $designer = new \App\Services\TemplateDesignerService();
+        $pages = [];
+        $css = '';
+        foreach ($result['bills'] as $bill) {
+            $rendered = $designer->render('waterworks.billing', $this->billTemplateTokens($bill));
+            if ($css === '') {
+                $css = (string) ($rendered['css'] ?? '');
+            }
+            $pages[] = '<article class="batch-bill-page">' . ($rendered['html'] ?? '') . '</article>';
+        }
+        $css .= "\n.batch-bill-page{margin-bottom:24px;padding-bottom:24px;border-bottom:1px dashed #cbd5e1}"
+            . "\n.batch-bill-page:last-child{margin-bottom:0;padding-bottom:0;border-bottom:none}"
+            . "\n@media print{.batch-bill-page{margin-bottom:0;padding-bottom:0;border-bottom:none;page-break-after:always;break-after:page}.batch-bill-page:last-child{page-break-after:auto;break-after:auto}}";
+
+        return view('pages/template_document', [
+            'title' => 'Waterworks batch bills #' . $batchId,
+            'renderedTemplate' => ['html' => implode("\n", $pages), 'css' => $css],
+        ]);
+    }
+
+    private function billTemplateTokens(array $bill): array
+    {
+        $name = trim(implode(' ', array_filter([$bill['first_name'] ?? '', $bill['middle_name'] ?? '', $bill['last_name'] ?? '', $bill['organization_name'] ?? ''])));
+        $address = trim(implode(', ', array_filter([$bill['house_no'] ?? '', $bill['street'] ?? '', $bill['purok'] ?? '', $bill['landmark'] ?? ''])));
+        $payments = $bill['payments'] ?? [];
+        $paid = array_sum(array_map(static fn($payment) => (float) $payment['payment_amount'], $payments));
+        $last = $payments !== [] ? $payments[array_key_last($payments)] : [];
+        $charge = (float) ($bill['billing_amount'] ?? 0);
+        $surcharge = (float) ($bill['billing_surcharge'] ?? 0);
+        $adjustments = (float) ($bill['billing_meter_ips'] ?? 0);
+        $total = (float) ($bill['billing_total'] ?? ($charge + $surcharge + $adjustments));
+        $previousBalance = max(0, $total - $charge - $surcharge - $adjustments);
+
+        return [
+            'billing_number' => $bill['billing_number'] ?? '',
+            'account_number' => $bill['account_number'],
+            'customer_name' => $name,
+            'contact_number' => $bill['contact_number'] ?? '',
+            'service_address' => $address,
+            'barangay' => $bill['barangay'] ?? '',
+            'area' => $bill['area'] ?? '',
+            'period_covered' => $bill['period_covered'],
+            'reading_date' => $bill['reading_date'],
+            'previous_reading' => number_format((float) $bill['previous_reading'], 3),
+            'current_reading' => number_format((float) $bill['reading_meter'], 3),
+            'consumption' => number_format((float) $bill['reading_consumption'], 3),
+            'water_charge' => number_format($charge, 2),
+            'surcharge' => number_format($surcharge, 2),
+            'adjustments' => number_format($adjustments, 2),
+            'previous_balance' => number_format($previousBalance, 2),
+            'total_amount' => number_format($total, 2),
+            'paid_to_date' => number_format($paid, 2),
+            'balance_due' => number_format((float) $bill['balance'], 2),
+            'last_payment_receipt' => $last['or_no'] ?? '',
+            'last_payment_date' => $last['payment_date'] ?? '',
+            'system_name' => $this->data['SystemPreferences']['application_name'] ?? 'Municipal Waterworks',
+            'payments' => array_map(static fn($payment) => [
+                'receipt_number' => $payment['or_no'],
+                'payment_date' => $payment['payment_date'] ?? '',
+                'amount' => number_format((float) $payment['payment_amount'], 2),
+                'remaining_balance' => number_format((float) $payment['balance'], 2),
+            ], $payments),
+        ];
     }
 
     public function generateBillingBatch()

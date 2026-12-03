@@ -1,7 +1,7 @@
 # elguMAIN System Specification
 
 **Status:** Code-derived repository baseline  
-**Reviewed:** 2026-12-02
+**Reviewed:** 2026-12-04
 **Source of truth:** Current routes, controllers, services, migrations, configuration, and dependency manifests. This document describes implemented surfaces; it is not a production-readiness or deployment certification.
 
 ## 1. System Overview
@@ -41,7 +41,7 @@ Dashboard, imported employee directory/details, Work Authority request creation/
 
 ### Business Permits
 
-Dashboard, establishment records, compliance, cases, notices, issuances, business notice/issuance templates, permission administration, and staged batch imports. Establishment detail profiles group owner, business, permit, and payment information and expose permission-gated quick-create modals for compliance, cases, notices, and issuances. Business Templates (`/business-permits/templates`, gated by `templates.view` and `templates.manage`) stores HTML/CSS templates in `business_templates` (migration `CreateBusinessTemplates`) and provides a TinyMCE WYSIWYG editor with drag-and-drop Business Permit token variables and layout blocks; Notices and Issuances can be printed through `/business-permits/records/{id}/print` using the default or selected active template. Import batches are validated before posting; review `docs` and service behavior for the current supported source formats and field rules.
+Dashboard, establishment records, compliance, cases, notices, issuances, business notice/issuance templates, permission administration, and staged batch imports. Add-record forms for compliance, cases, notices, and issuances provide a searchable establishment selector matching business names and BINs. Establishment detail profiles group owner, business, permit, and payment information and expose permission-gated quick-create modals for compliance, cases, notices, and issuances. Business Templates (`/business-permits/templates`, gated by `templates.view` and `templates.manage`) stores HTML/CSS templates in `business_templates` (migration `CreateBusinessTemplates`) and provides a TinyMCE WYSIWYG editor with drag-and-drop Business Permit token variables and layout blocks; Notices and Issuances can be printed through `/business-permits/records/{id}/print` using the default or selected active template. Import batches are validated before posting; review `docs` and service behavior for the current supported source formats and field rules.
 
 ### Waterworks
 
@@ -143,6 +143,7 @@ This baseline was assembled by static inspection of source and repository docume
 
 ## 9. Change Log
 
+- 2026-12-02: Added batch bill printing action on Generated bill batches via `GET /waterworks/billing-batches/{id}/print` (`billing.view`), rendering all generated bills in the batch using the shared `waterworks.billing` template.
 - 2026-12-02: Added `issuance_type` (`Business Permit`, `Certification`) to Business Permits issuance records via migration `AddBusinessIssuanceType` and exposed `{{issuance_type}}` in Business Templates.
 - 2026-12-02: Added Business Templates (`/business-permits/templates`) with a TinyMCE WYSIWYG drag-and-drop HTML/CSS editor, Business Permit token variables, `business_templates` persistence (`CreateBusinessTemplates`), `templates.view`/`templates.manage` permissions, and printable Notice/Issuance output (`/business-permits/records/{id}/print`); rebuilt Business Permits views and CSS.
 - 2026-12-02: Added Waterworks batch billing with provisional 10-unit bills, unique 10-digit billing numbers, account-specific actual-reading replacement, and `billing.manage` routes.
@@ -151,6 +152,7 @@ This baseline was assembled by static inspection of source and repository docume
 - 2026-12-02: Added a locally bundled TinyMCE 8.10.2 rich-text mode to Template Designer, preserving visual drag-and-drop and HTML/CSS modes and keeping SMS templates in plain-text editing.
 - 2026-12-02: Added shared Template Designer for module documents and email/SMS notifications, with local GrapesJS editor assets and administrator-only CRUD routes; added printable Waterworks bills.
 - 2026-12-02: Rebuilt Business Permits establishment detail profile and added permission-gated quick-create modals for cases, compliance, notices, and issuances.
+- 2026-12-04: Added name and BIN search to the establishment selector in Business Permits add-record modals.
 - 2026-11-29: Initial code-derived specification covering architecture, modules, route/API families, integrations, and technology stack.
 - 2026-11-29: Added the Public Market module with private documents, assignment history, and role-based access.
 - 2026-11-29: Added Treasury and Finance collections, FORM-51 receipts, cashier shifts, RPTAS records and configurable assessments, payables, deposits, reporting, provider settings, and module permissions.

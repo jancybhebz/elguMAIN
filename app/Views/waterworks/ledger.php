@@ -55,12 +55,20 @@
                                 <?php endif; ?>
                             </td>
                             <td class="text-secondary small"><?= esc($batch['created_at']); ?></td>
-                            <td class="text-end">
-                                <?php if (in_array('billing.manage', $waterworksPermissions ?? [], true) && (int) $batch['generated_count'] > 0): ?>
-                                    <button class="btn btn-sm btn-outline-primary insert-batch-reading" type="button" data-batch-id="<?= (int) $batch['id']; ?>" data-bs-toggle="modal" data-bs-target="#batchReadingModal">
-                                        <i data-feather="edit-3" aria-hidden="true"></i>
-                                        <span>Insert reading</span>
-                                    </button>
+                            <td class="text-end text-nowrap">
+                                <?php if ((int) $batch['generated_count'] > 0): ?>
+                                    <div class="d-inline-flex gap-1 justify-content-end">
+                                        <a class="btn btn-sm btn-outline-secondary" href="<?= base_url('waterworks/billing-batches/' . (int) $batch['id'] . '/print'); ?>" target="_blank" rel="noopener" title="Print batch bills" aria-label="Print bills for batch <?= (int) $batch['id']; ?>">
+                                            <i data-feather="printer" aria-hidden="true"></i>
+                                            <span>Print</span>
+                                        </a>
+                                        <?php if (in_array('billing.manage', $waterworksPermissions ?? [], true)): ?>
+                                            <button class="btn btn-sm btn-outline-primary insert-batch-reading" type="button" data-batch-id="<?= (int) $batch['id']; ?>" data-bs-toggle="modal" data-bs-target="#batchReadingModal">
+                                                <i data-feather="edit-3" aria-hidden="true"></i>
+                                                <span>Insert reading</span>
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
                                 <?php else: ?>
                                     <span class="text-secondary">—</span>
                                 <?php endif; ?>

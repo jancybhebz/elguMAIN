@@ -127,6 +127,7 @@ $routes->group('waterworks', static function ($routes) {
     $routes->get('ledger', 'WaterworksController::ledger', ['filter' => 'waterworksPermission:billing.view']);
     $routes->get('bills/(:num)/print', 'WaterworksController::printBill/$1', ['filter' => 'waterworksPermission:billing.view']);
     $routes->post('billing-batches', 'WaterworksController::generateBillingBatch', ['filter' => 'waterworksPermission:billing.manage']);
+    $routes->get('billing-batches/(:num)/print', 'WaterworksController::printBillingBatch/$1', ['filter' => 'waterworksPermission:billing.view']);
     $routes->get('billing-batches/(:num)/skipped', 'WaterworksController::skippedBillingBatchAccounts/$1', ['filter' => 'waterworksPermission:billing.view']);
     $routes->get('billing-batches/(:num)/accounts', 'WaterworksController::searchBillingBatchAccounts/$1', ['filter' => 'waterworksPermission:billing.manage']);
     $routes->post('billing-batches/(:num)/readings', 'WaterworksController::replaceBatchReading/$1', ['filter' => 'waterworksPermission:billing.manage']);

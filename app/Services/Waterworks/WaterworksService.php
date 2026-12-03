@@ -290,6 +290,51 @@ class WaterworksService
         return $row;
     }
 
+    /** Load a billing batch and all generated/updated bills with their recorded payments. */
+    public function billingBatchBills(int $batchId): ?array
+    {
+        $batch = $this->db->table('waterworks_billing_batches b')
+            ->select("b.*, COALESCE(br.name, 'All barangays') AS barangay, COALESCE(a.name, 'All areas') AS area", false)
+            ->join('cims_barangays br', 'br.id = b.barangay_id', 'left')
+            ->join('waterworks_areas a', 'a.id = b.area_id', 'left')
+            ->where('b.id', $batchId)
+            ->get()->getRowArray();
+        if ($batch === null) return null;
+
+        $bills = $this->db->table('waterworks_billing_batch_items i')
+            ->select('w.*, COALESCE(b.name, w.barangay) AS barangay, a.name AS area, t.*', false)
+            ->join('waterworks_transactions t', 't.id = i.transaction_id')
+            ->join('waterworks_customers w', 'w.account_number = t.customer_id')
+            ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')
+            ->join('waterworks_areas a', 'a.id = w.area_id', 'left')
+            ->where('i.batch_id', $batchId)
+            ->where('i.status !=', 'skipped')
+            ->where('i.transaction_id IS NOT NULL', null, false)
+            ->orderBy('t.billing_number', 'ASC')
+            ->orderBy('t.id', 'ASC')
+            ->get()->getResultArray();
+
+        $paymentsByTx = [];
+        $txIds = array_values(array_filter(array_map(static fn($row) => (int) ($row['id'] ?? 0), $bills)));
+        if ($txIds !== []) {
+            $payments = $this->db->table('waterworks_payments')
+                ->whereIn('transaction_id', $txIds)
+                ->orderBy('payment_date')
+                ->orderBy('id')
+                ->get()->getResultArray();
+            foreach ($payments as $payment) {
+                $paymentsByTx[(int) $payment['transaction_id']][] = $payment;
+            }
+        }
+
+        foreach ($bills as &$bill) {
+            $bill['payments'] = $paymentsByTx[(int) $bill['id']] ?? [];
+        }
+        unset($bill);
+
+        return ['batch' => $batch, 'bills' => $bills];
+    }
+
     public function suggestedPeriod(string $account): string
     {
         $previous = $this->db->table('waterworks_transactions')->where('customer_id', $account)->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->get()->getRowArray();

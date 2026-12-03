@@ -203,6 +203,7 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label" for="record-business">Business establishment</label>
+                        <input class="form-control mb-2" type="search" id="record-business-search" placeholder="Search by business name or BIN" autocomplete="off" aria-controls="record-business">
                         <select class="form-select" name="establishment_id" id="record-business" required>
                             <option value="">Select a business</option>
                             <?php foreach ($establishments as $e): ?>
@@ -274,6 +275,8 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
     const base = '<?= esc($formActionBase, 'js'); ?>';
     const modal = document.getElementById('recordModal');
     const form = document.getElementById('recordForm');
+    const businessSearch = document.getElementById('record-business-search');
+    const businessSelect = document.getElementById('record-business');
     const defaultStatus = ['notice', 'issuance'].includes(type) ? 'draft' : 'open';
     const fieldMap = [
         ['establishment_id', 'record-business'],
@@ -288,12 +291,25 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
         ['notes', 'record-notes']
     ];
 
+    const businessOptions = Array.from(businessSelect.options).slice(1);
+    businessSearch.addEventListener('input', () => {
+        const query = businessSearch.value.trim().toLocaleLowerCase();
+        businessOptions.forEach((option) => {
+            option.hidden = query !== '' && !option.textContent.toLocaleLowerCase().includes(query);
+        });
+        if (businessSelect.selectedOptions[0]?.hidden && businessSelect.selectedOptions[0].value !== '') businessSelect.value = '';
+    });
+
     modal.addEventListener('show.bs.modal', (event) => {
         const button = event.relatedTarget;
         const isEdit = button?.dataset.mode === 'edit';
         const record = isEdit ? JSON.parse(button.dataset.record || '{}') : {};
         document.getElementById('recordModalTitle').textContent = isEdit ? 'Update record' : 'Add record';
         form.action = isEdit ? base + '/' + button.dataset.id : base;
+
+        businessSearch.value = '';
+        businessSearch.disabled = isEdit;
+        businessOptions.forEach((option) => { option.hidden = false; });
 
         fieldMap.forEach(([name, id]) => {
             const el = document.getElementById(id);
