@@ -194,6 +194,27 @@ class BusinessPermitService
         return $this->db->table('business_records r')->select('r.*, e.business_name, e.business_identification_number, e.permit_no')->join('business_establishments e', 'e.id = r.establishment_id')->where('r.record_type', $type)->orderBy('r.created_at', 'DESC')->limit(2000)->get()->getResultArray();
     }
 
+    public function establishmentRecordStatus(int $establishmentId): array
+    {
+        $summary = [];
+        foreach (self::TYPES as $type) {
+            $summary[$type] = ['total' => 0, 'statuses' => []];
+        }
+        foreach ($this->db->table('business_records')
+            ->select('record_type, status, COUNT(*) AS total')
+            ->where('establishment_id', $establishmentId)
+            ->groupBy(['record_type', 'status'])
+            ->get()->getResultArray() as $row) {
+            $type = (string) $row['record_type'];
+            $status = (string) $row['status'];
+            if (! isset($summary[$type])) continue;
+            $count = (int) $row['total'];
+            $summary[$type]['statuses'][$status] = $count;
+            $summary[$type]['total'] += $count;
+        }
+        return $summary;
+    }
+
     public function saveRecord(string $type, array $input, int $actor, ?int $id = null): int
     {
         if (! in_array($type, self::TYPES, true)) throw new InvalidArgumentException('Unknown record type.');

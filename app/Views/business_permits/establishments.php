@@ -82,11 +82,11 @@ $recordActions = [
     </div>
 </div>
 
-<div class="modal fade bp-modal" id="viewEstablishmentModal" tabindex="-1" aria-labelledby="viewEstablishmentModalTitle" aria-hidden="true">
+<div class="modal fade bp-modal bp-modal--profile" id="viewEstablishmentModal" tabindex="-1" aria-labelledby="viewEstablishmentModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <div>
+                <div class="bp-modal__heading">
                     <div class="bp-eyebrow">Establishment profile</div>
                     <h2 class="modal-title h4 mb-1" id="viewEstablishmentModalTitle">Establishment details</h2>
                     <div class="text-secondary small" id="viewEstablishmentSubtitle"></div>
@@ -107,37 +107,40 @@ $recordActions = [
                 </div>
             </div>
             <div class="modal-body">
-                <div class="row g-3">
-                    <section class="col-lg-6">
-                        <div class="bp-detail-card">
+                <section class="bp-status-cards" id="establishment-status-cards" aria-label="Business record status">
+                    <?php foreach (['case' => 'Cases', 'compliance' => 'Compliance', 'notice' => 'Notices', 'issuance' => 'Issuances'] as $statusType => $statusLabel): ?>
+                        <article class="bp-status-card" data-status-card="<?= esc($statusType, 'attr'); ?>">
+                            <div class="bp-status-card__heading"><?= esc($statusLabel); ?></div>
+                            <div class="bp-status-card__total" data-status-total>—</div>
+                            <div class="bp-status-card__breakdown" data-status-breakdown>Loading</div>
+                        </article>
+                    <?php endforeach; ?>
+                </section>
+                <div class="bp-detail-grid">
+                    <div class="bp-detail-column">
+                        <section class="bp-detail-card">
                             <h3 class="bp-detail-card__title">Establishment</h3>
                             <dl class="bp-detail-list" data-details-group="establishment"></dl>
-                        </div>
-                    </section>
-                    <section class="col-lg-6">
-                        <div class="bp-detail-card">
-                            <h3 class="bp-detail-card__title">Owner / Taxpayer</h3>
-                            <dl class="bp-detail-list" data-details-group="owner"></dl>
-                        </div>
-                    </section>
-                    <section class="col-lg-7">
-                        <div class="bp-detail-card">
-                            <h3 class="bp-detail-card__title">Business information</h3>
-                            <dl class="bp-detail-list" data-details-group="business"></dl>
-                        </div>
-                    </section>
-                    <section class="col-lg-5">
-                        <div class="bp-detail-card">
+                        </section>
+                        <section class="bp-detail-card">
                             <h3 class="bp-detail-card__title">Application &amp; permit</h3>
                             <dl class="bp-detail-list" data-details-group="permit"></dl>
-                        </div>
-                    </section>
-                    <section class="col-12">
-                        <div class="bp-detail-card">
+                        </section>
+                        <section class="bp-detail-card">
                             <h3 class="bp-detail-card__title">Payment details</h3>
                             <dl class="bp-detail-list" data-details-group="payment"></dl>
-                        </div>
-                    </section>
+                        </section>
+                    </div>
+                    <div class="bp-detail-column">
+                        <section class="bp-detail-card">
+                            <h3 class="bp-detail-card__title">Owner / Taxpayer</h3>
+                            <dl class="bp-detail-list" data-details-group="owner"></dl>
+                        </section>
+                        <section class="bp-detail-card">
+                            <h3 class="bp-detail-card__title">Business information</h3>
+                            <dl class="bp-detail-list" data-details-group="business"></dl>
+                        </section>
+                    </div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -465,7 +468,13 @@ $recordActions = [
         }
     };
 
+    let skipNextEstablishmentPopulate = false;
+
     establishmentModal.addEventListener('show.bs.modal', (event) => {
+        if (skipNextEstablishmentPopulate) {
+            skipNextEstablishmentPopulate = false;
+            return;
+        }
         const button = event.relatedTarget;
         const isEdit = button?.dataset.mode === 'edit';
         const id = button?.dataset.id || '';
@@ -475,6 +484,7 @@ $recordActions = [
 
     const detailModal = document.getElementById('viewEstablishmentModal');
     const recordModal = document.getElementById('businessRecordModal');
+    document.body.append(establishmentModal, detailModal, recordModal);
     const recordForm = document.getElementById('businessRecordForm');
     const statuses = {
         case: { open: 'Open', under_review: 'Under review', resolved: 'Resolved', closed: 'Closed' },
@@ -483,6 +493,7 @@ $recordActions = [
         issuance: { draft: 'Draft', issued: 'Issued', active: 'Active', revoked: 'Revoked' }
     };
     let activeEstablishment = null;
+    let summaryRequestId = 0;
 
     const transitionModal = (fromModal, onHidden) => {
         const fromInstance = bootstrap.Modal.getOrCreateInstance(fromModal);
@@ -491,11 +502,28 @@ $recordActions = [
             return;
         }
         fromModal.addEventListener('hidden.bs.modal', onHidden, { once: true });
-        if (fromInstance._isTransitioning) {
-            fromModal.addEventListener('shown.bs.modal', () => fromInstance.hide(), { once: true });
-        } else {
-            fromInstance.hide();
-        }
+        fromInstance.hide();
+    };
+
+    const renderStatusSummary = (summary) => {
+        Object.entries(summary || {}).forEach(([type, item]) => {
+            const card = detailModal.querySelector(`[data-status-card="${type}"]`);
+            if (!card) return;
+            card.querySelector('[data-status-total]').textContent = String(item.total ?? 0);
+            const breakdown = card.querySelector('[data-status-breakdown]');
+            breakdown.replaceChildren();
+            const entries = Object.entries(item.statuses || {});
+            if (entries.length === 0) {
+                breakdown.textContent = 'No records';
+                return;
+            }
+            entries.forEach(([status, count]) => {
+                const badge = document.createElement('span');
+                badge.className = 'bp-status-card__badge';
+                badge.textContent = `${statuses[type]?.[status] || status}: ${count}`;
+                breakdown.append(badge);
+            });
+        });
     };
 
     detailModal.addEventListener('show.bs.modal', (event) => {
@@ -513,12 +541,14 @@ $recordActions = [
                 dt.textContent = fields[key] || key;
                 const dd = document.createElement('dd');
                 const value = data[key];
-                dd.textContent = value === null || value === undefined || String(value).trim() === '' ? '—' : String(value);
+                const isEmpty = value === null || value === undefined || String(value).trim() === '';
+                dd.classList.toggle('is-empty', isEmpty);
+                dd.textContent = isEmpty ? '—' : String(value);
                 list.append(dt, dd);
             });
         });
 
-        document.getElementById('viewEstablishmentModalTitle').textContent = data.business_name || 'Establishment details';
+        document.getElementById('viewEstablishmentModalTitle').textContent = data.business_name || row?.business_name || 'Establishment details';
         document.getElementById('viewEstablishmentSubtitle').textContent = [
             data.business_identification_number ? 'BIN ' + data.business_identification_number : null,
             data.permit_no ? 'Permit ' + data.permit_no : null,
@@ -526,13 +556,37 @@ $recordActions = [
         ].filter(Boolean).join(' · ');
 
         const statusHost = document.getElementById('viewEstablishmentStatus');
-        statusHost.innerHTML = permitBadgeHtml(data.valid_until || row?.valid_until || '');
-        if (data.valid_until) {
+        const validUntil = data.valid_until || row?.valid_until || '';
+        statusHost.innerHTML = permitBadgeHtml(validUntil);
+        if (validUntil) {
             const validNote = document.createElement('span');
             validNote.className = 'small text-secondary';
-            validNote.textContent = 'Valid until ' + data.valid_until;
+            validNote.textContent = 'Valid until ' + validUntil;
             statusHost.append(validNote);
         }
+
+        const requestId = ++summaryRequestId;
+        detailModal.querySelectorAll('[data-status-total]').forEach((node) => { node.textContent = '—'; });
+        if (!activeEstablishment.id) {
+            detailModal.querySelectorAll('[data-status-breakdown]').forEach((node) => { node.textContent = 'Unavailable'; });
+            return;
+        }
+        detailModal.querySelectorAll('[data-status-breakdown]').forEach((node) => { node.textContent = 'Loading'; });
+        fetch(basePermitsUrl + '/establishments/' + encodeURIComponent(activeEstablishment.id) + '/record-status', {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+            .then((response) => {
+                if (!response.ok) throw new Error('Status summary unavailable');
+                return response.json();
+            })
+            .then((summary) => {
+                if (requestId === summaryRequestId) renderStatusSummary(summary);
+            })
+            .catch(() => {
+                if (requestId !== summaryRequestId) return;
+                detailModal.querySelectorAll('[data-status-total]').forEach((node) => { node.textContent = '—'; });
+                detailModal.querySelectorAll('[data-status-breakdown]').forEach((node) => { node.textContent = 'Unavailable'; });
+            });
     });
 
     detailModal.addEventListener('click', (event) => {
@@ -540,6 +594,7 @@ $recordActions = [
         if (!button || !activeEstablishment) return;
         const type = button.dataset.recordAction;
         const paths = { case: 'cases', compliance: 'compliance', notice: 'notices', issuance: 'issuances' };
+        if (!type || !paths[type] || !statuses[type]) return;
 
         recordForm.reset();
         recordForm.action = basePermitsUrl + '/' + paths[type];
@@ -576,11 +631,12 @@ $recordActions = [
     const viewToEditBtn = document.getElementById('viewToEditEstablishmentBtn');
     if (viewToEditBtn) {
         viewToEditBtn.addEventListener('click', () => {
-            if (!activeEstablishment) return;
+            if (!activeEstablishment || !activeEstablishment.id) return;
             const targetId = activeEstablishment.id;
             const targetData = activeEstablishment;
             const editInstance = bootstrap.Modal.getOrCreateInstance(establishmentModal);
             transitionModal(detailModal, () => {
+                skipNextEstablishmentPopulate = true;
                 populateEstablishmentForm(true, targetId, targetData);
                 editInstance.show();
             });

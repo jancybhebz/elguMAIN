@@ -84,6 +84,7 @@ $routes->group('business-permits', static function ($routes) {
     $routes->get('dashboard', 'BusinessPermitController::dashboard', ['filter' => 'businessPermitPermission:dashboard.view']);
     $routes->get('establishments', 'BusinessPermitController::establishments', ['filter' => 'businessPermitPermission:establishments.view']);
     $routes->get('api/establishments', 'BusinessPermitController::establishmentsData', ['filter' => 'businessPermitPermission:establishments.view']);
+    $routes->get('establishments/(:num)/record-status', 'BusinessPermitController::establishmentRecordStatus/$1', ['filter' => 'businessPermitPermission:establishments.view']);
     $routes->post('establishments', 'BusinessPermitController::saveEstablishment', ['filter' => 'businessPermitPermission:establishments.manage']);
     $routes->post('establishments/(:num)', 'BusinessPermitController::saveEstablishment/$1', ['filter' => 'businessPermitPermission:establishments.manage']);
     $routes->get('imports', 'BusinessPermitController::imports', ['filter' => 'businessPermitPermission:imports.manage']);
