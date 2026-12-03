@@ -42,8 +42,14 @@ $statusTones = [
 $routeSegment = $recordType === 'case' ? 'cases' : ($recordType === 'issuance' ? 'issuances' : $recordType);
 $formActionBase = base_url('business-permits/' . $routeSegment);
 $canManage = in_array($permission, $businessPermissions ?? [], true);
-$showRecipientAndRef = in_array($recordType, ['notice', 'issuance'], true);
+$isCase = $recordType === 'case';
+$isNotice = $recordType === 'notice';
+$usesOwnerRecipient = $isCase || $isNotice;
+$showRecipientAndRef = in_array($recordType, ['case', 'notice', 'issuance'], true);
+$showPrint = in_array($recordType, ['notice', 'issuance'], true);
 $activeTemplates = is_array($templates ?? null) ? $templates : [];
+$nextRecordNo = (string) ($nextRecordNo ?? '');
+$systemName = (string) ($systemName ?? 'Municipal Government of Paete');
 ?>
 <div class="bp-page">
     <header class="bp-header">
@@ -78,8 +84,11 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
                         <th>Start date</th>
                         <th>Due date</th>
                         <?php if ($showRecipientAndRef): ?>
-                            <th>Recipient</th>
-                            <th>Reference</th>
+                            <th><?= $usesOwnerRecipient ? 'Owner' : 'Recipient'; ?></th>
+                            <th><?= $isCase ? 'Case Number' : ($isNotice ? 'Notice Number' : 'Reference'); ?></th>
+                        <?php endif; ?>
+                        <?php if ($isCase): ?>
+                            <th>Attachments</th>
                         <?php endif; ?>
                         <th class="text-end actions-column">Actions</th>
                     </tr>
@@ -117,9 +126,26 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
                                 <td><?= esc($row['recipient'] ?: '—'); ?></td>
                                 <td><?= esc($row['reference_no'] ?: '—'); ?></td>
                             <?php endif; ?>
+                            <?php if ($isCase): ?>
+                                <?php $rowAttachments = is_array($row['attachments'] ?? null) ? $row['attachments'] : []; ?>
+                                <td>
+                                    <?php if ($rowAttachments === []): ?>
+                                        <span class="text-secondary">—</span>
+                                    <?php else: ?>
+                                        <div class="d-flex flex-column gap-1">
+                                            <?php foreach ($rowAttachments as $att): ?>
+                                                <a class="small text-decoration-none" href="<?= base_url('business-permits/attachments/' . (int) $att['id'] . '/download'); ?>">
+                                                    <i data-feather="paperclip" aria-hidden="true"></i>
+                                                    <?= esc($att['original_name']); ?>
+                                                </a>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
                             <td class="text-end">
                                 <div class="bp-table-actions">
-                                    <?php if ($showRecipientAndRef && $activeTemplates !== []): ?>
+                                    <?php if ($showPrint && $activeTemplates !== []): ?>
                                         <?php if (count($activeTemplates) === 1): ?>
                                             <a
                                                 class="btn btn-sm btn-outline-secondary"
@@ -175,7 +201,7 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
                                             <i data-feather="edit-2" aria-hidden="true"></i>
                                             <span>Update</span>
                                         </button>
-                                    <?php elseif (! ($showRecipientAndRef && $activeTemplates !== [])): ?>
+                                    <?php elseif (! ($showPrint && $activeTemplates !== [])): ?>
                                         <span class="text-secondary">—</span>
                                     <?php endif; ?>
                                 </div>
@@ -190,7 +216,7 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
 
 <div class="modal fade app-form-modal bp-modal" id="recordModal" tabindex="-1" aria-labelledby="recordModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <form id="recordForm" method="post" class="modal-content" action="<?= esc($formActionBase, 'attr'); ?>">
+        <form id="recordForm" method="post" enctype="multipart/form-data" class="modal-content" action="<?= esc($formActionBase, 'attr'); ?>">
             <?= csrf_field(); ?>
             <div class="modal-header">
                 <div>
@@ -230,9 +256,22 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
                         </select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="record-reference">Reference number</label>
-                        <input class="form-control" id="record-reference" name="reference_no" maxlength="100">
+                        <label class="form-label" for="record-reference"><?= $isCase ? 'Case Number' : ($isNotice ? 'Notice Number' : 'Reference number'); ?></label>
+                        <input class="form-control" id="record-reference" name="reference_no" maxlength="100"<?= $usesOwnerRecipient ? ' readonly' : ''; ?>>
                     </div>
+                    <?php if ($isNotice): ?>
+                        <div class="col-md-6">
+                            <label class="form-label" for="record-notice-template">Notice Template</label>
+                            <select class="form-select" id="record-notice-template" name="template_id">
+                                <option value="">Select a notice template</option>
+                                <?php foreach ($activeTemplates as $tpl): ?>
+                                    <option value="<?= (int) $tpl['id']; ?>"<?= (int) ($tpl['is_default'] ?? 0) === 1 ? ' data-default="1"' : ''; ?>>
+                                        <?= esc($tpl['template_name']); ?><?= (int) ($tpl['is_default'] ?? 0) === 1 ? ' (Default)' : ''; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endif; ?>
                     <div class="col-md-4">
                         <label class="form-label" for="record-start">Start / issue date</label>
                         <input class="form-control" type="date" id="record-start" name="start_date">
@@ -245,18 +284,34 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
                         <label class="form-label" for="record-closed">Closed / served date</label>
                         <input class="form-control" type="date" id="record-closed" name="closed_date">
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="record-recipient">Recipient</label>
-                        <input class="form-control" id="record-recipient" name="recipient" maxlength="200">
-                    </div>
+                    <?php if (! $usesOwnerRecipient): ?>
+                        <div class="col-md-6">
+                            <label class="form-label" for="record-recipient">Recipient</label>
+                            <input class="form-control" id="record-recipient" name="recipient" maxlength="200">
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($isCase): ?>
+                        <div class="col-12">
+                            <label class="form-label" for="record-attachments">Attachment files</label>
+                            <input class="form-control" type="file" id="record-attachments" name="attachments[]" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.txt">
+                            <div class="form-text">Attach supporting case files (PDF, JPG, PNG, DOC, DOCX, XLS, XLSX, TXT; max 10 MB per file).</div>
+                            <div id="record-existing-attachments" class="mt-2 d-none"></div>
+                        </div>
+                    <?php endif; ?>
                     <div class="col-12">
-                        <label class="form-label" for="record-notes">Findings and notes</label>
-                        <textarea class="form-control" id="record-notes" name="notes" rows="3"></textarea>
+                        <label class="form-label" for="record-notes"><?= $isNotice ? 'Notice Contents' : 'Findings and notes'; ?></label>
+                        <textarea class="form-control" id="record-notes" name="notes" rows="4"></textarea>
                     </div>
+                    <?php if ($isNotice): ?>
+                        <div class="col-12 d-none" id="record-email-feedback" role="status"></div>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <?php if ($isNotice): ?>
+                    <button type="button" class="btn btn-outline-primary" id="record-send-email">Send as Email</button>
+                <?php endif; ?>
                 <button type="submit" class="btn btn-primary">Save record</button>
             </div>
         </form>
@@ -265,24 +320,48 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
 <?= $this->endSection(); ?>
 
 <?= $this->section('javascript'); ?>
+<?php if ($isNotice): ?>
+<script src="<?= base_url('assets/js/tinymce/tinymce.min.js'); ?>"></script>
+<?php endif; ?>
 <script <?= csp_script_nonce(); ?>>
 (() => {
     const type = <?= json_encode($recordType); ?>;
     const base = '<?= esc($formActionBase, 'js'); ?>';
+    const nextRecordNo = <?= json_encode($nextRecordNo, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const systemName = <?= json_encode($systemName, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const noticeTemplates = <?= json_encode($isNotice ? $activeTemplates : [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const tinyBase = <?= json_encode(base_url('assets/js/tinymce'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const attachmentDownloadBase = '<?= base_url('business-permits/attachments'); ?>';
     const modal = document.getElementById('recordModal');
     const form = document.getElementById('recordForm');
     const businessSearch = document.getElementById('record-business-search');
     const businessSelect = document.getElementById('record-business');
     const businessResults = document.getElementById('record-business-results');
-    const establishments = <?= json_encode(array_map(static fn (array $e): array => [
-        'id' => (int) $e['id'],
-        'name' => (string) $e['business_name'],
-        'bin' => (string) $e['business_identification_number'],
-    ], $establishments), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const templateSelect = document.getElementById('record-notice-template');
+    const existingAttachmentsHost = document.getElementById('record-existing-attachments');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const establishments = <?= json_encode(array_map(static function (array $e): array {
+        $raw = json_decode((string) ($e['raw_data_json'] ?? ''), true);
+        $raw = is_array($raw) ? $raw : [];
+        return array_merge($raw, [
+            'id' => (int) $e['id'],
+            'name' => (string) $e['business_name'],
+            'bin' => (string) $e['business_identification_number'],
+            'business_name' => (string) $e['business_name'],
+            'business_identification_number' => (string) $e['business_identification_number'],
+            'permit_no' => (string) ($e['permit_no'] ?? ''),
+            'first_name' => (string) ($e['first_name'] ?? ''),
+            'middle_name' => (string) ($e['middle_name'] ?? ''),
+            'last_name' => (string) ($e['last_name'] ?? ''),
+            'extension_name' => (string) ($e['extension_name'] ?? ''),
+            'business_address' => (string) ($e['business_address'] ?? ($raw['business_address'] ?? '')),
+        ]);
+    }, $establishments), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
     const defaultStatus = ['notice', 'issuance'].includes(type) ? 'draft' : 'open';
     const fieldMap = [
         ['establishment_id', 'record-business'],
         ['issuance_type', 'record-issuance-type'],
+        ['template_id', 'record-notice-template'],
         ['title', 'record-title'],
         ['status', 'record-status'],
         ['reference_no', 'record-reference'],
@@ -292,6 +371,109 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
         ['recipient', 'record-recipient'],
         ['notes', 'record-notes']
     ];
+    let selectedEstablishment = null;
+    let noticeTinyEditor = null;
+
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[char]));
+
+    const ownerFullName = (est) => [est?.first_name, est?.middle_name, est?.last_name, est?.extension_name]
+        .map((p) => String(p || '').trim())
+        .filter(Boolean)
+        .join(' ');
+
+    const destroyNoticeEditor = () => {
+        if (window.tinymce) {
+            const existing = tinymce.get('record-notes');
+            if (existing) existing.remove();
+        }
+        noticeTinyEditor = null;
+    };
+
+    const renderNoticeContentFromTemplate = (templateId) => {
+        if (type !== 'notice') return;
+        const tpl = noticeTemplates.find((t) => Number(t.id) === Number(templateId));
+        if (!tpl) return;
+        const est = selectedEstablishment || {};
+        const owner = ownerFullName(est);
+        const statusEl = document.getElementById('record-status');
+        const statusLabel = statusEl?.options[statusEl.selectedIndex]?.textContent || 'Draft';
+        const tokens = {
+            ...est,
+            owner_full_name: owner,
+            recipient: owner,
+            reference_no: document.getElementById('record-reference')?.value || nextRecordNo,
+            record_title: document.getElementById('record-title')?.value || tpl.template_name || 'Notice',
+            record_status: statusLabel,
+            start_date: document.getElementById('record-start')?.value || todayIso,
+            due_date: document.getElementById('record-due')?.value || '',
+            closed_date: document.getElementById('record-closed')?.value || '',
+            notes: '',
+            system_name: systemName,
+            current_date: todayIso,
+            current_year: todayIso.slice(0, 4)
+        };
+        let html = String(tpl.content_html || '');
+        Object.entries(tokens).forEach(([key, val]) => {
+            html = html.replace(new RegExp('\\{\\{\\s*' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\}\\}', 'g'), escapeHtml(val ?? ''));
+        });
+        if (noticeTinyEditor) {
+            noticeTinyEditor.setContent(html);
+        } else {
+            document.getElementById('record-notes').value = html;
+        }
+    };
+
+    const initNoticeEditor = (templateId, initialHtml = null) => {
+        destroyNoticeEditor();
+        if (type !== 'notice') return;
+        const tpl = noticeTemplates.find((t) => Number(t.id) === Number(templateId));
+        if (!window.tinymce) {
+            if (initialHtml !== null) document.getElementById('record-notes').value = initialHtml;
+            else if (templateId) renderNoticeContentFromTemplate(templateId);
+            return;
+        }
+        tinymce.init({
+            selector: '#record-notes',
+            base_url: tinyBase,
+            suffix: '.min',
+            license_key: 'gpl',
+            menubar: false,
+            statusbar: false,
+            height: 320,
+            plugins: 'lists table code',
+            toolbar: 'undo redo | blocks | bold italic underline | alignleft aligncenter alignright | bullist numlist | table | code',
+            content_style: String(tpl?.content_css || '') + '\nbody{font-family:Arial,sans-serif;padding:12px;}',
+            setup: (editor) => {
+                editor.on('init', () => {
+                    noticeTinyEditor = editor;
+                    if (initialHtml !== null) {
+                        editor.setContent(initialHtml);
+                    } else if (templateId) {
+                        renderNoticeContentFromTemplate(templateId);
+                    }
+                });
+            }
+        });
+    };
+
+    if (templateSelect) {
+        templateSelect.addEventListener('change', () => {
+            if (type !== 'notice') return;
+            const tplId = templateSelect.value;
+            if (!tplId) return;
+            if (noticeTinyEditor) {
+                renderNoticeContentFromTemplate(tplId);
+            } else {
+                initNoticeEditor(tplId);
+            }
+        });
+    }
 
     const renderBusinessResults = () => {
         const query = businessSearch.value.trim().toLocaleLowerCase();
@@ -317,9 +499,13 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
             option.textContent = `${item.name} · ${item.bin}`;
             option.addEventListener('click', () => {
                 businessSelect.value = String(item.id);
+                selectedEstablishment = item;
                 businessSearch.value = option.textContent;
                 businessResults.hidden = true;
                 businessSearch.setCustomValidity('');
+                if (type === 'notice' && templateSelect?.value) {
+                    renderNoticeContentFromTemplate(templateSelect.value);
+                }
             });
             businessResults.append(option);
         });
@@ -341,20 +527,77 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
             event.preventDefault();
             businessSearch.setCustomValidity('Select a business from the matching list.');
             businessSearch.reportValidity();
+            return;
+        }
+        if (window.tinymce && type === 'notice') {
+            tinymce.triggerSave();
         }
     });
 
+    const sendEmailBtn = document.getElementById('record-send-email');
+    const emailFeedback = document.getElementById('record-email-feedback');
+    if (sendEmailBtn && emailFeedback) {
+        sendEmailBtn.addEventListener('click', async () => {
+            if (type !== 'notice') return;
+            if (!businessSelect.value) {
+                businessSearch.setCustomValidity('Select a business from the matching list.');
+                businessSearch.reportValidity();
+                return;
+            }
+            const titleEl = document.getElementById('record-title');
+            if (!titleEl.value.trim()) {
+                titleEl.reportValidity();
+                return;
+            }
+            if (window.tinymce) tinymce.triggerSave();
+            emailFeedback.className = 'col-12 d-none';
+            emailFeedback.textContent = '';
+            const originalText = sendEmailBtn.textContent;
+            sendEmailBtn.disabled = true;
+            sendEmailBtn.textContent = 'Sending...';
+            try {
+                const body = new FormData(form);
+                const response = await fetch('<?= base_url('business-permits/notices/send-email'); ?>', {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body
+                });
+                const result = await response.json();
+                if (result.csrfToken) {
+                    const csrfInput = form.querySelector('input[name="<?= csrf_token(); ?>"]');
+                    if (csrfInput) csrfInput.value = result.csrfToken;
+                }
+                emailFeedback.className = 'col-12 alert mb-0 ' + (response.ok && result.ok ? 'alert-success' : 'alert-danger');
+                emailFeedback.textContent = result.message || (response.ok ? 'Notice emailed.' : 'Unable to send email.');
+            } catch (err) {
+                emailFeedback.className = 'col-12 alert alert-danger mb-0';
+                emailFeedback.textContent = 'Unable to send notice email.';
+            } finally {
+                sendEmailBtn.disabled = false;
+                sendEmailBtn.textContent = originalText;
+            }
+        });
+    }
+
     modal.addEventListener('show.bs.modal', (event) => {
+        if (emailFeedback) {
+            emailFeedback.className = 'col-12 d-none';
+            emailFeedback.textContent = '';
+        }
         const button = event.relatedTarget;
         const isEdit = button?.dataset.mode === 'edit';
         const record = isEdit ? JSON.parse(button.dataset.record || '{}') : {};
         document.getElementById('recordModalTitle').textContent = isEdit ? 'Update record' : 'Add record';
         form.action = isEdit ? base + '/' + button.dataset.id : base;
 
+        destroyNoticeEditor();
         businessSearch.value = '';
         businessSearch.disabled = isEdit;
         businessSearch.setCustomValidity('');
         businessSelect.value = '';
+        selectedEstablishment = isEdit
+            ? (establishments.find((e) => Number(e.id) === Number(record.establishment_id)) || null)
+            : null;
         businessResults.replaceChildren();
         businessResults.hidden = true;
 
@@ -370,8 +613,41 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
                 el.value = record[name] || 'permit';
                 return;
             }
+            if (name === 'reference_no' && !isEdit && ['case', 'notice'].includes(type)) {
+                el.value = nextRecordNo;
+                return;
+            }
             el.value = record[name] ?? (name === 'status' ? defaultStatus : '');
         });
+
+        if (existingAttachmentsHost) {
+            existingAttachmentsHost.replaceChildren();
+            const attachments = isEdit && Array.isArray(record.attachments) ? record.attachments : [];
+            existingAttachmentsHost.classList.toggle('d-none', attachments.length === 0);
+            if (attachments.length > 0) {
+                const heading = document.createElement('div');
+                heading.className = 'small fw-semibold mb-1';
+                heading.textContent = 'Existing attachments';
+                existingAttachmentsHost.append(heading);
+                attachments.forEach((att) => {
+                    const link = document.createElement('a');
+                    link.className = 'd-block small text-decoration-none';
+                    link.href = attachmentDownloadBase + '/' + encodeURIComponent(att.id) + '/download';
+                    link.textContent = att.original_name;
+                    existingAttachmentsHost.append(link);
+                });
+            }
+        }
+
+        if (type === 'notice') {
+            let tplId = isEdit ? (record.template_id || '') : '';
+            if (!isEdit && templateSelect && !tplId) {
+                const defaultOption = templateSelect.querySelector('option[data-default="1"]') || templateSelect.options[1];
+                tplId = defaultOption ? defaultOption.value : '';
+            }
+            if (templateSelect) templateSelect.value = tplId;
+            initNoticeEditor(tplId, isEdit ? (record.notes || '') : null);
+        }
     });
 })();
 </script>

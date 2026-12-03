@@ -25,7 +25,15 @@ class BusinessPermitController extends BaseController
     private function notFound() { return $this->response->setStatusCode(404)->setBody(view('errors/html/error_404')); }
 
     public function dashboard() { return $this->page('business_permits/dashboard', 'Business Permits overview', ['stats' => $this->permits->dashboard(), 'expiring' => array_slice(array_values(array_filter($this->permits->establishments(), static fn ($r) => ! empty($r['valid_until']) && $r['valid_until'] <= date('Y-m-d', strtotime('+60 days')))), 0, 8)]); }
-    public function establishments() { return $this->page('business_permits/establishments', 'Business establishments'); }
+    public function establishments()
+    {
+        return $this->page('business_permits/establishments', 'Business establishments', [
+            'noticeTemplates' => $this->templates->templates('notice', true),
+            'nextCaseNo' => $this->permits->nextRecordNumber('case'),
+            'nextNoticeNo' => $this->permits->nextRecordNumber('notice'),
+            'systemName' => (string) (($this->data['SystemPreferences']['application_name'] ?? '') ?: 'Municipal Government of Paete'),
+        ]);
+    }
     public function establishmentsData() { return $this->response->setJSON($this->permits->establishmentsData($this->request->getGet())); }
     public function establishmentRecordStatus(int $id) { return $this->response->setJSON($this->permits->establishmentRecordStatus($id)); }
     public function saveEstablishment(?int $id = null)
@@ -69,14 +77,52 @@ class BusinessPermitController extends BaseController
             'records' => $this->permits->records($type),
             'establishments' => $this->permits->establishments(),
             'templates' => $templates,
+            'nextRecordNo' => in_array($type, ['case', 'notice'], true) ? $this->permits->nextRecordNumber($type) : '',
+            'systemName' => (string) (($this->data['SystemPreferences']['application_name'] ?? '') ?: 'Municipal Government of Paete'),
         ]);
     }
     public function saveRecord(string $type, ?int $id = null)
     {
-        try { $this->permits->saveRecord($type, $this->request->getPost(), $this->actor(), $id); $this->session->setFlashdata('notif_success', ucfirst($type) . ' record saved.'); }
-        catch (Throwable $e) { $this->fail($e); }
+        try {
+            $attachments = $type === 'case' ? ($this->request->getFileMultiple('attachments') ?? []) : [];
+            $this->permits->saveRecord($type, $this->request->getPost(), $this->actor(), $id, $attachments);
+            $this->session->setFlashdata('notif_success', ucfirst($type) . ' record saved.');
+        } catch (Throwable $e) {
+            $this->fail($e);
+        }
         $path = $type === 'case' ? 'cases' : ($type === 'issuance' ? 'issuances' : $type);
         return redirect()->to(base_url('business-permits/' . $path));
+    }
+
+    public function downloadAttachment(int $attachmentId)
+    {
+        $doc = $this->permits->attachmentPath($attachmentId);
+        if ($doc === null) {
+            return $this->notFound();
+        }
+        return $this->response->download($doc['absolute_path'], null)->setFileName((string) $doc['original_name']);
+    }
+
+    public function sendNoticeEmail()
+    {
+        try {
+            $preferences = $this->data['SystemPreferences'] ?? [];
+            $recipientEmail = $this->permits->sendNoticeEmail(
+                $this->request->getPost(),
+                is_array($preferences) ? $preferences : []
+            );
+            return $this->response->setJSON([
+                'ok' => true,
+                'message' => 'Notice emailed as PDF to ' . $recipientEmail . '.',
+                'csrfToken' => csrf_hash(),
+            ]);
+        } catch (Throwable $e) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok' => false,
+                'message' => $e->getMessage(),
+                'csrfToken' => csrf_hash(),
+            ]);
+        }
     }
 
     public function templates()
@@ -126,6 +172,9 @@ class BusinessPermitController extends BaseController
         }
         $establishment = $this->permits->establishment((int) $record['establishment_id']);
         $templateId = (int) $this->request->getGet('template_id');
+        if ($templateId <= 0 && ! empty($record['template_id'])) {
+            $templateId = (int) $record['template_id'];
+        }
         if ($templateId > 0) {
             $template = $this->templates->template($templateId);
             if ($template === null || $template['template_type'] !== $record['record_type']) {
@@ -138,7 +187,16 @@ class BusinessPermitController extends BaseController
             return $this->notFound();
         }
         $preferences = $this->data['SystemPreferences'] ?? [];
-        $rendered = $this->templates->render((int) $template['id'], $record, $establishment, is_array($preferences) ? $preferences : []);
+        $notes = (string) ($record['notes'] ?? '');
+        if ($record['record_type'] === 'notice' && $notes !== '' && preg_match('/<[a-z][\s\S]*>/i', $notes) === 1) {
+            $rendered = [
+                'template' => $template,
+                'html' => $notes,
+                'css' => (string) ($template['content_css'] ?? ''),
+            ];
+        } else {
+            $rendered = $this->templates->render((int) $template['id'], $record, $establishment, is_array($preferences) ? $preferences : []);
+        }
         return view('pages/template_document', [
             'title' => (string) $record['title'],
             'renderedTemplate' => $rendered,

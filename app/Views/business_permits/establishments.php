@@ -155,7 +155,7 @@ $recordActions = [
 
 <div class="modal fade app-form-modal bp-modal" id="businessRecordModal" tabindex="-1" aria-labelledby="businessRecordModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <form id="businessRecordForm" method="post" class="modal-content">
+        <form id="businessRecordForm" method="post" enctype="multipart/form-data" class="modal-content">
             <?= csrf_field(); ?>
             <input type="hidden" name="establishment_id" id="record-establishment-id">
             <div class="modal-header">
@@ -183,13 +183,24 @@ $recordActions = [
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="detail-record-reference">Reference number</label>
+                    <div class="col-md-6" id="detail-record-reference-wrap">
+                        <label class="form-label" for="detail-record-reference" id="detail-record-reference-label">Reference number</label>
                         <input class="form-control" id="detail-record-reference" name="reference_no" maxlength="100">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-6" id="detail-record-recipient-wrap">
                         <label class="form-label" for="detail-record-recipient">Recipient</label>
                         <input class="form-control" id="detail-record-recipient" name="recipient" maxlength="200">
+                    </div>
+                    <div class="col-md-6 d-none" id="detail-record-template-wrap">
+                        <label class="form-label" for="detail-record-template">Notice Template</label>
+                        <select class="form-select" id="detail-record-template" name="template_id">
+                            <option value="">Select a notice template</option>
+                            <?php foreach (($noticeTemplates ?? []) as $tpl): ?>
+                                <option value="<?= (int) $tpl['id']; ?>"<?= (int) ($tpl['is_default'] ?? 0) === 1 ? ' data-default="1"' : ''; ?>>
+                                    <?= esc($tpl['template_name']); ?><?= (int) ($tpl['is_default'] ?? 0) === 1 ? ' (Default)' : ''; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="detail-record-start">Start / issue date</label>
@@ -203,14 +214,21 @@ $recordActions = [
                         <label class="form-label" for="detail-record-closed">Closed / served date</label>
                         <input class="form-control" type="date" id="detail-record-closed" name="closed_date">
                     </div>
-                    <div class="col-12">
-                        <label class="form-label" for="detail-record-notes">Findings and notes</label>
-                        <textarea class="form-control" id="detail-record-notes" name="notes" rows="3"></textarea>
+                    <div class="col-12 d-none" id="detail-record-attachments-wrap">
+                        <label class="form-label" for="detail-record-attachments">Attachment files</label>
+                        <input class="form-control" type="file" id="detail-record-attachments" name="attachments[]" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.txt">
+                        <div class="form-text">Attach supporting case files (PDF, JPG, PNG, DOC, DOCX, XLS, XLSX, TXT; max 10 MB per file).</div>
                     </div>
+                    <div class="col-12">
+                        <label class="form-label" for="detail-record-notes" id="detail-record-notes-label">Findings and notes</label>
+                        <textarea class="form-control" id="detail-record-notes" name="notes" rows="4"></textarea>
+                    </div>
+                    <div class="col-12 d-none" id="detail-record-email-feedback" role="status"></div>
                 </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-outline-primary d-none" id="detail-record-send-email">Send as Email</button>
                 <button type="submit" class="btn btn-primary">Save record</button>
             </div>
         </form>
@@ -219,12 +237,18 @@ $recordActions = [
 <?= $this->endSection(); ?>
 
 <?= $this->section('javascript'); ?>
+<script src="<?= base_url('assets/js/tinymce/tinymce.min.js'); ?>"></script>
 <script <?= csp_script_nonce(); ?>>
 (() => {
     const canManage = <?= $canManage ? 'true' : 'false'; ?>;
     const baseEstablishmentsUrl = '<?= base_url('business-permits/establishments'); ?>';
     const basePermitsUrl = '<?= base_url('business-permits'); ?>';
     const fields = <?= json_encode(\App\Services\BusinessPermitService::FIELDS, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const noticeTemplates = <?= json_encode($noticeTemplates ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const nextCaseNo = <?= json_encode($nextCaseNo ?? 'C00000001', JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const nextNoticeNo = <?= json_encode($nextNoticeNo ?? 'N00000001', JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const systemName = <?= json_encode($systemName ?? 'Municipal Government of Paete', JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const tinyBase = <?= json_encode(base_url('assets/js/tinymce'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
     const recordsById = new Map();
     const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -591,6 +615,139 @@ $recordActions = [
             });
     });
 
+    let activeRecordType = '';
+    let noticeTinyEditor = null;
+
+    const ownerFullName = (est) => [est?.first_name, est?.middle_name, est?.last_name, est?.extension_name]
+        .map((p) => String(p || '').trim())
+        .filter(Boolean)
+        .join(' ');
+
+    const destroyNoticeEditor = () => {
+        if (window.tinymce) {
+            const existing = tinymce.get('detail-record-notes');
+            if (existing) existing.remove();
+        }
+        noticeTinyEditor = null;
+    };
+
+    const renderNoticeContentFromTemplate = (templateId) => {
+        const tpl = noticeTemplates.find((t) => Number(t.id) === Number(templateId));
+        if (!tpl) return;
+        const est = activeEstablishment || {};
+        const owner = ownerFullName(est);
+        const statusEl = document.getElementById('detail-record-status');
+        const statusLabel = statusEl?.options[statusEl.selectedIndex]?.textContent || 'Draft';
+        const tokens = {
+            ...est,
+            owner_full_name: owner,
+            recipient: owner,
+            reference_no: document.getElementById('detail-record-reference')?.value || nextNoticeNo,
+            record_title: document.getElementById('detail-record-title')?.value || tpl.template_name || 'Notice',
+            record_status: statusLabel,
+            start_date: document.getElementById('detail-record-start')?.value || todayIso,
+            due_date: document.getElementById('detail-record-due')?.value || '',
+            closed_date: document.getElementById('detail-record-closed')?.value || '',
+            notes: '',
+            system_name: systemName,
+            current_date: todayIso,
+            current_year: todayIso.slice(0, 4)
+        };
+        let html = String(tpl.content_html || '');
+        Object.entries(tokens).forEach(([key, val]) => {
+            html = html.replace(new RegExp('\\{\\{\\s*' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\}\\}', 'g'), escapeHtml(val ?? ''));
+        });
+        if (noticeTinyEditor) {
+            noticeTinyEditor.setContent(html);
+        } else {
+            document.getElementById('detail-record-notes').value = html;
+        }
+    };
+
+    const initNoticeEditor = (templateId) => {
+        destroyNoticeEditor();
+        const tpl = noticeTemplates.find((t) => Number(t.id) === Number(templateId));
+        if (!window.tinymce) {
+            if (templateId) renderNoticeContentFromTemplate(templateId);
+            return;
+        }
+        tinymce.init({
+            selector: '#detail-record-notes',
+            base_url: tinyBase,
+            suffix: '.min',
+            license_key: 'gpl',
+            menubar: false,
+            statusbar: false,
+            height: 320,
+            plugins: 'lists table code',
+            toolbar: 'undo redo | blocks | bold italic underline | alignleft aligncenter alignright | bullist numlist | table | code',
+            content_style: String(tpl?.content_css || '') + '\nbody{font-family:Arial,sans-serif;padding:12px;}',
+            setup: (editor) => {
+                editor.on('init', () => {
+                    noticeTinyEditor = editor;
+                    if (templateId) renderNoticeContentFromTemplate(templateId);
+                });
+            }
+        });
+    };
+
+    document.getElementById('detail-record-template')?.addEventListener('change', (event) => {
+        if (activeRecordType !== 'notice') return;
+        const tplId = event.target.value;
+        if (!tplId) return;
+        if (noticeTinyEditor) {
+            renderNoticeContentFromTemplate(tplId);
+        } else {
+            initNoticeEditor(tplId);
+        }
+    });
+
+    recordForm.addEventListener('submit', () => {
+        if (window.tinymce && activeRecordType === 'notice') {
+            tinymce.triggerSave();
+        }
+    });
+
+    const sendEmailBtn = document.getElementById('detail-record-send-email');
+    const emailFeedback = document.getElementById('detail-record-email-feedback');
+    if (sendEmailBtn && emailFeedback) {
+        sendEmailBtn.addEventListener('click', async () => {
+            if (activeRecordType !== 'notice') return;
+            if (window.tinymce) tinymce.triggerSave();
+            const titleEl = document.getElementById('detail-record-title');
+            if (!titleEl.value.trim()) {
+                titleEl.reportValidity();
+                return;
+            }
+            emailFeedback.className = 'col-12 d-none';
+            emailFeedback.textContent = '';
+            const originalText = sendEmailBtn.textContent;
+            sendEmailBtn.disabled = true;
+            sendEmailBtn.textContent = 'Sending...';
+            try {
+                const body = new FormData(recordForm);
+                const response = await fetch(basePermitsUrl + '/notices/send-email', {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body
+                });
+                const result = await response.json();
+                if (result.csrfToken) {
+                    const csrfInput = recordForm.querySelector('input[name="<?= csrf_token(); ?>"]');
+                    if (csrfInput) csrfInput.value = result.csrfToken;
+                }
+                emailFeedback.className = 'col-12 alert mb-0 ' + (response.ok && result.ok ? 'alert-success' : 'alert-danger');
+                emailFeedback.textContent = result.message || (response.ok ? 'Notice emailed.' : 'Unable to send email.');
+            } catch (err) {
+                emailFeedback.className = 'col-12 alert alert-danger mb-0';
+                emailFeedback.textContent = 'Unable to send notice email.';
+            } finally {
+                sendEmailBtn.disabled = false;
+                sendEmailBtn.textContent = originalText;
+            }
+        });
+    }
+
     detailModal.addEventListener('click', (event) => {
         const button = event.target.closest('[data-record-action]');
         if (!button || !activeEstablishment) return;
@@ -598,6 +755,8 @@ $recordActions = [
         const paths = { case: 'cases', compliance: 'compliance', notice: 'notices', issuance: 'issuances' };
         if (!type || !paths[type] || !statuses[type]) return;
 
+        activeRecordType = type;
+        destroyNoticeEditor();
         recordForm.reset();
         recordForm.action = basePermitsUrl + '/' + paths[type];
         document.getElementById('businessRecordModalTitle').textContent = button.textContent.trim();
@@ -626,8 +785,65 @@ $recordActions = [
             issuanceTypeSelect.value = 'permit';
         }
 
+        const refLabel = document.getElementById('detail-record-reference-label');
+        const refInput = document.getElementById('detail-record-reference');
+        if (type === 'case') {
+            refLabel.textContent = 'Case Number';
+            refInput.value = nextCaseNo;
+            refInput.readOnly = true;
+        } else if (type === 'notice') {
+            refLabel.textContent = 'Notice Number';
+            refInput.value = nextNoticeNo;
+            refInput.readOnly = true;
+        } else {
+            refLabel.textContent = 'Reference number';
+            refInput.value = '';
+            refInput.readOnly = false;
+        }
+
+        const recipientWrap = document.getElementById('detail-record-recipient-wrap');
+        const recipientInput = document.getElementById('detail-record-recipient');
+        const hideRecipient = type === 'case' || type === 'notice';
+        recipientWrap.classList.toggle('d-none', hideRecipient);
+        recipientInput.disabled = hideRecipient;
+        if (hideRecipient) {
+            recipientInput.value = ownerFullName(activeEstablishment);
+        }
+
+        const attachmentsWrap = document.getElementById('detail-record-attachments-wrap');
+        const attachmentsInput = document.getElementById('detail-record-attachments');
+        const isCase = type === 'case';
+        attachmentsWrap.classList.toggle('d-none', !isCase);
+        attachmentsInput.disabled = !isCase;
+
+        const templateWrap = document.getElementById('detail-record-template-wrap');
+        const templateSelect = document.getElementById('detail-record-template');
+        const isNotice = type === 'notice';
+        templateWrap.classList.toggle('d-none', !isNotice);
+        templateSelect.disabled = !isNotice;
+
+        const notesLabel = document.getElementById('detail-record-notes-label');
+        notesLabel.textContent = isNotice ? 'Notice Contents' : 'Findings and notes';
+
+        if (sendEmailBtn) sendEmailBtn.classList.toggle('d-none', !isNotice);
+        if (emailFeedback) {
+            emailFeedback.className = 'col-12 d-none';
+            emailFeedback.textContent = '';
+        }
+
         const recordInstance = getModalInstance(recordModal);
-        transitionModal(detailModal, () => recordInstance.show());
+        transitionModal(detailModal, () => {
+            recordInstance.show();
+            if (isNotice) {
+                const defaultOption = templateSelect.querySelector('option[data-default="1"]') || templateSelect.options[1];
+                if (defaultOption) {
+                    templateSelect.value = defaultOption.value;
+                    initNoticeEditor(defaultOption.value);
+                } else {
+                    initNoticeEditor('');
+                }
+            }
+        });
     });
 
     const viewToEditBtn = document.getElementById('viewToEditEstablishmentBtn');

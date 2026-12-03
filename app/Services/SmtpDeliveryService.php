@@ -22,7 +22,7 @@ class SmtpDeliveryService
         return ['access_token' => $token->getToken(), 'refresh_token' => (string) $token->getRefreshToken(), 'expires' => $token->getExpires()];
     }
 
-    public function send(array $settings, string $to, string $subject, string $body, bool $html = false): void
+    public function send(array $settings, string $to, string $subject, string $body, bool $html = false, array $attachments = []): void
     {
         $mail = new PHPMailer(true);
         $mail->isSMTP();
@@ -51,6 +51,17 @@ class SmtpDeliveryService
         $mail->Subject = $subject;
         if ($html) $mail->isHTML(true);
         $mail->Body = $body;
+        foreach ($attachments as $attachment) {
+            if (! is_array($attachment) || ! isset($attachment['content'], $attachment['filename'])) {
+                continue;
+            }
+            $mail->addStringAttachment(
+                (string) $attachment['content'],
+                (string) $attachment['filename'],
+                PHPMailer::ENCODING_BASE64,
+                (string) ($attachment['mime'] ?? 'application/pdf')
+            );
+        }
         $mail->send();
     }
 

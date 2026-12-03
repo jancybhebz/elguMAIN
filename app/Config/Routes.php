@@ -98,7 +98,9 @@ $routes->group('business-permits', static function ($routes) {
         $routes->post($path, 'BusinessPermitController::saveRecord/' . $type, ['filter' => 'businessPermitPermission:' . $permission . '.manage']);
         $routes->post($path . '/(:num)', 'BusinessPermitController::saveRecord/' . $type . '/$1', ['filter' => 'businessPermitPermission:' . $permission . '.manage']);
     }
+    $routes->post('notices/send-email', 'BusinessPermitController::sendNoticeEmail', ['filter' => 'businessPermitPermission:notices.manage']);
     $routes->get('records/(:num)/print', 'BusinessPermitController::printRecord/$1', ['filter' => 'businessPermitPermission:dashboard.view']);
+    $routes->get('attachments/(:num)/download', 'BusinessPermitController::downloadAttachment/$1', ['filter' => 'businessPermitPermission:cases.view']);
     $routes->get('templates', 'BusinessPermitController::templates', ['filter' => 'businessPermitPermission:templates.view']);
     $routes->post('templates', 'BusinessPermitController::saveTemplate', ['filter' => 'businessPermitPermission:templates.manage']);
     $routes->post('templates/(:num)', 'BusinessPermitController::saveTemplate/$1', ['filter' => 'businessPermitPermission:templates.manage']);
