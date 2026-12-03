@@ -202,14 +202,10 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
             <div class="modal-body">
                 <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label" for="record-business">Business establishment</label>
-                        <input class="form-control mb-2" type="search" id="record-business-search" placeholder="Search by business name or BIN" autocomplete="off" aria-controls="record-business">
-                        <select class="form-select" name="establishment_id" id="record-business" required>
-                            <option value="">Select a business</option>
-                            <?php foreach ($establishments as $e): ?>
-                                <option value="<?= (int) $e['id']; ?>"><?= esc($e['business_name'] . ' · ' . $e['business_identification_number']); ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                        <label class="form-label" for="record-business-search">Business establishment</label>
+                        <input class="form-control" type="search" id="record-business-search" placeholder="Search by business name or BIN" autocomplete="off" aria-controls="record-business-results" required>
+                        <input type="hidden" name="establishment_id" id="record-business">
+                        <div class="list-group mt-1" id="record-business-results" role="listbox" aria-label="Matching business establishments" hidden></div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="record-title">Title</label>
@@ -277,6 +273,12 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
     const form = document.getElementById('recordForm');
     const businessSearch = document.getElementById('record-business-search');
     const businessSelect = document.getElementById('record-business');
+    const businessResults = document.getElementById('record-business-results');
+    const establishments = <?= json_encode(array_map(static fn (array $e): array => [
+        'id' => (int) $e['id'],
+        'name' => (string) $e['business_name'],
+        'bin' => (string) $e['business_identification_number'],
+    ], $establishments), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
     const defaultStatus = ['notice', 'issuance'].includes(type) ? 'draft' : 'open';
     const fieldMap = [
         ['establishment_id', 'record-business'],
@@ -291,13 +293,55 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
         ['notes', 'record-notes']
     ];
 
-    const businessOptions = Array.from(businessSelect.options).slice(1);
-    businessSearch.addEventListener('input', () => {
+    const renderBusinessResults = () => {
         const query = businessSearch.value.trim().toLocaleLowerCase();
-        businessOptions.forEach((option) => {
-            option.hidden = query !== '' && !option.textContent.toLocaleLowerCase().includes(query);
+        businessSelect.value = '';
+        businessResults.replaceChildren();
+        if (!query) {
+            businessResults.hidden = true;
+            return;
+        }
+        const matches = establishments
+            .filter((item) => `${item.name} ${item.bin}`.toLocaleLowerCase().includes(query))
+            .sort((a, b) => {
+                const aStarts = `${a.name} ${a.bin}`.toLocaleLowerCase().startsWith(query);
+                const bStarts = `${b.name} ${b.bin}`.toLocaleLowerCase().startsWith(query);
+                return Number(bStarts) - Number(aStarts) || a.name.localeCompare(b.name);
+            })
+            .slice(0, 20);
+        matches.forEach((item) => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'list-group-item list-group-item-action';
+            option.setAttribute('role', 'option');
+            option.textContent = `${item.name} · ${item.bin}`;
+            option.addEventListener('click', () => {
+                businessSelect.value = String(item.id);
+                businessSearch.value = option.textContent;
+                businessResults.hidden = true;
+                businessSearch.setCustomValidity('');
+            });
+            businessResults.append(option);
         });
-        if (businessSelect.selectedOptions[0]?.hidden && businessSelect.selectedOptions[0].value !== '') businessSelect.value = '';
+        if (matches.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'list-group-item text-secondary';
+            empty.textContent = 'No matching businesses';
+            businessResults.append(empty);
+        }
+        businessResults.hidden = false;
+    };
+    businessSearch.addEventListener('input', renderBusinessResults);
+    businessSearch.addEventListener('change', () => {
+        if (!businessSelect.value) businessSearch.setCustomValidity('Select a business from the matching list.');
+        else businessSearch.setCustomValidity('');
+    });
+    form.addEventListener('submit', (event) => {
+        if (!businessSelect.value) {
+            event.preventDefault();
+            businessSearch.setCustomValidity('Select a business from the matching list.');
+            businessSearch.reportValidity();
+        }
     });
 
     modal.addEventListener('show.bs.modal', (event) => {
@@ -309,11 +353,19 @@ $activeTemplates = is_array($templates ?? null) ? $templates : [];
 
         businessSearch.value = '';
         businessSearch.disabled = isEdit;
-        businessOptions.forEach((option) => { option.hidden = false; });
+        businessSearch.setCustomValidity('');
+        businessSelect.value = '';
+        businessResults.replaceChildren();
+        businessResults.hidden = true;
 
         fieldMap.forEach(([name, id]) => {
             const el = document.getElementById(id);
             if (!el) return;
+            if (name === 'establishment_id' && isEdit) {
+                el.value = record.establishment_id ?? '';
+                businessSearch.value = `${record.business_name || ''}${record.business_identification_number ? ' · ' + record.business_identification_number : ''}`;
+                return;
+            }
             if (name === 'issuance_type') {
                 el.value = record[name] || 'permit';
                 return;
