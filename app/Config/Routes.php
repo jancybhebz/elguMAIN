@@ -407,5 +407,27 @@ $routes->group('transaction-documents', static function ($routes) {
     $routes->get('permissions', 'TransactionDocumentController::permissions', ['filter'=>'tdmsPermission:permissions.manage']);
     $routes->post('permissions', 'TransactionDocumentController::savePermissions', ['filter'=>'tdmsPermission:permissions.manage']);
 });
+$routes->group('procurement/ppmp', ['filter' => 'roleFilter:end_user,dept_head,budget_officer,bac_secretariat,hope'], static function ($routes) {
+    $routes->get('/', 'Procurement\PpmpController::index');
+    $routes->get('create', 'Procurement\PpmpController::create', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->post('store', 'Procurement\PpmpController::store', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->get('(:num)', 'Procurement\PpmpController::show/$1');
+    $routes->get('(:num)/edit', 'Procurement\PpmpController::edit/$1', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->post('(:num)/update', 'Procurement\PpmpController::update/$1', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->post('(:num)/submit', 'Procurement\PpmpController::submit/$1', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->post('(:num)/verify-budget', 'Procurement\PpmpController::verifyBudget/$1', ['filter' => 'roleFilter:budget_officer']);
+    $routes->post('(:num)/approve', 'Procurement\PpmpController::approve/$1', ['filter' => 'roleFilter:hope']);
+    $routes->post('(:num)/return', 'Procurement\PpmpController::returnToDraft/$1', ['filter' => 'roleFilter:budget_officer,hope,bac_secretariat']);
+    $routes->post('(:num)/clone-revision', 'Procurement\PpmpController::cloneRevision/$1', ['filter' => 'roleFilter:end_user,dept_head,bac_secretariat']);
+    $routes->get('(:num)/scoping-file', 'Procurement\PpmpController::downloadScopingFile/$1');
+    $routes->get('(:num)/export-excel', 'Procurement\PpmpExportController::exportExcel/$1');
+    $routes->get('(:num)/export-pdf', 'Procurement\PpmpExportController::exportPdf/$1');
+});
+
+$routes->group('procurement/app', ['filter' => 'roleFilter:bac_secretariat,budget_officer,hope'], static function ($routes) {
+    $routes->get('/', 'Procurement\AppConsolidationController::index');
+    $routes->post('consolidate', 'Procurement\AppConsolidationController::consolidate', ['filter' => 'roleFilter:bac_secretariat,hope']);
+});
+
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

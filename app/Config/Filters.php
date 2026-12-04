@@ -18,6 +18,7 @@ use App\Filters\HrSystemPermission;
 use App\Filters\TreasuryPermission;
 use App\Filters\TdmsPermission;
 use App\Filters\ImsPermission;
+use App\Filters\RoleFilter;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -62,6 +63,7 @@ class Filters extends BaseFilters
         'treasuryPermission' => TreasuryPermission::class,
         'tdmsPermission' => TdmsPermission::class,
         'imsPermission' => ImsPermission::class,
+        'roleFilter'    => RoleFilter::class,
     ];
 
     /**
