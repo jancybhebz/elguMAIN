@@ -251,6 +251,7 @@ $routes->group('cims', static function ($routes) {
     $routes->post('permissions', 'CimsAdminController::saveRolePermissions', ['filter' => 'cimsPermission:cims.permissions.manage']);
     $routes->get('audit', 'CimsAdminController::audit', ['filter' => 'cimsPermission:cims.audit.view']);
     $routes->get('preferences', 'CimsPreferencesController::index', ['filter' => 'cimsEnabled']);
+    $routes->get('cims-preferences', 'CimsPreferencesController::index', ['filter' => 'cimsEnabled']);
     $routes->post('preferences/settings', 'CimsPreferencesController::saveSettings', ['filter' => 'cimsPermission:cims.permissions.manage']);
     $routes->post('preferences/classification-groups', 'CimsPreferencesController::saveClassificationGroup', ['filter' => 'cimsPermission:cims.classifications.manage']);
     $routes->post('preferences/classification-groups/(:num)/toggle', 'CimsPreferencesController::toggleClassificationGroup/$1', ['filter' => 'cimsPermission:cims.classifications.manage']);

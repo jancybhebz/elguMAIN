@@ -130,7 +130,7 @@ class CimsReferenceSeeder extends Seeder
                 'certificates' => 'Certificates', 'appointments' => 'Appointments', 'notifications' => 'Notifications',
                 'portal-links' => 'Portal Links', 'portal-requests' => 'Portal Requests',
                 'imports' => 'Citizen Imports', 'cbms' => 'CBMS Rounds', 'mapping' => 'Household Mapping', 'reports' => 'Reports',
-                'preferences' => 'Preferences',
+                'cims-preferences' => 'Preferences',
             ] as $url => $title) {
                 $submenu = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => $url])->get()->getRowArray();
                 if ($submenu === null) {

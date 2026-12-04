@@ -44,12 +44,12 @@ class AddCimsPreferences extends Migration
             if ($menu !== null) {
                 $menuId = (int) $menu['id'];
 
-                $prefSub = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => 'preferences'])->get()->getRowArray();
+                $prefSub = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => 'cims-preferences'])->get()->getRowArray();
                 if ($prefSub === null) {
                     $this->db->table('user_submenu')->insert([
                         'menu'  => $menuId,
                         'title' => 'Preferences',
-                        'url'   => 'preferences',
+                        'url'   => 'cims-preferences',
                     ]);
                     $prefSubId = (int) $this->db->insertID();
                 } else {
@@ -96,7 +96,7 @@ class AddCimsPreferences extends Migration
             $menu = $this->db->table('user_menu')->where('url', 'cims')->get()->getRowArray();
             if ($menu !== null) {
                 $menuId = (int) $menu['id'];
-                $prefSub = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => 'preferences'])->get()->getRowArray();
+                $prefSub = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => 'cims-preferences'])->get()->getRowArray();
                 if ($prefSub !== null) {
                     if ($this->db->tableExists('user_access')) {
                         $this->db->table('user_access')->where('submenu_id', (int) $prefSub['id'])->delete();
