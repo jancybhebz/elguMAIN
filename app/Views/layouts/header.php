@@ -8,6 +8,34 @@
         <span><?= esc($shellName); ?></span>
     </a>
     <div class="admin-topbar__spacer"></div>
+    <div class="dropdown admin-scale">
+        <button class="admin-scale__toggle dropdown-toggle" type="button" id="layoutScaleMenu" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Layout scale" title="Scale entire layout (root rem)">
+            <i data-feather="sliders" aria-hidden="true"></i>
+            <span class="admin-scale__badge" data-scale-badge>100%</span>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end admin-scale__menu" aria-labelledby="layoutScaleMenu">
+            <div class="admin-scale__header">
+                <strong>Layout scale</strong>
+                <span class="admin-scale__value" data-scale-readout>100% &middot; 16px</span>
+            </div>
+            <div class="admin-scale__lever">
+                <button type="button" class="admin-scale__step" data-scale-step="-5" aria-label="Decrease layout scale">&minus;</button>
+                <input type="range" class="form-range admin-scale__slider" min="75" max="125" step="5" value="100" aria-label="Layout scale percentage" data-scale-slider>
+                <button type="button" class="admin-scale__step" data-scale-step="5" aria-label="Increase layout scale">+</button>
+            </div>
+            <div class="admin-scale__presets" role="group" aria-label="Scale presets">
+                <button type="button" class="admin-scale__preset" data-scale-preset="85">85%</button>
+                <button type="button" class="admin-scale__preset" data-scale-preset="95">95%</button>
+                <button type="button" class="admin-scale__preset" data-scale-preset="100">100%</button>
+                <button type="button" class="admin-scale__preset" data-scale-preset="110">110%</button>
+                <button type="button" class="admin-scale__preset" data-scale-preset="120">120%</button>
+            </div>
+            <div class="admin-scale__footer">
+                <small class="admin-scale__hint">Root <code>&lt;html&gt;</code> rem lever</small>
+                <button type="button" class="admin-scale__reset" data-scale-reset>Reset</button>
+            </div>
+        </div>
+    </div>
     <div class="dropdown">
         <button class="admin-user dropdown-toggle" type="button" id="userMenu" data-bs-toggle="dropdown" aria-expanded="false">
             <img src="<?= base_url('assets/images/avatar.png') ?>" class="admin-user__avatar" alt="">

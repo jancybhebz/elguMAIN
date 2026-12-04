@@ -81,18 +81,101 @@ class Beneficiaries extends BaseSwController
             return $this->response->setJSON(['results' => []]);
         }
 
-        $rows = db_connect()->table('cims_citizens')
-            ->select('id, citizen_number, first_name, middle_name, last_name, suffix, birthdate, sex')
+        $rows = db_connect()->table('cims_citizens c')
+            ->select('c.id, c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.birth_date, c.sex, c.civil_status, c.occupation, a.barangay_id, cb.name AS barangay_name, a.house_no, a.street, a.purok')
+            ->join('cims_citizen_addresses ca', 'ca.citizen_id = c.id AND ca.is_current = 1', 'left')
+            ->join('cims_addresses a', 'a.id = ca.address_id', 'left')
+            ->join('cims_barangays cb', 'cb.id = a.barangay_id', 'left')
+            ->where('c.record_status', 'active')
             ->groupStart()
-                ->like('last_name', $q)
-                ->orLike('first_name', $q)
-                ->orLike('citizen_number', $q)
+                ->like('c.last_name', $q)
+                ->orLike('c.first_name', $q)
+                ->orLike('c.cid', $q)
+                ->orLike("CONCAT(c.first_name, ' ', c.last_name)", $q)
             ->groupEnd()
+            ->orderBy('c.last_name', 'ASC')
             ->limit(15)
             ->get()
             ->getResultArray();
 
         return $this->response->setJSON(['results' => $rows]);
+    }
+
+    public function cimsCitizenDetail(int $citizenId): ResponseInterface
+    {
+        $db = db_connect();
+        $citizen = $db->table('cims_citizens c')
+            ->select('c.id, c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.birth_date, c.sex, c.civil_status, c.occupation, a.barangay_id, cb.name AS barangay_name, a.house_no, a.street, a.purok')
+            ->join('cims_citizen_addresses ca', 'ca.citizen_id = c.id AND ca.is_current = 1', 'left')
+            ->join('cims_addresses a', 'a.id = ca.address_id', 'left')
+            ->join('cims_barangays cb', 'cb.id = a.barangay_id', 'left')
+            ->where('c.id', $citizenId)
+            ->where('c.record_status', 'active')
+            ->get()
+            ->getRowArray();
+
+        if ($citizen === null) {
+            return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => 'Citizen not found.']);
+        }
+
+        // Primary contact number (mobile/phone)
+        $contactNo = null;
+        $contacts = $db->table('cims_citizen_contacts')
+            ->select('contact_type, value_encrypted, is_primary')
+            ->where('citizen_id', $citizenId)
+            ->whereIn('contact_type', ['mobile', 'phone', 'telephone'])
+            ->orderBy('is_primary', 'DESC')
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+        foreach ($contacts as $ct) {
+            try {
+                $raw = base64_decode((string) ($ct['value_encrypted'] ?? ''), true);
+                if ($raw !== false) {
+                    $contactNo = (string) service('encrypter')->decrypt($raw);
+                    if ($contactNo !== '') {
+                        break;
+                    }
+                }
+            } catch (\Throwable) {
+                // Ignore if encryption key is unavailable
+            }
+        }
+
+        // Active classifications mapped to vulnerability tags
+        $classifications = $db->table('cims_citizen_classifications cc')
+            ->select('x.name AS classification_name')
+            ->join('cims_classifications x', 'x.id = cc.classification_id')
+            ->where('cc.citizen_id', $citizenId)
+            ->get()
+            ->getResultArray();
+
+        $tagMap = [
+            'senior' => 'Senior',
+            'pwd' => 'PWD',
+            'solo parent' => 'Solo Parent',
+            'indigent' => 'Indigent',
+            '4ps' => '4Ps',
+            'ip' => 'IP',
+            'indigenous' => 'IP',
+        ];
+        $matchedTags = [];
+        foreach ($classifications as $cl) {
+            $nameLower = strtolower((string) ($cl['classification_name'] ?? ''));
+            foreach ($tagMap as $needle => $tagValue) {
+                if (str_contains($nameLower, $needle)) {
+                    $matchedTags[$tagValue] = $tagValue;
+                }
+            }
+        }
+
+        $citizen['contact_no'] = $contactNo;
+        $citizen['vulnerability_tags'] = array_values($matchedTags);
+
+        return $this->response->setJSON([
+            'success' => true,
+            'citizen' => $citizen,
+        ]);
     }
 
     public function save(): RedirectResponse

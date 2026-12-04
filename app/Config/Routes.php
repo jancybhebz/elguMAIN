@@ -450,6 +450,7 @@ $routes->group('social-welfare', static function ($routes) {
     $routes->post('beneficiaries/(:num)/household-members', 'SocialWelfare\Beneficiaries::saveHouseholdMember/$1', ['filter' => 'swPermission:sw.beneficiaries.manage']);
     $routes->post('household-members/(:num)/delete', 'SocialWelfare\Beneficiaries::deleteHouseholdMember/$1', ['filter' => 'swPermission:sw.beneficiaries.manage']);
     $routes->get('cims-search', 'SocialWelfare\Beneficiaries::searchCimsCitizens', ['filter' => 'swPermission:sw.beneficiaries.view']);
+    $routes->get('cims-citizen/(:num)', 'SocialWelfare\Beneficiaries::cimsCitizenDetail/$1', ['filter' => 'swPermission:sw.beneficiaries.view']);
 
     $routes->post('documents/upload', 'SocialWelfare\Documents::upload', ['filter' => 'swPermission:sw.documents.manage']);
     $routes->get('documents/(:num)/download', 'SocialWelfare\Documents::download/$1', ['filter' => 'swPermission:sw.documents.view']);

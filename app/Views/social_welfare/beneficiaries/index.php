@@ -96,8 +96,12 @@ $sectorOptions = ['Senior', 'PWD', 'Solo Parent', 'Indigent', '4Ps', 'IP'];
                 <div class="mb-3">
                     <label class="form-label small text-muted">Optional: Link from CIMS Citizen Registry</label>
                     <div class="input-group input-group-sm">
-                        <input type="text" class="form-control" id="cimsQuickSearch" placeholder="Type citizen name or number (min 2 chars)...">
+                        <input type="text" class="form-control" id="cimsQuickSearch" placeholder="Type citizen name or CIMS ID (min 2 chars)..." autocomplete="off">
                         <button type="button" class="btn btn-outline-secondary" id="btnCimsSearch">Search CIMS</button>
+                    </div>
+                    <div id="cimsLinkedBadge" class="alert alert-info py-1 px-2 mt-1 mb-0 small d-none d-flex justify-content-between align-items-center">
+                        <span id="cimsLinkedText"></span>
+                        <button type="button" class="btn-close btn-sm" id="btnUnlinkCims" aria-label="Unlink"></button>
                     </div>
                     <div id="cimsSearchResults" class="list-group mt-1"></div>
                 </div>
@@ -280,6 +284,8 @@ $(function () {
         $('#beneficiaryForm')[0].reset();
         $('#bf_id').val('');
         $('#bf_cims_id').val('');
+        $('#cimsQuickSearch').val('');
+        $('#cimsLinkedBadge').addClass('d-none');
         $('#dedupWarning').addClass('d-none');
         $('#dedupList').empty();
         $('#cimsSearchResults').empty();
@@ -319,27 +325,70 @@ $(function () {
         });
     });
 
-    $('#btnCimsSearch').on('click', function () {
+    let cimsSearchTimer = null;
+    function runCimsSearch() {
         const q = $('#cimsQuickSearch').val().trim();
+        const box = $('#cimsSearchResults').empty();
         if (q.length < 2) return;
+
         $.get(baseUrl + '/cims-search', { q }, function (res) {
-            const box = $('#cimsSearchResults').empty();
-            (res.results || []).forEach(c => {
+            box.empty();
+            const rows = res.results || [];
+            if (rows.length === 0) {
+                box.append('<div class="list-group-item py-1 small text-muted">No matching active CIMS citizens found.</div>');
+                return;
+            }
+            rows.forEach(c => {
+                const label = `${c.cid || 'N/A'} — ${c.last_name}, ${c.first_name}${c.middle_name ? ' ' + c.middle_name : ''} (${c.birth_date || 'No DOB'}${c.barangay_name ? ', ' + c.barangay_name : ''})`;
                 const btn = $('<button type="button" class="list-group-item list-group-item-action py-1 small">')
-                    .text(`${c.citizen_number || ''} — ${c.last_name}, ${c.first_name} (${c.birthdate || ''})`)
+                    .text(label)
                     .on('click', function () {
                         $('#bf_cims_id').val(c.id);
-                        $('#bf_first_name').val(c.first_name);
+                        $('#cimsLinkedText').text('Linked to CIMS: ' + label);
+                        $('#cimsLinkedBadge').removeClass('d-none');
+                        $('#bf_first_name').val(c.first_name || '');
                         $('#bf_middle_name').val(c.middle_name || '');
-                        $('#bf_last_name').val(c.last_name);
+                        $('#bf_last_name').val(c.last_name || '');
                         $('#bf_suffix').val(c.suffix || '');
-                        if (c.birthdate) $('#bf_birthdate').val(c.birthdate);
+                        if (c.birth_date) $('#bf_birthdate').val(c.birth_date);
                         if (c.sex) $('#bf_sex').val(c.sex);
+                        if (c.civil_status) $('#bf_civil_status').val(c.civil_status);
+                        if (c.barangay_id) $('#bf_barangay_id').val(c.barangay_id);
+                        const addrParts = [c.house_no, c.street, c.purok].filter(Boolean);
+                        if (addrParts.length > 0) $('#bf_address_line').val(addrParts.join(', '));
+                        if (c.occupation) $('#bf_occupation').val(c.occupation);
                         box.empty();
+
+                        $.get(baseUrl + '/cims-citizen/' + c.id, function (detailRes) {
+                            if (detailRes.success && detailRes.citizen) {
+                                const d = detailRes.citizen;
+                                if (d.contact_no) $('#bf_contact_no').val(d.contact_no);
+                                $('.bf-tag').prop('checked', false);
+                                (d.vulnerability_tags || []).forEach(t => {
+                                    $(`.bf-tag[value="${t}"]`).prop('checked', true);
+                                });
+                            }
+                        });
+                        $('#bf_birthdate').trigger('change');
                     });
                 box.append(btn);
             });
         });
+    }
+
+    $('#btnCimsSearch').on('click', runCimsSearch);
+    $('#cimsQuickSearch').on('input', function () {
+        clearTimeout(cimsSearchTimer);
+        cimsSearchTimer = setTimeout(runCimsSearch, 250);
+    }).on('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            runCimsSearch();
+        }
+    });
+    $('#btnUnlinkCims').on('click', function () {
+        $('#bf_cims_id').val('');
+        $('#cimsLinkedBadge').addClass('d-none');
     });
 
     $(document).on('click', '.btn-edit-beneficiary', function () {
@@ -351,6 +400,10 @@ $(function () {
             $('#beneficiaryModalTitle').text('Edit Beneficiary');
             $('#bf_id').val(b.id);
             $('#bf_cims_id').val(b.cims_citizen_id || '');
+            if (b.cims_citizen_id) {
+                $('#cimsLinkedText').text('Linked to CIMS Citizen ID #' + b.cims_citizen_id);
+                $('#cimsLinkedBadge').removeClass('d-none');
+            }
             $('#bf_unique_id_no').val(b.unique_id_no || '');
             $('#bf_first_name').val(b.first_name);
             $('#bf_middle_name').val(b.middle_name || '');

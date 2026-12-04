@@ -17,6 +17,17 @@
 	<link href="https://cdn.datatables.net/2.3.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
 	<link href="https://cdn.datatables.net/responsive/3.0.7/css/responsive.bootstrap5.min.css" rel="stylesheet">
 	<link href="<?= base_url('assets/css/layout-tuning.css') ?>" rel="stylesheet">
+	<script <?= csp_script_nonce() ?>>
+		(function () {
+			try {
+				var raw = window.localStorage.getItem('elgu_root_scale');
+				var scale = raw ? parseInt(raw, 10) : 100;
+				if (!isNaN(scale) && scale >= 75 && scale <= 125 && scale !== 100) {
+					document.documentElement.style.fontSize = scale + '%';
+				}
+			} catch (e) {}
+		})();
+	</script>
 	<?= $this->renderSection('styles'); ?>
 
 </head>
@@ -84,6 +95,92 @@
 				}, { once: true });
 				modal.show();
 			});
+			(function () {
+				var STORAGE_KEY = 'elgu_root_scale';
+				var MIN = 75, MAX = 125, DEFAULT = 100;
+				var slider = document.querySelector('[data-scale-slider]');
+				if (!slider) return;
+				var badge = document.querySelector('[data-scale-badge]');
+				var readout = document.querySelector('[data-scale-readout]');
+				var resetBtn = document.querySelector('[data-scale-reset]');
+				var presets = document.querySelectorAll('[data-scale-preset]');
+				var steps = document.querySelectorAll('[data-scale-step]');
+
+				function clamp(val) {
+					var n = parseInt(val, 10);
+					if (isNaN(n)) return DEFAULT;
+					return Math.min(MAX, Math.max(MIN, n));
+				}
+
+				function readSaved() {
+					try {
+						var raw = window.localStorage.getItem(STORAGE_KEY);
+						return raw ? clamp(raw) : DEFAULT;
+					} catch (e) {
+						return DEFAULT;
+					}
+				}
+
+				function applyScale(val, persist) {
+					var scale = clamp(val);
+					document.documentElement.style.fontSize = scale === DEFAULT ? '' : scale + '%';
+					slider.value = String(scale);
+					var px = (scale / 100 * 16).toFixed(1).replace(/\.0$/, '');
+					if (badge) badge.textContent = scale + '%';
+					if (readout) readout.textContent = scale + '% \u00b7 ' + px + 'px';
+					if (resetBtn) resetBtn.disabled = scale === DEFAULT;
+					presets.forEach(function (btn) {
+						btn.classList.toggle('is-active', parseInt(btn.getAttribute('data-scale-preset'), 10) === scale);
+					});
+					if (persist) {
+						try {
+							if (scale === DEFAULT) {
+								window.localStorage.removeItem(STORAGE_KEY);
+							} else {
+								window.localStorage.setItem(STORAGE_KEY, String(scale));
+							}
+						} catch (e) {}
+					}
+				}
+
+				function adjustTables() {
+					if (!$.fn.dataTable) return;
+					$('.data-table').each(function () {
+						if ($.fn.dataTable.isDataTable(this)) {
+							$(this).DataTable().columns.adjust().responsive.recalc();
+						}
+					});
+				}
+
+				applyScale(readSaved(), false);
+
+				slider.addEventListener('input', function () {
+					applyScale(this.value, true);
+				});
+				slider.addEventListener('change', adjustTables);
+
+				steps.forEach(function (btn) {
+					btn.addEventListener('click', function () {
+						var delta = parseInt(this.getAttribute('data-scale-step'), 10) || 0;
+						applyScale(clamp(slider.value) + delta, true);
+						adjustTables();
+					});
+				});
+
+				presets.forEach(function (btn) {
+					btn.addEventListener('click', function () {
+						applyScale(this.getAttribute('data-scale-preset'), true);
+						adjustTables();
+					});
+				});
+
+				if (resetBtn) {
+					resetBtn.addEventListener('click', function () {
+						applyScale(DEFAULT, true);
+						adjustTables();
+					});
+				}
+			})();
 		});
 	</script>
 	<?= $this->renderSection('javascript'); ?>
