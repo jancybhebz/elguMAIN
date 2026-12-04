@@ -238,7 +238,9 @@ $(function () {
     const csrfName = '<?= csrf_token(); ?>';
     const csrfHash = '<?= csrf_hash(); ?>';
     const modalEl = document.getElementById('householdViewModal');
-    const modal = modalEl && window.bootstrap ? new bootstrap.Modal(modalEl) : null;
+    const getModal = () => (modalEl && typeof bootstrap !== 'undefined')
+        ? (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl))
+        : null;
 
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -253,6 +255,7 @@ $(function () {
     };
 
     const openHouseholdModal = async (id) => {
+        const modal = getModal();
         if (!modal) return;
         const loadingEl = document.getElementById('householdViewLoading');
         const contentEl = document.getElementById('householdViewContent');
@@ -266,7 +269,7 @@ $(function () {
         titleEl.textContent = 'Household details';
         subtitleEl.textContent = '';
         const overviewTab = document.getElementById('hh-modal-overview-tab');
-        if (overviewTab && window.bootstrap?.Tab) {
+        if (overviewTab && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
             bootstrap.Tab.getOrCreateInstance(overviewTab).show();
         }
         modal.show();
@@ -276,7 +279,13 @@ $(function () {
                 credentials: 'same-origin',
                 headers: { 'Accept': 'application/json' }
             });
-            const payload = await response.json();
+            const text = await response.text();
+            let payload = null;
+            try {
+                payload = JSON.parse(text);
+            } catch (e) {
+                throw new Error('Invalid server response while loading household details.');
+            }
             if (!response.ok || !payload.success || !payload.data) {
                 throw new Error(payload?.error?.message || 'Unable to load household details.');
             }
@@ -414,8 +423,8 @@ $(function () {
         ]
     });
 
-    $('#households-table').on('click', '.js-view-household', function () {
-        const id = $(this).data('id');
+    $(document).on('click', '.js-view-household', function () {
+        const id = $(this).attr('data-id');
         if (id) openHouseholdModal(id);
     });
 

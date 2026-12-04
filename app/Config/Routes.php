@@ -52,8 +52,11 @@ $routes->group('public-market', static function ($routes) {
     $routes->get('assignments', 'PublicMarketController::assignments', ['filter' => 'publicMarketPermission:assignments.view']);
     $routes->post('assignments', 'PublicMarketController::saveAssignment', ['filter' => 'publicMarketPermission:assignments.manage']);
     $routes->post('assignments/(:num)/end', 'PublicMarketController::endAssignment/$1', ['filter' => 'publicMarketPermission:assignments.manage']);
+    $routes->get('assignments/(:num)/lease-agreement', 'PublicMarketController::leaseAgreement/$1', ['filter' => 'publicMarketPermission:documents.view|assignments.view']);
     $routes->post('assignments/(:num)/documents', 'PublicMarketController::uploadDocument/$1', ['filter' => 'publicMarketPermission:documents.manage']);
     $routes->get('documents/(:num)', 'PublicMarketController::downloadDocument/$1', ['filter' => 'publicMarketPermission:documents.view']);
+    $routes->get('settings', 'PublicMarketController::settings', ['filter' => 'publicMarketPermission:stalls.view|settings.manage']);
+    $routes->post('settings', 'PublicMarketController::saveSettings', ['filter' => 'publicMarketPermission:settings.manage']);
     $routes->get('permissions', 'PublicMarketController::permissions', ['filter' => 'publicMarketPermission:permissions.manage']);
     $routes->post('permissions', 'PublicMarketController::savePermissions', ['filter' => 'publicMarketPermission:permissions.manage']);
 });
@@ -306,11 +309,15 @@ $routes->group('cims', ['filter' => 'cimsEnabled'], static function ($routes) {
 // Setting Routes
 $routes->group('users', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->get('/', 'Settings::users');
+    $routes->get('profile/(:num)', 'Settings::userProfile/$1');
+    $routes->post('profile/(:num)', 'Settings::saveUserProfile/$1');
+    $routes->get('profile-photo/(:num)', 'Settings::userProfilePhoto/$1');
     $routes->post('create-role', 'Settings::createRole');
     $routes->post('update-role', 'Settings::updateRole');
     $routes->delete('delete-role/(:num)', 'Settings::deleteRole/$1');
 
     $routes->get('role-access', 'Settings::roleAccess');
+    $routes->post('role-module-permissions', 'Settings::saveRoleModulePermissions');
     $routes->post('create-user', 'Settings::createUser');
     $routes->post('update-user', 'Settings::updateUser');
     $routes->delete('delete-user/(:num)', 'Settings::deleteUser/$1');
@@ -324,6 +331,7 @@ $routes->group('menu-management', ['filter' => 'isAdmin'], static function ($rou
     $routes->get('/', 'Settings::menuManagement');
     $routes->post('create-menu-category', 'Settings::createMenuCategory');
     $routes->post('update-menu-category', 'Settings::updateMenuCategory');
+    $routes->post('reorder-menu-categories', 'Settings::reorderMenuCategories');
     $routes->post('create-menu', 'Settings::createMenu');
     $routes->post('update-menu', 'Settings::updateMenu');
     $routes->post('create-submenu', 'Settings::createSubMenu');

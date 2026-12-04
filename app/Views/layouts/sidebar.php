@@ -21,7 +21,7 @@ $sidebarRole = (int) ($user['role'] ?? session()->get('role') ?? 0);
                     continue;
                 }
             ?>
-                <li class="sidebar-header">
+                <li class="sidebar-header" data-category-id="<?= esc((string) $categoryId, 'attr'); ?>">
                     <?= esc($mCategory['menu_category']); ?>
                 </li>
                 <?php foreach ($Menu as $menu) :
@@ -33,14 +33,14 @@ $sidebarRole = (int) ($user['role'] ?? session()->get('role') ?? 0);
 
                     if ($SubMenu === []) :
                 ?>
-                        <li class="sidebar-item<?= $isParentActive ? ' active' : ''; ?>">
+                        <li class="sidebar-item<?= $isParentActive ? ' active' : ''; ?>" data-category-id="<?= esc((string) $categoryId, 'attr'); ?>">
                             <a class="sidebar-link" href="<?= esc(base_url($menuUrl), 'attr'); ?>"<?= $isParentActive ? ' aria-current="page"' : ''; ?>>
                                 <i class="align-middle" data-feather="<?= esc($icon, 'attr'); ?>" aria-hidden="true"></i>
                                 <span class="align-middle"><?= esc($menu['title']); ?></span>
                             </a>
                         </li>
                     <?php else : ?>
-                        <li class="sidebar-item<?= $isParentActive ? ' active' : ''; ?>">
+                        <li class="sidebar-item<?= $isParentActive ? ' active' : ''; ?>" data-category-id="<?= esc((string) $categoryId, 'attr'); ?>">
                             <a href="#menu-<?= esc((string) $menuId, 'attr'); ?>" data-bs-target="#menu-<?= esc((string) $menuId, 'attr'); ?>" data-bs-toggle="collapse" class="sidebar-link<?= $isParentActive ? '' : ' collapsed'; ?>" aria-expanded="<?= $isParentActive ? 'true' : 'false'; ?>">
                                 <i class="align-middle" data-feather="<?= esc($icon, 'attr'); ?>" aria-hidden="true"></i>
                                 <span class="align-middle"><?= esc($menu['title']); ?></span>

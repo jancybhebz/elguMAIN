@@ -23,6 +23,7 @@
                         <td><?= esc($userRow['fullname']); ?></td><td><?= esc($userRow['username']); ?></td>
                         <td><?= esc($userRow['role_name']); ?></td><td><?= esc($userRow['office_name'] ?? 'Unassigned'); ?></td><td><?= esc($userRow['created_at']); ?></td>
                         <td class="text-nowrap">
+                            <a class="btn btn-outline-secondary btn-sm" href="<?= base_url('users/profile/' . (int) $userRow['userID']); ?>">View profile</a>
                             <button type="button" class="btn btn-outline-primary btn-sm edit-user" data-bs-toggle="modal" data-bs-target="#userModal"
                                 data-id="<?= esc($userRow['userID']); ?>" data-fullname="<?= esc($userRow['fullname'], 'attr'); ?>" data-username="<?= esc($userRow['username'], 'attr'); ?>" data-role="<?= esc($userRow['role'], 'attr'); ?>" data-office="<?= esc($userRow['office_id'] ?? '', 'attr'); ?>">Edit</button>
                             <?php if ($userRow['username'] !== session()->get('username')) : ?>

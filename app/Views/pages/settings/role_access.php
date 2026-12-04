@@ -2,6 +2,47 @@
 <?= $this->section('content'); ?>
 <div class="container">
     <h1 class="h3 mb-3"><strong><?= esc($role['role_name']); ?></strong> Access Menu </h1>
+    <section class="mb-4" id="module-permissions">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+            <div><h2 class="h5 mb-1">Module permissions</h2><p class="text-muted mb-0">Choose which actions this role can perform in each module.</p></div>
+            <a class="btn btn-outline-secondary btn-sm" href="<?= base_url('users'); ?>">Back to users &amp; roles</a>
+        </div>
+        <?php if (($ModulePermissionCatalog ?? []) === []) : ?>
+            <div class="alert alert-info">No module permission catalogs are available. Apply the module migrations to enable centralized permissions.</div>
+        <?php else : ?>
+            <form method="post" action="<?= base_url('users/role-module-permissions'); ?>">
+                <?= csrf_field(); ?>
+                <input type="hidden" name="role_id" value="<?= (int) $role['id']; ?>">
+                <div class="accordion mb-3" id="modulePermissionAccordion">
+                    <?php $moduleIndex = 0; foreach ($ModulePermissionCatalog as $moduleKey => $moduleData) : $moduleIndex++; $panelId = 'modulePermission' . $moduleIndex; ?>
+                        <div class="accordion-item">
+                            <h3 class="accordion-header" id="<?= esc($panelId, 'attr'); ?>Heading">
+                                <button class="accordion-button<?= $moduleIndex === 1 ? '' : ' collapsed'; ?>" type="button" data-bs-toggle="collapse" data-bs-target="#<?= esc($panelId, 'attr'); ?>" aria-expanded="<?= $moduleIndex === 1 ? 'true' : 'false'; ?>" aria-controls="<?= esc($panelId, 'attr'); ?>">
+                                    <?= esc($moduleData['label']); ?>
+                                </button>
+                            </h3>
+                            <div id="<?= esc($panelId, 'attr'); ?>" class="accordion-collapse collapse<?= $moduleIndex === 1 ? ' show' : ''; ?>" aria-labelledby="<?= esc($panelId, 'attr'); ?>Heading" data-bs-parent="#modulePermissionAccordion">
+                                <div class="accordion-body">
+                                    <div class="row g-2">
+                                        <?php foreach ($moduleData['permissions'] as $permission) : ?>
+                                            <div class="col-12 col-md-6 col-xl-4">
+                                                <label class="form-check border rounded p-2 ps-5 h-100">
+                                                    <input class="form-check-input" type="checkbox" name="module_permissions[<?= esc($moduleKey, 'attr'); ?>][]" value="<?= (int) $permission['id']; ?>" <?= $permission['granted'] ? 'checked' : ''; ?>>
+                                                    <span class="form-check-label"><strong><?= esc($permission['display_label']); ?></strong><br><small class="text-muted"><?= esc($permission['permission_code']); ?></small></span>
+                                                </label>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <button class="btn btn-primary" type="submit">Save module permissions</button>
+            </form>
+        <?php endif; ?>
+    </section>
+    <h2 class="h5 mb-3">Menu access</h2>
     <div class="card">
         <div class="card-header">
             <h5 class="card-title mb-0">Role Access Menu List</h5>

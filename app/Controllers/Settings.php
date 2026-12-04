@@ -7,6 +7,18 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 class Settings extends BaseController
 {
+    private const MODULE_PERMISSION_TABLES = [
+        'cims' => ['label' => 'Citizen Information Management System', 'permissions' => 'cims_permissions', 'grants' => 'cims_role_permissions'],
+        'hr_system' => ['label' => 'HR System', 'permissions' => 'hr_system_permissions', 'grants' => 'hr_system_role_permissions'],
+        'business' => ['label' => 'Business Permits', 'permissions' => 'business_permissions', 'grants' => 'business_role_permissions'],
+        'market' => ['label' => 'Public Market', 'permissions' => 'market_permissions', 'grants' => 'market_role_permissions'],
+        'fleet' => ['label' => 'Fleet Management', 'permissions' => 'fleet_permissions', 'grants' => 'fleet_role_permissions'],
+        'treasury' => ['label' => 'Treasury and Finance', 'permissions' => 'treasury_permissions', 'grants' => 'treasury_role_permissions'],
+        'tdms' => ['label' => 'Transaction and Document Management', 'permissions' => 'tdms_permissions', 'grants' => 'tdms_role_permissions'],
+        'waterworks' => ['label' => 'Waterworks', 'permissions' => 'waterworks_permissions', 'grants' => 'waterworks_role_permissions'],
+        'ims' => ['label' => 'Information Management Systems', 'permissions' => 'ims_permissions', 'grants' => 'ims_role_permissions'],
+    ];
+
     public function systemPreferences()
     {
         return view('pages/settings/system_preferences', array_merge($this->data, [
@@ -528,6 +540,235 @@ class Settings extends BaseController
         return view('pages/settings/users', $data);
     }
 
+    public function userProfile($userID)
+    {
+        if (! ctype_digit((string) $userID) || (int) $userID < 1) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $user = $this->ApplicationModel->getUserProfile((int) $userID);
+        if ($user === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        return view('pages/settings/user_profile', array_merge($this->data, [
+            'title' => 'User profile',
+            'user' => $user,
+            'UserRole' => $this->ApplicationModel->getUserRole(),
+            'Offices' => $this->ApplicationModel->getOffices(true),
+        ]));
+    }
+
+    public function saveUserProfile($userID)
+    {
+        $userID = (int) $userID;
+        $current = $this->ApplicationModel->getUserProfile($userID);
+        if ($userID < 1 || $current === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        $password = $this->request->getPost('inputPassword');
+        if ($password !== null && (! is_string($password) || strlen($password) > 72)) {
+            session()->setFlashdata('notif_error', 'Password must be at most 72 bytes.');
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+        if (! $this->validate([
+            'inputFullname' => 'required|max_length[255]',
+            'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
+            'inputPassword' => 'permit_empty|min_length[12]|max_length[72]',
+            'inputRole' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
+            'inputOffice' => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validator->getErrors()));
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+
+        $office = $this->ApplicationModel->getOffice((int) $this->request->getPost('inputOffice'));
+        if ($office === null || $office['status'] !== 'active') {
+            session()->setFlashdata('notif_error', 'Choose an active office for this account.');
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+
+        $photo = $this->request->getFile('profilePhoto');
+        $newPhotoPath = null;
+        $newPhotoFile = null;
+        if ($photo !== null && $photo->getError() !== UPLOAD_ERR_NO_FILE) {
+            $imageInfo = $photo->isValid() && ! $photo->hasMoved() && $photo->getSize() <= 2 * 1024 * 1024
+                ? @getimagesize($photo->getTempName())
+                : false;
+            $mime = is_array($imageInfo) ? ($imageInfo['mime'] ?? '') : '';
+            $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+            if ($imageInfo === false || ! isset($extensions[$mime]) || $imageInfo[0] < 1 || $imageInfo[1] < 1 || $imageInfo[0] > 3000 || $imageInfo[1] > 3000) {
+                session()->setFlashdata('notif_error', 'Choose a valid JPEG, PNG, or WebP photo no larger than 2 MB or 3000 × 3000 pixels.');
+                return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+            }
+
+            $directory = WRITEPATH . 'user-profile-photos';
+            if (! is_dir($directory) && ! mkdir($directory, 0750, true) && ! is_dir($directory)) {
+                session()->setFlashdata('notif_error', 'Profile photo storage is unavailable.');
+                return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+            }
+            try {
+                $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
+            } catch (\Throwable $exception) {
+                session()->setFlashdata('notif_error', 'A secure profile photo name could not be generated.');
+                return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+            }
+            try {
+                $photo->move($directory, $filename);
+            } catch (\Throwable $exception) {
+                session()->setFlashdata('notif_error', 'The profile photo could not be saved.');
+                return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+            }
+            $newPhotoPath = 'user-profile-photos/' . $filename;
+            $newPhotoFile = $directory . DIRECTORY_SEPARATOR . $filename;
+        }
+
+        $data = [
+            'userID' => $userID,
+            'inputFullname' => trim((string) $this->request->getPost('inputFullname')),
+            'inputUsername' => trim((string) $this->request->getPost('inputUsername')),
+            'inputPassword' => (string) ($password ?? ''),
+            'inputRole' => (int) $this->request->getPost('inputRole'),
+            'inputOffice' => (int) $this->request->getPost('inputOffice'),
+        ];
+        if ($newPhotoPath !== null) {
+            $data['profile_photo_path'] = $newPhotoPath;
+        }
+
+        if (! $this->ApplicationModel->updateUser($data)) {
+            if ($newPhotoFile !== null) {
+                @unlink($newPhotoFile);
+            }
+            session()->setFlashdata('notif_error', 'User profile could not be saved.');
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+
+        if ($newPhotoPath !== null && is_string($current['profile_photo_path'] ?? null)) {
+            $this->deleteStoredProfilePhoto($current['profile_photo_path']);
+        }
+        session()->setFlashdata('notif_success', 'User profile saved.');
+        return redirect()->to(base_url('users/profile/' . $userID));
+    }
+
+    public function userProfilePhoto($userID)
+    {
+        if (! ctype_digit((string) $userID) || (int) $userID < 1) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $user = $this->ApplicationModel->getUserProfile((int) $userID);
+        $relativePath = $user['profile_photo_path'] ?? '';
+        if (! is_string($relativePath) || preg_match('/\Auser-profile-photos\/[a-f0-9]{32}\.(?:jpg|png|webp)\z/', $relativePath) !== 1) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $file = WRITEPATH . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $relativePath);
+        if (! is_file($file)) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $mime = mime_content_type($file);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        return $this->response->setHeader('Content-Type', $mime)
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Cache-Control', 'private, max-age=300')
+            ->setBody((string) file_get_contents($file));
+    }
+
+    private function deleteStoredProfilePhoto(string $relativePath): void
+    {
+        if (preg_match('/\Auser-profile-photos\/[a-f0-9]{32}\.(?:jpg|png|webp)\z/', $relativePath) !== 1) {
+            return;
+        }
+        $file = WRITEPATH . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $relativePath);
+        if (is_file($file)) {
+            @unlink($file);
+        }
+    }
+
+    private function modulePermissionCatalog(int $roleID): array
+    {
+        $db = db_connect();
+        $catalog = [];
+        foreach (self::MODULE_PERMISSION_TABLES as $key => $module) {
+            if (! $db->tableExists($module['permissions']) || ! $db->tableExists($module['grants'])) {
+                continue;
+            }
+            $permissions = $db->table($module['permissions'])->orderBy('permission_code', 'ASC')->get()->getResultArray();
+            $grantedIds = array_map('intval', array_column(
+                $db->table($module['grants'])->select('permission_id')->where('role_id', $roleID)->get()->getResultArray(),
+                'permission_id'
+            ));
+            foreach ($permissions as &$permission) {
+                $permission['display_label'] = $permission['permission_label'] ?? $permission['description'] ?? $permission['permission_code'];
+                $permission['granted'] = in_array((int) $permission['id'], $grantedIds, true);
+            }
+            unset($permission);
+            $catalog[$key] = ['label' => $module['label'], 'permissions' => $permissions];
+        }
+        return $catalog;
+    }
+
+    public function saveRoleModulePermissions()
+    {
+        $roleID = (int) $this->request->getPost('role_id');
+        $role = $this->ApplicationModel->getUserRole($roleID);
+        if ($roleID < 1 || $role === null) {
+            session()->setFlashdata('notif_error', 'Choose a valid role.');
+            return redirect()->to(base_url('users'));
+        }
+
+        $posted = $this->request->getPost('module_permissions');
+        $posted = is_array($posted) ? $posted : [];
+        $db = db_connect();
+        $db->transBegin();
+        try {
+            foreach (self::MODULE_PERMISSION_TABLES as $key => $module) {
+                if (! $db->tableExists($module['permissions']) || ! $db->tableExists($module['grants'])) {
+                    continue;
+                }
+                $permissions = $db->table($module['permissions'])->get()->getResultArray();
+                $validIds = array_map('intval', array_column($permissions, 'id'));
+                $selected = is_array($posted[$key] ?? null) ? array_map('intval', $posted[$key]) : [];
+                $selected = array_values(array_unique(array_intersect($selected, $validIds)));
+
+                $selectedCodes = array_column(array_filter($permissions, static fn (array $row): bool => in_array((int) $row['id'], $selected, true)), 'permission_code');
+                foreach ($permissions as $permission) {
+                    $code = (string) $permission['permission_code'];
+                    if (str_ends_with($code, '.manage')) {
+                        $viewCode = substr($code, 0, -strlen('.manage')) . '.view';
+                        if (in_array($viewCode, array_column($permissions, 'permission_code'), true)
+                            && in_array($code, $selectedCodes, true)) {
+                            $view = current(array_filter($permissions, static fn (array $row): bool => $row['permission_code'] === $viewCode));
+                            if ($view !== false) {
+                                $selected[] = (int) $view['id'];
+                            }
+                        }
+                    }
+                }
+                $selected = array_values(array_unique($selected));
+                $db->table($module['grants'])->where('role_id', $roleID)->delete();
+                foreach ($selected as $permissionID) {
+                    $grant = ['role_id' => $roleID, 'permission_id' => $permissionID];
+                    if ($db->fieldExists('created_at', $module['grants'])) {
+                        $grant['created_at'] = gmdate('Y-m-d H:i:s');
+                    }
+                    $db->table($module['grants'])->insert($grant);
+                }
+            }
+            if (! $db->transStatus()) {
+                throw new \RuntimeException('Role permissions could not be saved.');
+            }
+            $db->transCommit();
+            session()->setFlashdata('notif_success', 'Module permissions saved for ' . $role['role_name'] . '.');
+        } catch (\Throwable $exception) {
+            $db->transRollback();
+            log_message('error', 'Unable to save centralized module permissions: {message}', ['message' => $exception->getMessage()]);
+            session()->setFlashdata('notif_error', 'Module permissions could not be saved.');
+        }
+        return redirect()->to(base_url('users/role-access?role=' . $roleID) . '#module-permissions');
+    }
+
     public function updateUser()
     {
         $userID = (int) $this->request->getPost('userID');
@@ -595,6 +836,7 @@ class Settings extends BaseController
             'Submenus'          => $this->ApplicationModel->getSubmenu(),
             'UserAccess'        => $this->ApplicationModel->getAccessMenu($role),
             'AccessMap'         => $this->ApplicationModel->getRoleAccessMap((int) $role),
+            'ModulePermissionCatalog' => $this->modulePermissionCatalog((int) $role),
             'role'              => $this->ApplicationModel->getUserRole($role)
         ]);
         return view('pages/settings/role_access', $data);
@@ -713,6 +955,55 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', '<b>Failed to update Menu Category </b> ');
             return redirect()->to(base_url('menu-management'));
         }
+    }
+
+    public function reorderMenuCategories()
+    {
+        $rawIds = $this->request->getPost('category_ids');
+        if (! is_array($rawIds)) {
+            $json = $this->request->getJSON(true);
+            $rawIds = is_array($json['category_ids'] ?? null) ? $json['category_ids'] : [];
+        }
+
+        $categoryIds = [];
+        foreach ($rawIds as $rawId) {
+            $id = (int) $rawId;
+            if ($id <= 0 || in_array($id, $categoryIds, true)) {
+                return $this->response->setStatusCode(422)->setJSON([
+                    'ok'        => false,
+                    'message'   => 'Invalid category order payload.',
+                    'csrfName'  => csrf_token(),
+                    'csrfToken' => csrf_hash(),
+                ]);
+            }
+            $categoryIds[] = $id;
+        }
+
+        if ($categoryIds === []) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'        => false,
+                'message'   => 'No categories were provided for reordering.',
+                'csrfName'  => csrf_token(),
+                'csrfToken' => csrf_hash(),
+            ]);
+        }
+
+        if (! $this->ApplicationModel->reorderMenuCategories($categoryIds)) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'        => false,
+                'message'   => 'Unable to save navigation order. Ensure database migrations are up to date.',
+                'csrfName'  => csrf_token(),
+                'csrfToken' => csrf_hash(),
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'ok'          => true,
+            'message'     => 'Navigation order saved and applied to sidebar.',
+            'categoryIds' => $categoryIds,
+            'csrfName'    => csrf_token(),
+            'csrfToken'   => csrf_hash(),
+        ]);
     }
 
     public function updateMenu()

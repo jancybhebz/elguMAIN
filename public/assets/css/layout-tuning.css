@@ -901,3 +901,39 @@ a.app-stat-card:hover {
   text-transform: uppercase;
   color: var(--admin-muted, #788694);
 }
+
+.category-sortable-row {
+  cursor: grab;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.category-sortable-row:active {
+  cursor: grabbing;
+}
+
+.category-sortable-row.is-dragging {
+  opacity: 0.45;
+  background-color: var(--admin-primary-soft, #e8f2fb);
+}
+
+.category-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--admin-muted, #788694);
+  user-select: none;
+}
+
+.category-order-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  border-radius: 0.25rem;
+  background: var(--admin-canvas, #f4f7f9);
+  color: var(--admin-ink, #202b36);
+  font-size: 0.75rem;
+  font-weight: 600;
+}

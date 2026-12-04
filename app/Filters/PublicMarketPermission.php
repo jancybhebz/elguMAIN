@@ -15,11 +15,12 @@ class PublicMarketPermission implements FilterInterface
         }
         $roleId = (int) session()->get('role');
         $permission = (string) ($arguments[0] ?? '');
-        if ($roleId < 1 || $permission === '') return $this->denied();
+        $permissions = array_values(array_filter(array_map('trim', explode('|', $permission)), static fn ($item) => $item !== ''));
+        if ($roleId < 1 || $permissions === []) return $this->denied();
         try {
             $allowed = db_connect()->table('market_role_permissions rp')
                 ->join('market_permissions p', 'p.id = rp.permission_id')
-                ->where('rp.role_id', $roleId)->where('p.permission_code', $permission)->countAllResults() > 0;
+                ->where('rp.role_id', $roleId)->whereIn('p.permission_code', $permissions)->countAllResults() > 0;
         } catch (\Throwable) {
             $allowed = false;
         }

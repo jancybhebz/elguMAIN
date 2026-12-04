@@ -6,6 +6,17 @@ use CodeIgniter\Model;
 
 class ApplicationModel extends Model
 {
+    private ?bool $menuCategorySortOrderExists = null;
+
+    private function hasMenuCategorySortOrder(): bool
+    {
+        if ($this->menuCategorySortOrderExists === null) {
+            $this->menuCategorySortOrderExists = $this->db->fieldExists('sort_order', 'user_menu_category');
+        }
+
+        return $this->menuCategorySortOrderExists;
+    }
+
     public function getSystemPreferences(): array
     {
         $defaults = [
@@ -141,7 +152,13 @@ class ApplicationModel extends Model
         if ($menuCategoryID) {
             return $this->db->table('user_menu_category')->where(['id' => $menuCategoryID['id']])->get()->getRowArray();
         }
-        return $this->db->table('user_menu_category')->get()->getResultArray();
+
+        $builder = $this->db->table('user_menu_category');
+        if ($this->hasMenuCategorySortOrder()) {
+            $builder->orderBy('sort_order', 'ASC');
+        }
+
+        return $builder->orderBy('id', 'ASC')->get()->getResultArray();
     }
     public function getMenu($menuID = false)
     {
@@ -169,7 +186,12 @@ class ApplicationModel extends Model
     public function createMenuCategory($dataMenuCategory)
     {
         $this->db->transBegin();
-        $this->db->table('user_menu_category')->insert(['menu_category' => $dataMenuCategory['inputMenuCategory']]);
+        $insertData = ['menu_category' => $dataMenuCategory['inputMenuCategory']];
+        if ($this->hasMenuCategorySortOrder()) {
+            $maxRow = $this->db->table('user_menu_category')->selectMax('sort_order')->get()->getRowArray();
+            $insertData['sort_order'] = ((int) ($maxRow['sort_order'] ?? 0)) + 1;
+        }
+        $this->db->table('user_menu_category')->insert($insertData);
         $menuCategoryID = $this->db->insertID();
         $this->db->table('user_access')->insert(['role_id' => 1, 'menu_category_id' => $menuCategoryID]);
         if ($this->db->transStatus() === FALSE) {
@@ -179,6 +201,67 @@ class ApplicationModel extends Model
             $this->db->transCommit();
             return true;
         }
+    }
+
+    /**
+     * Persists a new navigation sort_order for menu categories.
+     *
+     * @param list<int|string> $orderedCategoryIds
+     */
+    public function reorderMenuCategories(array $orderedCategoryIds): bool
+    {
+        if (! $this->hasMenuCategorySortOrder()) {
+            return false;
+        }
+
+        $normalizedIds = [];
+        foreach ($orderedCategoryIds as $rawId) {
+            $id = (int) $rawId;
+            if ($id > 0 && ! in_array($id, $normalizedIds, true)) {
+                $normalizedIds[] = $id;
+            }
+        }
+
+        if ($normalizedIds === []) {
+            return false;
+        }
+
+        $existingRows = $this->db->table('user_menu_category')
+            ->select('id')
+            ->orderBy('sort_order', 'ASC')
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $existingIds = array_map(static fn (array $row): int => (int) $row['id'], $existingRows);
+        foreach ($normalizedIds as $id) {
+            if (! in_array($id, $existingIds, true)) {
+                return false;
+            }
+        }
+
+        $finalOrder = $normalizedIds;
+        foreach ($existingIds as $existingId) {
+            if (! in_array($existingId, $finalOrder, true)) {
+                $finalOrder[] = $existingId;
+            }
+        }
+
+        $this->db->transBegin();
+        $position = 1;
+        foreach ($finalOrder as $categoryId) {
+            $this->db->table('user_menu_category')
+                ->where('id', $categoryId)
+                ->update(['sort_order' => $position++]);
+        }
+
+        if ($this->db->transStatus() === false) {
+            $this->db->transRollback();
+            return false;
+        }
+
+        $this->db->transCommit();
+        return true;
     }
 
     public function updateMenuCategory($dataMenuCategory)
@@ -295,6 +378,16 @@ class ApplicationModel extends Model
         }
     }
 
+    public function getUserProfile(int $userID): ?array
+    {
+        return $this->db->table('users')
+            ->select('users.id AS userID,users.fullname,users.username,users.role,users.office_id,users.created_at,users.updated_at,users.profile_photo_path,user_role.role_name,offices.office_name')
+            ->join('user_role', 'users.role = user_role.id')
+            ->join('offices', 'users.office_id = offices.id', 'left')
+            ->where('users.id', $userID)
+            ->get()->getRowArray();
+    }
+
     public function getUserForSession(string $username): ?array
     {
         return $this->db->table('users')
@@ -312,11 +405,14 @@ class ApplicationModel extends Model
             return [];
         }
 
-        $rows = $this->db->table('user_menu_category')
+        $builder = $this->db->table('user_menu_category')
             ->select('user_menu_category.id, user_menu_category.menu_category, user_menu_category.id AS menuCategoryID')
             ->join('user_access', 'user_menu_category.id = user_access.menu_category_id')
-            ->where(['user_access.role_id' => $roleId])
-            ->orderBy('user_menu_category.id', 'ASC')
+            ->where(['user_access.role_id' => $roleId]);
+        if ($this->hasMenuCategorySortOrder()) {
+            $builder->orderBy('user_menu_category.sort_order', 'ASC');
+        }
+        $rows = $builder->orderBy('user_menu_category.id', 'ASC')
             ->get()->getResultArray();
 
         $categories = [];
@@ -421,14 +517,18 @@ class ApplicationModel extends Model
             }
             $password = $user['password'];
         }
-        return $this->db->table('users')->update([
+        $update = [
             'fullname'        => $dataUser['inputFullname'],
             'username'         => $dataUser['inputUsername'],
             'password'         => $password,
             'role'             => $dataUser['inputRole'],
             'office_id'        => $dataUser['inputOffice'],
             'updated_at'       => date('Y-m-d H:i:s'),
-        ], ['id' => $dataUser['userID']]);
+        ];
+        if (array_key_exists('profile_photo_path', $dataUser)) {
+            $update['profile_photo_path'] = $dataUser['profile_photo_path'];
+        }
+        return $this->db->table('users')->update($update, ['id' => $dataUser['userID']]);
     }
 
     /**

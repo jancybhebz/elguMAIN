@@ -9,10 +9,30 @@
 </ul>
 <div class="tab-content management-content">
     <section class="tab-pane fade show active" id="categories-panel" role="tabpanel" aria-labelledby="categories-tab" tabindex="0">
-        <div class="section-heading"><h2 class="h5 mb-0">Menu categories</h2><button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#categoryModal" id="addCategoryButton">Create category</button></div>
-        <div class="table-responsive"><table class="table table-hover align-middle data-table" id="categoriesTable" width="100%">
-            <thead><tr><th>Category</th><th class="actions-column">Actions</th></tr></thead><tbody>
-                <?php foreach ($MenuCategories as $category) : ?><tr><td><?= esc($category['menu_category']); ?></td><td><button type="button" class="btn btn-outline-primary btn-sm edit-category" data-bs-toggle="modal" data-bs-target="#categoryModal" data-id="<?= esc($category['id']); ?>" data-name="<?= esc($category['menu_category'], 'attr'); ?>">Edit</button></td></tr><?php endforeach; ?>
+        <div class="section-heading">
+            <div>
+                <h2 class="h5 mb-0">Menu categories</h2>
+                <p class="text-muted small mb-0">Drag and drop categories to arrange the sidebar navigation order.</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="small text-muted" id="categoryOrderStatus" aria-live="polite"></span>
+                <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#categoryModal" id="addCategoryButton">Create category</button>
+            </div>
+        </div>
+        <div class="table-responsive"><table class="table table-hover align-middle" id="categoriesTable" width="100%">
+            <thead><tr><th style="width: 84px;">Order</th><th>Category</th><th class="actions-column">Actions</th></tr></thead><tbody>
+                <?php foreach ($MenuCategories as $index => $category) : ?>
+                    <tr class="category-sortable-row" draggable="true" data-category-id="<?= esc((string) $category['id'], 'attr'); ?>">
+                        <td>
+                            <span class="category-drag-handle" title="Drag to reorder" aria-label="Drag to reorder">
+                                <i data-feather="menu" aria-hidden="true"></i>
+                                <span class="category-order-badge"><?= esc((string) ($index + 1)); ?></span>
+                            </span>
+                        </td>
+                        <td><?= esc($category['menu_category']); ?></td>
+                        <td><button type="button" class="btn btn-outline-primary btn-sm edit-category" data-bs-toggle="modal" data-bs-target="#categoryModal" data-id="<?= esc($category['id']); ?>" data-name="<?= esc($category['menu_category'], 'attr'); ?>">Edit</button></td>
+                    </tr>
+                <?php endforeach; ?>
             </tbody>
         </table></div>
     </section>
@@ -90,6 +110,167 @@ $(function () {
     $('.edit-menu').on('click', function () { const row = $(this).data(); $('#menuForm').attr('action', '<?= base_url('menu-management/update-menu'); ?>'); $('#menuModalTitle').text('Edit menu'); $('#menuSubmit').text('Save changes'); $('#menuID').val(row.id); $('#inputMenuCategory2').val(row.category); $('#inputMenuTitle').val(row.title); $('#inputMenuURL').val(row.url).prop('readonly', true); $('#menuUrlHint').text('The URL is fixed because it is linked to the generated page and route.'); $('#inputMenuIcon').val(row.icon); });
     $('#addSubmenuButton').on('click', function () { $('#submenuForm').attr('action', '<?= base_url('menu-management/create-submenu'); ?>')[0].reset(); $('#submenuModalTitle').text('Create submenu'); $('#submenuSubmit').text('Create submenu'); });
     $('.edit-submenu').on('click', function () { const row = $(this).data(); $('#submenuForm').attr('action', '<?= base_url('menu-management/update-submenu'); ?>'); $('#submenuModalTitle').text('Edit submenu'); $('#submenuSubmit').text('Save changes'); $('#submenuID').val(row.id); $('#inputMenu').val(row.menu); $('#inputSubmenuTitle').val(row.title); $('#inputSubmenuURL').val(row.url); });
+
+    const categoriesBody = document.querySelector('#categoriesTable tbody');
+    const orderStatusEl = document.getElementById('categoryOrderStatus');
+    if (categoriesBody) {
+        const csrfName = <?= json_encode(csrf_token()); ?>;
+        let csrfToken = <?= json_encode(csrf_hash()); ?>;
+        let draggedRow = null;
+
+        const getCategoryOrder = function () {
+            return Array.from(categoriesBody.querySelectorAll('tr.category-sortable-row')).map(function (row) {
+                return row.getAttribute('data-category-id');
+            });
+        };
+
+        let lastSavedOrder = getCategoryOrder();
+
+        const refreshOrderBadges = function () {
+            categoriesBody.querySelectorAll('tr.category-sortable-row').forEach(function (row, idx) {
+                const badge = row.querySelector('.category-order-badge');
+                if (badge) {
+                    badge.textContent = String(idx + 1);
+                }
+            });
+        };
+
+        const restoreSavedOrder = function () {
+            const rowsById = new Map();
+            categoriesBody.querySelectorAll('tr.category-sortable-row').forEach(function (row) {
+                rowsById.set(row.getAttribute('data-category-id'), row);
+            });
+            lastSavedOrder.forEach(function (id) {
+                const row = rowsById.get(id);
+                if (row) {
+                    categoriesBody.appendChild(row);
+                }
+            });
+            refreshOrderBadges();
+        };
+
+        const applyOrderToSidebar = function (orderedIds) {
+            const sidebarNav = document.querySelector('#sidebar .sidebar-nav');
+            if (!sidebarNav) {
+                return;
+            }
+            const groups = new Map();
+            const ungrouped = [];
+            Array.from(sidebarNav.children).forEach(function (item) {
+                const catId = item.getAttribute('data-category-id');
+                if (!catId) {
+                    ungrouped.push(item);
+                    return;
+                }
+                if (!groups.has(catId)) {
+                    groups.set(catId, []);
+                }
+                groups.get(catId).push(item);
+            });
+            orderedIds.forEach(function (id) {
+                const items = groups.get(String(id));
+                if (items) {
+                    items.forEach(function (el) { sidebarNav.appendChild(el); });
+                    groups.delete(String(id));
+                }
+            });
+            groups.forEach(function (items) {
+                items.forEach(function (el) { sidebarNav.appendChild(el); });
+            });
+            ungrouped.forEach(function (el) { sidebarNav.appendChild(el); });
+        };
+
+        const setStatus = function (message, stateClass) {
+            if (!orderStatusEl) {
+                return;
+            }
+            orderStatusEl.className = 'small ' + (stateClass || 'text-muted');
+            orderStatusEl.textContent = message;
+        };
+
+        const syncCsrfInputs = function (name, token) {
+            if (!name || !token) {
+                return;
+            }
+            csrfToken = token;
+            document.querySelectorAll('input[name="' + name + '"]').forEach(function (input) {
+                input.value = token;
+            });
+        };
+
+        categoriesBody.addEventListener('dragstart', function (event) {
+            const row = event.target.closest('tr.category-sortable-row');
+            if (!row) {
+                return;
+            }
+            draggedRow = row;
+            row.classList.add('is-dragging');
+            if (event.dataTransfer) {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', row.getAttribute('data-category-id') || '');
+            }
+        });
+
+        categoriesBody.addEventListener('dragover', function (event) {
+            event.preventDefault();
+            if (!draggedRow) {
+                return;
+            }
+            const targetRow = event.target.closest('tr.category-sortable-row');
+            if (!targetRow || targetRow === draggedRow) {
+                return;
+            }
+            const rect = targetRow.getBoundingClientRect();
+            const insertAfter = event.clientY > (rect.top + rect.height / 2);
+            categoriesBody.insertBefore(draggedRow, insertAfter ? targetRow.nextSibling : targetRow);
+            refreshOrderBadges();
+        });
+
+        categoriesBody.addEventListener('dragend', function () {
+            if (draggedRow) {
+                draggedRow.classList.remove('is-dragging');
+                draggedRow = null;
+            }
+        });
+
+        categoriesBody.addEventListener('drop', function (event) {
+            event.preventDefault();
+            const newOrder = getCategoryOrder();
+            if (JSON.stringify(newOrder) === JSON.stringify(lastSavedOrder)) {
+                return;
+            }
+
+            setStatus('Saving navigation order...', 'text-muted');
+            const payload = { category_ids: newOrder };
+            payload[csrfName] = csrfToken;
+
+            $.ajax({
+                url: '<?= base_url('menu-management/reorder-menu-categories'); ?>',
+                type: 'POST',
+                dataType: 'json',
+                data: payload
+            }).done(function (response) {
+                if (response && response.csrfToken) {
+                    syncCsrfInputs(response.csrfName || csrfName, response.csrfToken);
+                }
+                if (response && response.ok) {
+                    lastSavedOrder = newOrder;
+                    applyOrderToSidebar(newOrder);
+                    setStatus(response.message || 'Navigation order saved and applied to sidebar.', 'text-success');
+                } else {
+                    restoreSavedOrder();
+                    setStatus((response && response.message) || 'Unable to save navigation order.', 'text-danger');
+                }
+            }).fail(function (xhr) {
+                const response = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                if (response && response.csrfToken) {
+                    syncCsrfInputs(response.csrfName || csrfName, response.csrfToken);
+                }
+                restoreSavedOrder();
+                setStatus((response && response.message) || 'Failed to save navigation order.', 'text-danger');
+            });
+        });
+    }
 });
 </script>
 <?= $this->endSection(); ?>

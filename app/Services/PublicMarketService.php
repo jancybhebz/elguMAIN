@@ -12,14 +12,99 @@ class PublicMarketService
 {
     public function __construct(private ?BaseConnection $db = null) { $this->db ??= db_connect(); }
 
+    public function settings(): array
+    {
+        $defaults = [
+            'market_name' => 'Paete Public Market',
+            'market_address' => 'Paete, Laguna',
+            'office_name' => 'Office of the Public Market Administrator',
+            'market_administrator' => 'Public Market Administrator',
+            'signatory_title' => 'Market Administrator',
+            'currency_symbol' => '₱',
+            'default_monthly_rent' => '0.00',
+            'default_lease_term_months' => '12',
+            'lease_expiry_notice_days' => '30',
+            'document_max_mb' => (string) min(50, max(1, (int) env('PUBLIC_MARKET_DOCUMENT_MAX_MB', 10))),
+            'allow_open_ended_leases' => '1',
+            'default_lease_terms' => 'Lessee shall comply with all municipal public market ordinances, sanitation rules, and timely monthly stall rental payments.',
+        ];
+        if (! $this->db->tableExists('market_settings')) {
+            return $defaults;
+        }
+        foreach ($this->db->table('market_settings')->get()->getResultArray() as $row) {
+            $defaults[(string) $row['setting_key']] = (string) ($row['setting_value'] ?? '');
+        }
+        return $defaults;
+    }
+
+    public function saveSettings(array $data, int $actorId): void
+    {
+        if (! $this->db->tableExists('market_settings')) {
+            throw new RuntimeException('Market settings table is unavailable. Run database migrations first.');
+        }
+        $marketName = trim((string) ($data['market_name'] ?? ''));
+        if ($marketName === '' || mb_strlen($marketName) > 150) {
+            throw new InvalidArgumentException('Enter a market name up to 150 characters.');
+        }
+        $currency = trim((string) ($data['currency_symbol'] ?? '₱'));
+        if ($currency === '' || mb_strlen($currency) > 10) {
+            throw new InvalidArgumentException('Enter a currency symbol up to 10 characters.');
+        }
+        $defaultRent = $data['default_monthly_rent'] ?? '0';
+        if (! is_numeric($defaultRent) || (float) $defaultRent < 0) {
+            throw new InvalidArgumentException('Default monthly rent must be zero or greater.');
+        }
+        $termMonths = filter_var($data['default_lease_term_months'] ?? '12', FILTER_VALIDATE_INT);
+        if ($termMonths === false || $termMonths < 0 || $termMonths > 120) {
+            throw new InvalidArgumentException('Default lease term must be between 0 and 120 months.');
+        }
+        $noticeDays = filter_var($data['lease_expiry_notice_days'] ?? '30', FILTER_VALIDATE_INT);
+        if ($noticeDays === false || $noticeDays < 1 || $noticeDays > 365) {
+            throw new InvalidArgumentException('Lease expiry notice window must be between 1 and 365 days.');
+        }
+        $maxMb = filter_var($data['document_max_mb'] ?? '10', FILTER_VALIDATE_INT);
+        if ($maxMb === false || $maxMb < 1 || $maxMb > 50) {
+            throw new InvalidArgumentException('Maximum document size must be between 1 and 50 MB.');
+        }
+
+        $values = [
+            'market_name' => $marketName,
+            'market_address' => mb_substr(trim((string) ($data['market_address'] ?? '')), 0, 255),
+            'office_name' => mb_substr(trim((string) ($data['office_name'] ?? '')), 0, 180),
+            'market_administrator' => mb_substr(trim((string) ($data['market_administrator'] ?? '')), 0, 150),
+            'signatory_title' => mb_substr(trim((string) ($data['signatory_title'] ?? '')), 0, 120),
+            'currency_symbol' => $currency,
+            'default_monthly_rent' => number_format((float) $defaultRent, 2, '.', ''),
+            'default_lease_term_months' => (string) $termMonths,
+            'lease_expiry_notice_days' => (string) $noticeDays,
+            'document_max_mb' => (string) $maxMb,
+            'allow_open_ended_leases' => isset($data['allow_open_ended_leases']) ? '1' : '0',
+            'default_lease_terms' => mb_substr(trim((string) ($data['default_lease_terms'] ?? '')), 0, 2000),
+        ];
+
+        $now = gmdate('Y-m-d H:i:s');
+        foreach ($values as $key => $value) {
+            $exists = $this->db->table('market_settings')->where('setting_key', $key)->countAllResults() === 1;
+            if ($exists) {
+                $this->db->table('market_settings')->where('setting_key', $key)->update(['setting_value' => $value, 'updated_at' => $now]);
+            } else {
+                $this->db->table('market_settings')->insert(['setting_key' => $key, 'setting_value' => $value, 'updated_at' => $now]);
+            }
+        }
+        $this->audit($actorId, 'settings.updated', 'settings', null);
+    }
+
     public function dashboard(): array
     {
+        $settings = $this->settings();
+        $noticeDays = max(1, (int) ($settings['lease_expiry_notice_days'] ?? 30));
         return [
             'sections' => $this->db->table('market_sections')->where('active', 1)->countAllResults(),
             'stalls' => $this->db->table('market_stalls')->countAllResults(),
             'occupied' => $this->db->table('market_assignments')->where('active_stall', 1)->countAllResults(),
             'tenants' => $this->db->table('market_tenants')->where('active', 1)->countAllResults(),
-            'expiring' => $this->db->table('market_assignments')->where('active_stall', 1)->where('lease_end IS NOT NULL', null, false)->where('lease_end <=', date('Y-m-d', strtotime('+30 days')))->countAllResults(),
+            'expiring' => $this->db->table('market_assignments')->where('active_stall', 1)->where('lease_end IS NOT NULL', null, false)->where('lease_end <=', date('Y-m-d', strtotime('+' . $noticeDays . ' days')))->countAllResults(),
+            'notice_days' => $noticeDays,
         ];
     }
 
@@ -100,9 +185,11 @@ class PublicMarketService
 
     public function saveAssignment(array $data, int $actorId): int
     {
+        $settings = $this->settings();
         $stall = (int) ($data['stall_id'] ?? 0); $tenant = (int) ($data['tenant_id'] ?? 0);
         $start = trim((string) ($data['lease_start'] ?? '')); $end = trim((string) ($data['lease_end'] ?? ''));
         $rent = $data['monthly_rent'] ?? '';
+        if (($settings['allow_open_ended_leases'] ?? '1') !== '1' && $end === '') throw new InvalidArgumentException('A lease end date is required by Market Settings.');
         if (! $this->validDate($start) || ($end !== '' && (! $this->validDate($end) || $end < $start))) throw new InvalidArgumentException('Enter valid lease dates; the end date must be on or after the start date.');
         if (! is_numeric($rent) || (float) $rent < 0) throw new InvalidArgumentException('Enter a non-negative monthly rent.');
         if ($this->db->table('market_tenants')->where(['id' => $tenant, 'active' => 1])->countAllResults() !== 1 || $this->db->table('market_stalls')->where('id', $stall)->countAllResults() !== 1) throw new InvalidArgumentException('Choose an active tenant and a valid stall.');
@@ -145,7 +232,8 @@ class PublicMarketService
     {
         if (! in_array($type, ['lease', 'permit', 'other'], true)) throw new InvalidArgumentException('Choose a valid document type.');
         if (! $file->isValid() || $file->hasMoved()) throw new InvalidArgumentException('Choose a valid document to upload.');
-        $maximum = min(50, max(1, (int) env('PUBLIC_MARKET_DOCUMENT_MAX_MB', 10))) * 1024 * 1024;
+        $settings = $this->settings();
+        $maximum = min(50, max(1, (int) ($settings['document_max_mb'] ?? env('PUBLIC_MARKET_DOCUMENT_MAX_MB', 10)))) * 1024 * 1024;
         if ($file->getSize() < 1 || $file->getSize() > $maximum) throw new InvalidArgumentException('The selected file is empty or exceeds the configured size limit.');
         if ($this->db->table('market_assignments')->where('id', $assignmentId)->countAllResults() !== 1) throw new DomainException('Assignment not found.');
         $tmp = $file->getTempName(); $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: '';
@@ -173,6 +261,23 @@ class PublicMarketService
         $directory = $this->documentDirectory(); $path = $directory . DIRECTORY_SEPARATOR . $doc['storage_key'];
         if (! is_file($path) || ! hash_equals($doc['checksum'], hash_file('sha256', $path))) return null;
         $doc['absolute_path'] = $path; return $doc;
+    }
+
+    public function leaseAgreementData(int $assignmentId): ?array
+    {
+        $row = $this->db->table('market_assignments a')
+            ->select('a.*, st.stall_number, st.stall_type, st.area_sqm, s.name AS section_name, t.display_name AS tenant_name, t.tenant_type, t.business_name, t.contact_number, t.email, t.address, c.cid AS citizen_cid')
+            ->join('market_stalls st', 'st.id = a.stall_id')
+            ->join('market_sections s', 's.id = st.section_id')
+            ->join('market_tenants t', 't.id = a.tenant_id')
+            ->join('cims_citizens c', 'c.id = t.citizen_id', 'left')
+            ->where('a.id', $assignmentId)
+            ->get()
+            ->getRowArray();
+        if ($row === null) {
+            return null;
+        }
+        return ['assignment' => $row, 'settings' => $this->settings()];
     }
 
     public function recordAudit(int $actor, string $action, string $subject, ?int $id): void { $this->audit($actor, $action, $subject, $id); }
