@@ -16,6 +16,7 @@ $routes->get('auth/sso/metadata', 'Auth::ssoMetadata');
 $routes->match(['get', 'post'], 'auth/sso/sls', 'Auth::ssoSls');
 
 $routes->get('dashboard', 'Home::index');
+$routes->get('dashboard/weather', 'Home::weather');
 
 $routes->group('treasury', static function ($routes) {
     $routes->get('/', 'TreasuryController::dashboard', ['filter' => 'treasuryPermission:dashboard.view']);

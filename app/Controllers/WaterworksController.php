@@ -23,24 +23,99 @@ class WaterworksController extends BaseController
     private function flash(Throwable $e): void { $this->session->setFlashdata('notif_error', $e->getMessage()); }
 
     public function dashboard() { return $this->page('waterworks/dashboard', 'Waterworks overview', ['stats' => $this->waterworks->dashboard(), 'requests' => array_slice($this->waterworks->requests(), 0, 8)]); }
-    public function customers() { return $this->page('waterworks/customers', 'Consumer accounts', ['customers' => $this->waterworks->customers((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q'), 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas(), 'customer' => null, 'customerFormTitle' => 'Register consumer account']); }
-    public function newCustomer() { return $this->page('waterworks/customer_form', 'Register consumer account', ['customer' => null, 'customerFormTitle' => 'Register consumer account', 'openOnLoad' => true, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas()]); }
+    public function customers()
+    {
+        return $this->page('waterworks/customers', 'Consumer accounts', [
+            'customers' => $this->waterworks->customers((string) $this->request->getGet('q')),
+            'keyword' => (string) $this->request->getGet('q'),
+            'openAccount' => trim((string) $this->request->getGet('open')),
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+            'areas' => $this->waterworks->areas(),
+            'connectionTypes' => $this->waterworks->connectionTypes(),
+            'citizens' => db_connect()->table('cims_citizens')->select('id, cid, first_name, last_name')->where('record_status', 'active')->orderBy('last_name')->get()->getResultArray(),
+            'customer' => null,
+            'customerFormTitle' => 'Register consumer account',
+            'customerFormReturnTo' => 'customers',
+        ]);
+    }
+    public function newCustomer()
+    {
+        return $this->page('waterworks/customer_form', 'Register consumer account', [
+            'customer' => null,
+            'customerFormTitle' => 'Register consumer account',
+            'openOnLoad' => true,
+            'isStandaloneForm' => true,
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+            'areas' => $this->waterworks->areas(),
+            'connectionTypes' => $this->waterworks->connectionTypes(),
+        ]);
+    }
     public function saveCustomer()
     {
-        try { $account = $this->waterworks->saveCustomer($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Consumer account saved.'); return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account))); }
-        catch (Throwable $e) { $this->flash($e); return redirect()->back()->withInput(); }
+        try {
+            $account = $this->waterworks->saveCustomer($this->request->getPost());
+            $this->session->setFlashdata('notif_success', 'Consumer account saved.');
+            $returnTo = (string) $this->request->getPost('return_to');
+            if ($returnTo === 'customers') {
+                return redirect()->to(base_url('waterworks/customers?open=' . rawurlencode($account)));
+            }
+            return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account)));
+        } catch (Throwable $e) {
+            $this->flash($e);
+            return redirect()->back()->withInput();
+        }
     }
-    public function editCustomer(string $account) { $customer = $this->waterworks->customer($account); return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', ['customer' => $customer, 'customerFormTitle' => 'Edit consumer account', 'openOnLoad' => true, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas()]); }
+    public function editCustomer(string $account)
+    {
+        $customer = $this->waterworks->customer($account);
+        return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', [
+            'customer' => $customer,
+            'customerFormTitle' => 'Edit consumer account',
+            'openOnLoad' => true,
+            'isStandaloneForm' => true,
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+            'areas' => $this->waterworks->areas(),
+            'connectionTypes' => $this->waterworks->connectionTypes(),
+        ]);
+    }
     public function updateCustomer(string $account)
     {
-        try { $this->waterworks->saveCustomer($this->request->getPost(), $account); $this->session->setFlashdata('notif_success', 'Consumer account updated.'); }
-        catch (Throwable $e) { $this->flash($e); return redirect()->back()->withInput(); }
+        try {
+            $this->waterworks->saveCustomer($this->request->getPost(), $account);
+            $this->session->setFlashdata('notif_success', 'Consumer account updated.');
+        } catch (Throwable $e) {
+            $this->flash($e);
+            return redirect()->back()->withInput();
+        }
+        $returnTo = (string) $this->request->getPost('return_to');
+        if ($returnTo === 'customers') {
+            return redirect()->to(base_url('waterworks/customers?open=' . rawurlencode($account)));
+        }
         return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account)));
     }
     public function customer(string $account)
     {
-        try { return $this->page('waterworks/customer_profile', 'Consumer account', ['customer' => $this->waterworks->ledger($account), 'citizens' => db_connect()->table('cims_citizens')->select('id, cid, first_name, last_name')->where('record_status', 'active')->orderBy('last_name')->get()->getResultArray()]); }
-        catch (Throwable) { return $this->notFound(); }
+        try {
+            $profile = $this->waterworks->ledger($account);
+        } catch (Throwable) {
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(404)->setJSON(['error' => 'Consumer account was not found.']);
+            }
+            return $this->notFound();
+        }
+
+        if ($this->request->isAJAX()) {
+            return $this->response->setJSON(['customer' => $profile]);
+        }
+
+        return $this->page('waterworks/customer_profile', 'Consumer account', [
+            'customer' => $profile,
+            'customerFormTitle' => 'Edit consumer account',
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+            'areas' => $this->waterworks->areas(),
+            'connectionTypes' => $this->waterworks->connectionTypes(),
+            'citizens' => db_connect()->table('cims_citizens')->select('id, cid, first_name, last_name')->where('record_status', 'active')->orderBy('last_name')->get()->getResultArray(),
+        ]);
     }
 
     public function requests() { return $this->page('waterworks/requests', 'Service requests', ['requests' => $this->waterworks->requests((string) $this->request->getGet('status'), (string) $this->request->getGet('q')), 'types' => WaterworksService::REQUEST_TYPES]); }

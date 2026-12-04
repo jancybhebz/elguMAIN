@@ -39,7 +39,15 @@ class WaterworksService
             ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->join('waterworks_areas a', 'a.id = w.area_id', 'left');
         if (trim($keyword) !== '') {
             $needle = trim($keyword);
-            $builder->groupStart()->like('w.account_number', $needle)->orLike('w.first_name', $needle)->orLike('w.middle_name', $needle)->orLike('w.last_name', $needle)->orLike('w.contact_number', $needle)->orLike('w.purok', $needle)->groupEnd();
+            $builder->groupStart()
+                ->like('w.account_number', $needle)
+                ->orLike('w.first_name', $needle)
+                ->orLike('w.middle_name', $needle)
+                ->orLike('w.last_name', $needle)
+                ->orLike('w.contact_number', $needle)
+                ->orLike('w.purok', $needle)
+                ->orLike('w.meter_number', $needle)
+                ->groupEnd();
         }
         return $builder->orderBy('last_name')->orderBy('first_name')->limit(100)->get()->getResultArray();
     }
@@ -275,7 +283,32 @@ class WaterworksService
         if ($customer === null) throw new InvalidArgumentException('Consumer account was not found.');
         $transactions = $this->db->table('waterworks_transactions')->where('customer_id', $account)->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->limit(100)->get()->getResultArray();
         $customer['transactions'] = $transactions;
+        $customer['payments'] = $this->db->table('waterworks_payments p')
+            ->select('p.*, t.billing_number, t.period_covered')
+            ->join('waterworks_transactions t', 't.id = p.transaction_id', 'left')
+            ->where('p.customer_id', $account)
+            ->orderBy('p.payment_date', 'DESC')
+            ->orderBy('p.id', 'DESC')
+            ->limit(100)
+            ->get()
+            ->getResultArray();
+        $customer['work_order_payments'] = $this->db->table('waterworks_work_order_payments wp')
+            ->select('wp.*, s.request_number, s.type_of_service')
+            ->join('waterworks_services s', 's.id = wp.service_id', 'left')
+            ->where('wp.customer_id', $account)
+            ->orderBy('wp.created_at', 'DESC')
+            ->limit(50)
+            ->get()
+            ->getResultArray();
         $customer['services'] = $this->db->table('waterworks_services')->where('customer_id', $account)->orderBy('created_at', 'DESC')->limit(30)->get()->getResultArray();
+        $customer['citizen_links'] = $this->db->table('waterworks_citizen_links l')
+            ->select('l.*, c.cid, c.first_name, c.middle_name, c.last_name')
+            ->join('cims_citizens c', 'c.id = l.citizen_id', 'left')
+            ->where('l.account_number', $account)
+            ->orderBy('l.created_at', 'DESC')
+            ->limit(10)
+            ->get()
+            ->getResultArray();
         return $customer;
     }
 
@@ -631,6 +664,12 @@ class WaterworksService
         if ($this->db->affectedRows() !== 1) { $this->db->transRollback(); throw new DomainException('The request has already moved to another stage.'); }
         if ($this->db->transStatus()) $this->db->transCommit(); else { $this->db->transRollback(); throw new DomainException('Work order payment could not be recorded.'); }
         $this->audit($actorId, 'work_order.payment_posted', 'service', (string) $serviceId, ['or_no' => $or, 'amount' => $amount]);
+    }
+
+    public function connectionTypes(): array
+    {
+        $rows = $this->db->table('waterworks_rates')->select('type')->distinct()->orderBy('type')->get()->getResultArray();
+        return array_values(array_filter(array_column($rows, 'type'), static fn ($t): bool => trim((string) $t) !== ''));
     }
 
     public function rates(): array
