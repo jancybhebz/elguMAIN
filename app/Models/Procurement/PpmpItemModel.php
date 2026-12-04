@@ -26,6 +26,7 @@ class PpmpItemModel extends Model
         'delivery_period',
         'source_of_funds',
         'estimated_budget',
+        'market_scoping_id',
         'supporting_docs',
         'remarks',
     ];
@@ -46,6 +47,7 @@ class PpmpItemModel extends Model
         'delivery_period'     => 'required|regex_match[/^(0[1-9]|1[0-2])\/\d{4}$/]',
         'source_of_funds'     => 'required|max_length[150]',
         'estimated_budget'    => 'required|decimal|greater_than[0]',
+        'market_scoping_id'   => 'permit_empty|is_natural_no_zero',
         'supporting_docs'     => 'permit_empty|max_length[255]',
         'remarks'             => 'permit_empty|string',
     ];

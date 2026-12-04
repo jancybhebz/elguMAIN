@@ -419,6 +419,8 @@ $routes->group('procurement/ppmp', ['filter' => 'roleFilter:end_user,dept_head,b
     $routes->post('(:num)/approve', 'Procurement\PpmpController::approve/$1', ['filter' => 'roleFilter:hope']);
     $routes->post('(:num)/return', 'Procurement\PpmpController::returnToDraft/$1', ['filter' => 'roleFilter:budget_officer,hope,bac_secretariat']);
     $routes->post('(:num)/clone-revision', 'Procurement\PpmpController::cloneRevision/$1', ['filter' => 'roleFilter:end_user,dept_head,bac_secretariat']);
+    $routes->post('market-scoping/create', 'Procurement\PpmpController::createMarketScoping', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->get('market-scoping/(:num)/file', 'Procurement\PpmpController::downloadItemScopingFile/$1');
     $routes->get('(:num)/scoping-file', 'Procurement\PpmpController::downloadScopingFile/$1');
     $routes->get('(:num)/export-excel', 'Procurement\PpmpExportController::exportExcel/$1');
     $routes->get('(:num)/export-pdf', 'Procurement\PpmpExportController::exportPdf/$1');
@@ -427,6 +429,12 @@ $routes->group('procurement/ppmp', ['filter' => 'roleFilter:end_user,dept_head,b
 $routes->group('procurement/app', ['filter' => 'roleFilter:bac_secretariat,budget_officer,hope'], static function ($routes) {
     $routes->get('/', 'Procurement\AppConsolidationController::index');
     $routes->post('consolidate', 'Procurement\AppConsolidationController::consolidate', ['filter' => 'roleFilter:bac_secretariat,hope']);
+});
+
+$routes->group('procurement/preferences', ['filter' => 'roleFilter:bac_secretariat,budget_officer,hope'], static function ($routes) {
+    $routes->get('/', 'Procurement\PreferencesController::index');
+    $routes->post('save', 'Procurement\PreferencesController::save');
+    $routes->post('upload-template', 'Procurement\PreferencesController::uploadTemplate');
 });
 
 $routes->get('(:segment)', 'MenuPage::index/$1');

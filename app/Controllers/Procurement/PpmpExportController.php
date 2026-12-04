@@ -4,6 +4,7 @@ namespace App\Controllers\Procurement;
 
 use App\Controllers\BaseController;
 use App\Models\Procurement\PpmpModel;
+use App\Models\Procurement\ProcurementSettingsModel;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -50,7 +51,8 @@ class PpmpExportController extends BaseController
                 ->setFitToWidth(1)
                 ->setFitToHeight(0);
 
-            $lguName = (string) ($this->data['SystemPreferences']['application_name'] ?? 'Municipal Government');
+            $settings = (new ProcurementSettingsModel())->getAll();
+            $lguName  = trim((string) ($settings['lgu_header_name'] ?? '')) ?: (string) ($this->data['SystemPreferences']['application_name'] ?? 'Municipal Government');
 
             $sheet->mergeCells('A1:L1')->setCellValue('A1', strtoupper($lguName));
             $sheet->mergeCells('A2:L2')->setCellValue('A2', 'PROJECT PROCUREMENT MANAGEMENT PLAN (PPMP) — FY ' . $ppmp['fiscal_year']);
@@ -145,10 +147,14 @@ class PpmpExportController extends BaseController
         $sheet->setCellValue('G' . $sigRow, 'Verified by (Budget Officer):');
         $sheet->setCellValue('J' . $sigRow, 'Approved by (HoPE):');
 
+        $settings = (new ProcurementSettingsModel())->getAll();
+        $verifiedFallback = trim((string) ($settings['default_budget_officer_name'] ?? '')) ?: '_________________________';
+        $hopeFallback     = trim((string) ($settings['default_hope_name'] ?? '')) ?: '_________________________';
+
         $sheet->setCellValue('A' . ($sigRow + 2), (string) ($ppmp['prepared_by_name'] ?: '_________________________'));
         $sheet->setCellValue('D' . ($sigRow + 2), (string) ($ppmp['submitted_by_name'] ?: ($ppmp['department_head_name'] ?: '_________________________')));
-        $sheet->setCellValue('G' . ($sigRow + 2), (string) ($ppmp['verified_by_name'] ?: '_________________________'));
-        $sheet->setCellValue('J' . ($sigRow + 2), (string) ($ppmp['approved_by_name'] ?: '_________________________'));
+        $sheet->setCellValue('G' . ($sigRow + 2), (string) ($ppmp['verified_by_name'] ?: $verifiedFallback));
+        $sheet->setCellValue('J' . ($sigRow + 2), (string) ($ppmp['approved_by_name'] ?: $hopeFallback));
         $sheet->getStyle('A' . ($sigRow + 2) . ':L' . ($sigRow + 2))->getFont()->setBold(true);
 
         $writer   = new Xlsx($spreadsheet);
@@ -171,9 +177,13 @@ class PpmpExportController extends BaseController
             return $this->response->setStatusCode(404)->setBody('PPMP record not found.');
         }
 
+        $settings = (new ProcurementSettingsModel())->getAll();
+        $lguName  = trim((string) ($settings['lgu_header_name'] ?? '')) ?: (string) ($this->data['SystemPreferences']['application_name'] ?? 'Municipal Government of Paete');
+
         $html = view('procurement/ppmp/print_ngpa', [
-            'ppmp' => $ppmp,
-            'lgu'  => (string) ($this->data['SystemPreferences']['application_name'] ?? 'Municipal Government of Paete'),
+            'ppmp'     => $ppmp,
+            'lgu'      => $lguName,
+            'settings' => $settings,
         ]);
 
         $options = new Options();
@@ -181,9 +191,12 @@ class PpmpExportController extends BaseController
         $options->set('isRemoteEnabled', false);
         $options->set('defaultFont', 'DejaVu Sans');
 
+        $paperSize   = in_array($settings['pdf_paper_size'] ?? 'legal', ['legal', 'a4', 'letter'], true) ? $settings['pdf_paper_size'] : 'legal';
+        $orientation = in_array($settings['pdf_orientation'] ?? 'landscape', ['landscape', 'portrait'], true) ? $settings['pdf_orientation'] : 'landscape';
+
         $dompdf = new Dompdf($options);
         $dompdf->loadHtml($html);
-        $dompdf->setPaper('legal', 'landscape');
+        $dompdf->setPaper($paperSize, $orientation);
         $dompdf->render();
 
         $filename = preg_replace('/[^A-Za-z0-9\-_]/', '_', (string) $ppmp['ppmp_no']) . '.pdf';

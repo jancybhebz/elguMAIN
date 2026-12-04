@@ -93,7 +93,12 @@ $badgeMap = [
                                 <td class="text-center"><?= esc($item['delivery_period']); ?></td>
                                 <td><?= esc($item['source_of_funds']); ?></td>
                                 <td class="text-end fw-semibold">&#8369;<?= esc(number_format((float) $item['estimated_budget'], 2)); ?></td>
-                                <td><?= esc($item['supporting_docs'] ?: '—'); ?></td>
+                                <td>
+                                    <?= esc($item['supporting_docs'] ?: '—'); ?>
+                                    <?php if (! empty($item['market_scoping_id']) && ! empty($item['scoping_attachment_file'])): ?>
+                                        <br><a class="small" href="<?= base_url('procurement/ppmp/market-scoping/' . (int) $item['market_scoping_id'] . '/file'); ?>" target="_blank">View Scoping File</a>
+                                    <?php endif; ?>
+                                </td>
                                 <td><?= esc($item['remarks'] ?: '—'); ?></td>
                             </tr>
                         <?php endforeach; ?>

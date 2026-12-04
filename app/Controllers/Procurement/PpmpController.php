@@ -4,7 +4,9 @@ namespace App\Controllers\Procurement;
 
 use App\Controllers\BaseController;
 use App\Filters\RoleFilter;
+use App\Models\Procurement\MarketScopingModel;
 use App\Models\Procurement\PpmpModel;
+use App\Models\Procurement\ProcurementSettingsModel;
 use CodeIgniter\HTTP\Files\UploadedFile;
 use Throwable;
 
@@ -77,13 +79,15 @@ class PpmpController extends BaseController
 
     public function create()
     {
-        $offices = db_connect()->table('offices')->where('status', 'active')->orderBy('office_name', 'ASC')->get()->getResultArray();
+        $offices      = db_connect()->table('offices')->where('status', 'active')->orderBy('office_name', 'ASC')->get()->getResultArray();
         $userOfficeId = (int) ($this->data['user']['office_id'] ?? 0);
+        $settings     = (new ProcurementSettingsModel())->getAll();
+        $scopingModel = new MarketScopingModel();
 
         return view('procurement/ppmp/form', array_merge($this->data, [
-            'title'            => 'New NGPA PPMP (RA 12009)',
-            'mode'             => 'create',
-            'ppmp'             => [
+            'title'              => 'New NGPA PPMP (RA 12009)',
+            'mode'               => 'create',
+            'ppmp'               => [
                 'id'                 => null,
                 'ppmp_no'            => 'Auto-generated on save',
                 'fiscal_year'        => date('Y'),
@@ -95,9 +99,12 @@ class PpmpController extends BaseController
                 'remarks'            => '',
                 'items'              => [$this->blankItem()],
             ],
-            'offices'          => $offices,
-            'procurementModes' => self::PROCUREMENT_MODES,
-            'fundSources'      => self::FUND_SOURCES,
+            'offices'            => $offices,
+            'procurementModes'   => $settings['procurement_modes'] ?? self::PROCUREMENT_MODES,
+            'fundSources'        => $settings['fund_sources'] ?? self::FUND_SOURCES,
+            'supportingDocTypes' => $settings['supporting_doc_types'] ?? ['Market Scoping Checklist'],
+            'existingScopings'   => $scopingModel->getRecentList(null, 50),
+            'suggestedCode'      => $scopingModel->generateScopingCode((int) date('Y')),
         ]));
     }
 
@@ -156,15 +163,20 @@ class PpmpController extends BaseController
             $ppmp['items'] = [$this->blankItem()];
         }
 
-        $offices = db_connect()->table('offices')->where('status', 'active')->orderBy('office_name', 'ASC')->get()->getResultArray();
+        $offices      = db_connect()->table('offices')->where('status', 'active')->orderBy('office_name', 'ASC')->get()->getResultArray();
+        $settings     = (new ProcurementSettingsModel())->getAll();
+        $scopingModel = new MarketScopingModel();
 
         return view('procurement/ppmp/form', array_merge($this->data, [
-            'title'            => 'Edit PPMP ' . $ppmp['ppmp_no'],
-            'mode'             => 'edit',
-            'ppmp'             => $ppmp,
-            'offices'          => $offices,
-            'procurementModes' => self::PROCUREMENT_MODES,
-            'fundSources'      => self::FUND_SOURCES,
+            'title'              => 'Edit PPMP ' . $ppmp['ppmp_no'],
+            'mode'               => 'edit',
+            'ppmp'               => $ppmp,
+            'offices'            => $offices,
+            'procurementModes'   => $settings['procurement_modes'] ?? self::PROCUREMENT_MODES,
+            'fundSources'        => $settings['fund_sources'] ?? self::FUND_SOURCES,
+            'supportingDocTypes' => $settings['supporting_doc_types'] ?? ['Market Scoping Checklist'],
+            'existingScopings'   => $scopingModel->getRecentList($id, 50),
+            'suggestedCode'      => $scopingModel->generateScopingCode((int) $ppmp['fiscal_year']),
         ]));
     }
 
@@ -215,7 +227,13 @@ class PpmpController extends BaseController
             return redirect()->to(base_url('procurement/ppmp/' . $id));
         }
 
-        if (trim((string) ($ppmp['market_scoping_ref'] ?? '')) === '' && trim((string) ($ppmp['market_scoping_file'] ?? '')) === '') {
+        $settings = (new ProcurementSettingsModel())->getAll();
+        if (! empty($settings['require_market_scoping_file']) && $settings['require_market_scoping_file'] === '1') {
+            if (trim((string) ($ppmp['market_scoping_file'] ?? '')) === '') {
+                $this->session->setFlashdata('notif_error', 'Submission blocked by Preferences: Market Scoping Checklist file attachment is required.');
+                return redirect()->to(base_url('procurement/ppmp/' . $id));
+            }
+        } elseif (trim((string) ($ppmp['market_scoping_ref'] ?? '')) === '' && trim((string) ($ppmp['market_scoping_file'] ?? '')) === '') {
             $this->session->setFlashdata('notif_error', 'Submission blocked under RA 12009 IRR Sec. 10.1: Market Scoping Reference or Checklist attachment is required.');
             return redirect()->to(base_url('procurement/ppmp/' . $id));
         }
@@ -328,6 +346,89 @@ class PpmpController extends BaseController
         }
     }
 
+    public function createMarketScoping()
+    {
+        try {
+            $scopingModel = new MarketScopingModel();
+            $ppmpId       = (int) ($this->request->getPost('ppmp_id') ?: 0);
+            $fiscalYear   = (int) ($this->request->getPost('fiscal_year') ?: date('Y'));
+            $scopingCode  = trim((string) $this->request->getPost('scoping_code'));
+            if ($scopingCode === '') {
+                $scopingCode = $scopingModel->generateScopingCode($fiscalYear);
+            }
+
+            $attachment = $this->handleScopingUpload($this->request->getFile('attachment_file'));
+            $userId     = (int) $this->session->get('userID');
+            $priceRaw   = trim((string) $this->request->getPost('estimated_market_price'));
+
+            $data = [
+                'ppmp_id'                => $ppmpId > 0 ? $ppmpId : null,
+                'scoping_code'           => $scopingCode,
+                'scoping_title'          => trim((string) $this->request->getPost('scoping_title')),
+                'scoping_date'           => trim((string) ($this->request->getPost('scoping_date') ?: date('Y-m-d'))),
+                'doc_type'               => trim((string) ($this->request->getPost('doc_type') ?: 'Market Scoping Checklist')),
+                'estimated_market_price' => $priceRaw !== '' ? (float) str_replace([',', '₱', ' '], '', $priceRaw) : null,
+                'suppliers_consulted'    => trim((string) $this->request->getPost('suppliers_consulted')),
+                'attachment_file'        => $attachment,
+                'notes'                  => trim((string) $this->request->getPost('notes')),
+                'created_by'             => $userId > 0 ? $userId : null,
+            ];
+
+            if (! $scopingModel->insert($data)) {
+                return $this->response->setStatusCode(422)->setJSON([
+                    'success'    => false,
+                    'message'    => implode(' ', $scopingModel->errors()),
+                    'csrf_token' => csrf_token(),
+                    'csrf_hash'  => csrf_hash(),
+                ]);
+            }
+
+            $newId = (int) $scopingModel->getInsertID();
+            $label = $data['scoping_code'] . ' — ' . $data['doc_type'] . ' (' . $data['scoping_title'] . ')';
+
+            return $this->response->setJSON([
+                'success'    => true,
+                'data'       => [
+                    'id'              => $newId,
+                    'scoping_code'    => $data['scoping_code'],
+                    'scoping_title'   => $data['scoping_title'],
+                    'doc_type'        => $data['doc_type'],
+                    'label'           => mb_substr($label, 0, 255),
+                    'attachment_file' => $attachment,
+                ],
+                'csrf_token' => csrf_token(),
+                'csrf_hash'  => csrf_hash(),
+            ]);
+        } catch (Throwable $e) {
+            return $this->response->setStatusCode(400)->setJSON([
+                'success'    => false,
+                'message'    => $e->getMessage(),
+                'csrf_token' => csrf_token(),
+                'csrf_hash'  => csrf_hash(),
+            ]);
+        }
+    }
+
+    public function downloadItemScopingFile(int $scopingId)
+    {
+        $row = (new MarketScopingModel())->find($scopingId);
+        if ($row === null || empty($row['attachment_file'])) {
+            return $this->response->setStatusCode(404)->setBody('Market scoping attachment not found.');
+        }
+
+        $safeName = basename((string) $row['attachment_file']);
+        $fullPath = rtrim(WRITEPATH, '/\\') . DIRECTORY_SEPARATOR . 'procurement-scoping' . DIRECTORY_SEPARATOR . $safeName;
+        if (! is_file($fullPath)) {
+            return $this->response->setStatusCode(404)->setBody('Attachment file missing on server.');
+        }
+
+        $mime = mime_content_type($fullPath) ?: 'application/octet-stream';
+        return $this->response
+            ->setHeader('Content-Type', $mime)
+            ->setHeader('Content-Disposition', 'inline; filename="' . $safeName . '"')
+            ->setBody((string) file_get_contents($fullPath));
+    }
+
     public function downloadScopingFile(int $id)
     {
         $ppmp = $this->ppmpModel->find($id);
@@ -388,6 +489,7 @@ class PpmpController extends BaseController
                 'delivery_period'     => trim((string) ($row['delivery_period'] ?? '')),
                 'source_of_funds'     => trim((string) ($row['source_of_funds'] ?? '')),
                 'estimated_budget'    => (float) str_replace([',', '₱', 'PhP', ' '], '', (string) ($row['estimated_budget'] ?? '0')),
+                'market_scoping_id'   => ! empty($row['market_scoping_id']) ? (int) $row['market_scoping_id'] : null,
                 'supporting_docs'     => trim((string) ($row['supporting_docs'] ?? '')),
                 'remarks'             => trim((string) ($row['remarks'] ?? '')),
             ];
@@ -404,8 +506,10 @@ class PpmpController extends BaseController
         if (! $file->isValid()) {
             throw new \RuntimeException('Invalid Market Scoping file upload: ' . $file->getErrorString());
         }
-        if ($file->getSizeByUnit('mb') > 10) {
-            throw new \RuntimeException('Market Scoping file must not exceed 10 MB.');
+        $settings = (new ProcurementSettingsModel())->getAll();
+        $maxMb    = max(1, (int) ($settings['max_upload_mb'] ?? 10));
+        if ($file->getSizeByUnit('mb') > $maxMb) {
+            throw new \RuntimeException('Market Scoping file must not exceed ' . $maxMb . ' MB.');
         }
 
         $ext = strtolower($file->getClientExtension());
@@ -437,7 +541,8 @@ class PpmpController extends BaseController
             'delivery_period'     => '04/' . date('Y'),
             'source_of_funds'     => 'General Fund',
             'estimated_budget'    => '0.00',
-            'supporting_docs'     => 'Market Scoping Checklist',
+            'market_scoping_id'   => '',
+            'supporting_docs'     => '',
             'remarks'             => '',
         ];
     }

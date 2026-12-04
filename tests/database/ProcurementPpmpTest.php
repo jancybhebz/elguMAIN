@@ -2,9 +2,12 @@
 
 use App\Database\Migrations\AddDepartmentHeadToOffices;
 use App\Database\Migrations\AddOfficesAndUserOffice;
+use App\Database\Migrations\AddProcurementPreferencesAndMarketScoping;
 use App\Database\Migrations\CreateProcurementPpmpModule;
 use App\Database\Migrations\UserManagement;
+use App\Models\Procurement\MarketScopingModel;
 use App\Models\Procurement\PpmpModel;
+use App\Models\Procurement\ProcurementSettingsModel;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /** @internal */
@@ -19,9 +22,10 @@ final class ProcurementPpmpTest extends CIUnitTestCase
         require_once APPPATH . 'Database/Migrations/2026-11-22-000003_AddOfficesAndUserOffice.php';
         require_once APPPATH . 'Database/Migrations/2026-12-04-000038_AddDepartmentHeadToOffices.php';
         require_once APPPATH . 'Database/Migrations/2026-12-04-000039_CreateProcurementPpmpModule.php';
+        require_once APPPATH . 'Database/Migrations/2026-12-04-000040_AddProcurementPreferencesAndMarketScoping.php';
 
         $this->testDb = db_connect('tests');
-        foreach (['ppmp_items', 'ppmps', 'user_access', 'user_submenu', 'user_menu', 'user_menu_category', 'users', 'user_role', 'offices'] as $table) {
+        foreach (['ppmp_items', 'ppmp_market_scopings', 'procurement_settings', 'ppmps', 'user_access', 'user_submenu', 'user_menu', 'user_menu_category', 'users', 'user_role', 'offices'] as $table) {
             $this->testDb->query('DROP TABLE IF EXISTS ' . $this->testDb->escapeIdentifiers($this->testDb->prefixTable($table)));
         }
 
@@ -29,11 +33,12 @@ final class ProcurementPpmpTest extends CIUnitTestCase
         (new AddOfficesAndUserOffice(\Config\Database::forge('tests')))->up();
         (new AddDepartmentHeadToOffices(\Config\Database::forge('tests')))->up();
         (new CreateProcurementPpmpModule(\Config\Database::forge('tests')))->up();
+        (new AddProcurementPreferencesAndMarketScoping(\Config\Database::forge('tests')))->up();
     }
 
     protected function tearDown(): void
     {
-        foreach (['ppmp_items', 'ppmps', 'user_access', 'user_submenu', 'user_menu', 'user_menu_category', 'users', 'user_role', 'offices'] as $table) {
+        foreach (['ppmp_items', 'ppmp_market_scopings', 'procurement_settings', 'ppmps', 'user_access', 'user_submenu', 'user_menu', 'user_menu_category', 'users', 'user_role', 'offices'] as $table) {
             $this->testDb->query('DROP TABLE IF EXISTS ' . $this->testDb->escapeIdentifiers($this->testDb->prefixTable($table)));
         }
         parent::tearDown();
@@ -99,5 +104,64 @@ final class ProcurementPpmpTest extends CIUnitTestCase
         $this->assertSame('draft', $rev['status']);
         $this->assertSame(2, (int) $rev['version']);
         $this->assertCount(1, $rev['items']);
+    }
+
+    public function testPreferencesAndMarketScopingItemAttachment(): void
+    {
+        $settingsModel = new ProcurementSettingsModel($this->testDb);
+        $settingsModel->saveSettings([
+            'ppmp_no_prefix'       => 'LGU',
+            'ppmp_seq_digits'      => '4',
+            'supporting_doc_types' => "Market Scoping Checklist\nTOR",
+        ]);
+
+        $all = $settingsModel->getAll();
+        $this->assertSame('LGU', $all['ppmp_no_prefix']);
+        $this->assertSame('4', $all['ppmp_seq_digits']);
+        $this->assertSame(['Market Scoping Checklist', 'TOR'], $all['supporting_doc_types']);
+
+        $scopingModel = new MarketScopingModel($this->testDb);
+        $code = $scopingModel->generateScopingCode(2026);
+        $this->assertSame('MS-2026-001', $code);
+
+        $scopingModel->insert([
+            'scoping_code'  => $code,
+            'scoping_title' => 'Desktop Computers Market Survey',
+            'scoping_date'  => '2026-01-10',
+            'doc_type'      => 'Market Scoping Checklist',
+        ]);
+        $scopingId = (int) $scopingModel->getInsertID();
+        $this->assertGreaterThan(0, $scopingId);
+
+        $this->testDb->table('offices')->insert([
+            'office_code' => 'MEO',
+            'office_name' => 'Municipal Engineering Office',
+            'status'      => 'active',
+        ]);
+        $officeId = (int) $this->testDb->insertID();
+
+        $ppmpModel = new PpmpModel();
+        $this->setPrivateProperty($ppmpModel, 'db', $this->testDb);
+        $ppmpId = $ppmpModel->saveWithItems([
+            'fiscal_year' => 2026,
+            'plan_type'   => 'indicative',
+            'office_id'   => $officeId,
+        ], [[
+            'project_description' => 'Desktop Computers',
+            'project_type'        => 'Goods',
+            'quantity_size'       => '10 units',
+            'procurement_mode'    => 'Competitive Bidding',
+            'start_procurement'   => '02/2026',
+            'end_procurement'     => '03/2026',
+            'delivery_period'     => '04/2026',
+            'source_of_funds'     => 'General Fund',
+            'estimated_budget'    => 450000.00,
+            'market_scoping_id'   => $scopingId,
+            'supporting_docs'     => 'MS-2026-001 — Market Scoping Checklist',
+        ]]);
+
+        $loaded = $ppmpModel->findWithOffice($ppmpId);
+        $this->assertSame('LGU-2026-MEO-0001', $loaded['ppmp_no']);
+        $this->assertSame($scopingId, (int) $loaded['items'][0]['market_scoping_id']);
     }
 }

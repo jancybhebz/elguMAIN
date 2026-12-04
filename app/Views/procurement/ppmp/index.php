@@ -28,6 +28,10 @@ $badgeMap = [
                     <i data-feather="layers" aria-hidden="true"></i>
                     <span>APP Consolidation</span>
                 </a>
+                <a class="btn btn-outline-secondary" href="<?= base_url('procurement/preferences'); ?>">
+                    <i data-feather="settings" aria-hidden="true"></i>
+                    <span>Preferences</span>
+                </a>
             <?php endif; ?>
             <?php if (in_array($roleSlug, ['administrator', 'end_user', 'dept_head'], true)): ?>
                 <a class="btn btn-primary" href="<?= base_url('procurement/ppmp/create'); ?>">

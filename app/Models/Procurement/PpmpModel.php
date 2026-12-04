@@ -77,14 +77,19 @@ class PpmpModel extends Model
             $code = $code !== '' ? substr($code, 0, 8) : ('OFF' . $officeId);
         }
 
-        $prefix = sprintf('PPMP-%d-%s-', $fiscalYear, $code);
+        $settingsModel = new ProcurementSettingsModel($this->db ?? null);
+        $settings = $settingsModel->getAll();
+        $prefixTag = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($settings['ppmp_no_prefix'] ?? 'PPMP')) ?: 'PPMP');
+        $seqDigits = max(2, min(6, (int) ($settings['ppmp_seq_digits'] ?? 3)));
+
+        $prefix = sprintf('%s-%d-%s-', $prefixTag, $fiscalYear, $code);
         $count = $this->like('ppmp_no', $prefix, 'after')
             ->where('version', 1)
             ->countAllResults();
 
         $seq = $count + 1;
         do {
-            $candidate = sprintf('%s%03d', $prefix, $seq);
+            $candidate = sprintf('%s%0' . $seqDigits . 'd', $prefix, $seq);
             $exists = $this->where('ppmp_no', $candidate)->countAllResults() > 0;
             $seq++;
         } while ($exists);
@@ -175,9 +180,11 @@ class PpmpModel extends Model
         }
 
         $items = (new PpmpItemModel())
-            ->where('ppmp_id', $id)
-            ->orderBy('item_order', 'ASC')
-            ->orderBy('id', 'ASC')
+            ->select('ppmp_items.*, ms.scoping_code, ms.scoping_title, ms.doc_type AS scoping_doc_type, ms.attachment_file AS scoping_attachment_file')
+            ->join('ppmp_market_scopings ms', 'ms.id = ppmp_items.market_scoping_id', 'left')
+            ->where('ppmp_items.ppmp_id', $id)
+            ->orderBy('ppmp_items.item_order', 'ASC')
+            ->orderBy('ppmp_items.id', 'ASC')
             ->findAll();
 
         $totalBudget = 0.0;

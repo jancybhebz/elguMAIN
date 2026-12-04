@@ -23,6 +23,7 @@ foreach ($plans as $plan) {
         </div>
         <div class="app-header__actions d-flex gap-2">
             <a class="btn btn-outline-secondary" href="<?= base_url('procurement/ppmp'); ?>">Back to PPMPs</a>
+            <a class="btn btn-outline-secondary" href="<?= base_url('procurement/preferences'); ?>">Preferences</a>
             <?php if ($eligibleToConsolidate > 0): ?>
                 <form method="post" action="<?= base_url('procurement/app/consolidate'); ?>" data-confirm="Mark <?= $eligibleToConsolidate; ?> approved Final PPMP(s) as consolidated into the FY <?= $fiscalYear; ?> APP?">
                     <?= csrf_field(); ?>
