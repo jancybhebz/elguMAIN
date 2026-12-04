@@ -122,8 +122,14 @@ class CimsAdminController extends BaseController
 
     public function households()
     {
+        $canManage = $this->hasPermission('cims.households.manage');
+        $canTransfer = $this->hasPermission('cims.households.transfer');
         return view('cims/households', array_merge($this->data, [
-            'title' => 'Households', 'canManage' => $this->hasPermission('cims.households.manage'),
+            'title' => 'Households',
+            'canManage' => $canManage,
+            'canTransfer' => $canTransfer,
+            'citizens' => ($canManage || $canTransfer) ? $this->registry->activeCitizens() : [],
+            'barangays' => $canManage ? $this->registry->barangays() : [],
         ]));
     }
 
@@ -287,6 +293,9 @@ class CimsAdminController extends BaseController
             $this->session->setFlashdata('notif_success', 'Household record updated.');
         } catch (Throwable $exception) {
             $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        if ($this->request->getPost('return_to') === 'households') {
+            return redirect()->to(base_url('cims/households?view=' . $householdId));
         }
         return redirect()->to(base_url('cims/households/' . $householdId));
     }
