@@ -73,7 +73,22 @@ class TransactionDocumentController extends BaseController
     }
     public function exportTransactions(){return $this->exportCsv('transactions.csv',['Transaction number','Request type','Subject','Citizen','Email','Mobile','Assigned office','Assigned role','Status','Priority','SLA due','Created'],array_map(static fn($r)=>[$r['transaction_number'],$r['request_type'],$r['subject'],$r['citizen_name'],$r['citizen_email'],$r['citizen_mobile'],$r['office_name'],$r['role_name'],$r['status'],$r['priority'],$r['due_at'],$r['created_at']],$this->tdms->transactions('',10000)));}
     public function exportDocuments(){return $this->exportCsv('documents.csv',['Title','Direction','Type','Transaction','Filename','MIME type','Size bytes','Text extraction status','Text extraction error','Route status','Created'],array_map(static fn($r)=>[$r['title'],$r['direction'],$r['document_type'],$r['transaction_number'],$r['original_name'],$r['mime_type'],$r['file_size'],$r['text_extraction_status']??'not_requested',$r['text_extraction_error']??'',$r['route_status'],$r['created_at']],$this->tdms->documents('',10000)));}
-    private function exportCsv(string $filename,array $header,array $rows){$path=WRITEPATH.bin2hex(random_bytes(12)).'.csv';$handle=fopen($path,'wb');fputcsv($handle,$header);foreach($rows as $row){$safe=array_map(static function($value){$text=(string)$value;return preg_match('/\A\s*[=+@-]/',$text)===1?"'".$text:$text;},$row);fputcsv($handle,$safe);}fclose($handle);return $this->response->download($path,null)->setFileName($filename)->setFileDelete(true);}
+    private function exportCsv(string $filename, array $header, array $rows)
+    {
+        $handle = fopen('php://temp', 'w+b');
+        fputcsv($handle, $header);
+        foreach ($rows as $row) {
+            $safe = array_map(static function ($value) {
+                $text = (string) $value;
+                return preg_match('/\A\s*[=+@-]/', $text) === 1 ? "'" . $text : $text;
+            }, $row);
+            fputcsv($handle, $safe);
+        }
+        rewind($handle);
+        $csv = (string) stream_get_contents($handle);
+        fclose($handle);
+        return $this->response->download($filename, $csv);
+    }
     public function uploadDocument(){try{$file=$this->request->getFile('document');if($file===null)throw new \InvalidArgumentException('Choose a document to upload.');$saved=$this->ops->registerExpandedDocument($this->request->getPost(),$this->actor(),$file);if($this->wantsJson())return $this->response->setJSON(array_merge(['ok'=>true,'message'=>'Document '.$saved['number'].' archived.','saved'=>$saved],$this->csrfPayload()));$this->session->setFlashdata('notif_success','Document '.$saved['number'].' archived.');$this->session->setFlashdata('tdms_document_qr_'.$saved['id'],$this->tdms->qr(site_url('documents/verify/'.$saved['token'])));}catch(Throwable $e){if($this->wantsJson())return $this->response->setStatusCode(422)->setJSON(array_merge(['error'=>$e->getMessage()],$this->csrfPayload()));$this->fail($e);}return redirect()->to(base_url('transaction-documents/documents'));}
     public function documentView(int $id){$document=$this->ops->getDocumentFull($id);if($document===null)return $this->response->setStatusCode(404)->setJSON(['error'=>'Document not found.']);$this->tdms->audit($this->actor(),'document.viewed','document',$id,[]);return $this->response->setJSON($document);}
     public function documentFile(int $id)
@@ -252,8 +267,15 @@ class TransactionDocumentController extends BaseController
             ], null, 'A' . $rIdx++);
         }
         $tmp = WRITEPATH . bin2hex(random_bytes(10)) . '.xlsx';
-        (new Xlsx($spreadsheet))->save($tmp);
-        return $this->response->download($tmp, null)->setFileName('transactions.xlsx')->setFileDelete(true);
+        try {
+            (new Xlsx($spreadsheet))->save($tmp);
+            $bytes = (string) file_get_contents($tmp);
+        } finally {
+            if (is_file($tmp)) {
+                @unlink($tmp);
+            }
+        }
+        return $this->response->download('transactions.xlsx', $bytes);
     }
 
     public function exportTransactionsPdf()

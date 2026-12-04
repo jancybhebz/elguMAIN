@@ -170,35 +170,48 @@ $docStatuses = ['draft', 'registered', 'received', 'routed', 'for_review', 'for_
 <?= $this->section('javascript'); ?>
 <script <?= csp_script_nonce() ?>>
 $(function () {
-    $('.btn-view-doc').on('click', function () {
+    function showModal(id) {
+        const el = document.getElementById(id);
+        if (!el || !window.bootstrap || !bootstrap.Modal) return;
+        const modal = bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el);
+        modal.show();
+    }
+
+    $(document).on('click', '.btn-view-doc', function () {
         const id = $(this).data('id');
+        $('#viewDocTitle').text('Document Details');
         $('#viewDocBody').html('<p class="text-muted">Loading...</p>');
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('viewDocModal')).show();
-        $.getJSON('<?= base_url('transaction-documents/documents'); ?>/' + id + '/view', function (d) {
-            $('#viewDocTitle').text((d.document_number || '') + ' — ' + d.title);
-            let html = '<div class="row g-2 small mb-3"><div class="col-md-4"><strong>Category:</strong> ' + $('<span>').text(d.document_category || d.document_type).html() + '</div><div class="col-md-4"><strong>Security:</strong> ' + d.confidentiality_level + '</div><div class="col-md-4"><strong>Version:</strong> v' + (d.version_number || 1) + '</div></div>';
-            html += '<h6 class="fw-bold">Version History</h6><ul class="list-group list-group-flush small mb-3">';
-            (d.versions || []).forEach(v => { html += '<li class="list-group-item">v' + v.version_number + ' — ' + $('<span>').text(v.original_name).html() + ' (' + $('<span>').text(v.revision_remarks || '').html() + ')</li>'; });
-            html += '</ul><h6 class="fw-bold">Routing History</h6><ul class="list-group list-group-flush small">';
-            (d.routes || []).forEach(r => { html += '<li class="list-group-item">Step ' + r.step_order + ' (' + r.routing_mode + '): ' + $('<span>').text(r.office_name || r.target_user_name || '—').html() + ' — <strong>' + r.status + '</strong></li>'; });
-            html += '</ul>';
-            $('#viewDocBody').html(html);
-        });
+        showModal('viewDocModal');
+        $.getJSON('<?= base_url('transaction-documents/documents'); ?>/' + id + '/view')
+            .done(function (d) {
+                $('#viewDocTitle').text((d.document_number || '') + ' — ' + (d.title || 'Document Details'));
+                let html = '<div class="row g-2 small mb-3"><div class="col-md-4"><strong>Category:</strong> ' + $('<span>').text(d.document_category || d.document_type || '—').html() + '</div><div class="col-md-4"><strong>Security:</strong> ' + $('<span>').text(d.confidentiality_level || 'internal').html() + '</div><div class="col-md-4"><strong>Version:</strong> v' + (d.version_number || 1) + '</div></div>';
+                html += '<h6 class="fw-bold">Version History</h6><ul class="list-group list-group-flush small mb-3">';
+                (d.versions || []).forEach(v => { html += '<li class="list-group-item">v' + v.version_number + ' — ' + $('<span>').text(v.original_name || '').html() + ' (' + $('<span>').text(v.revision_remarks || '').html() + ')</li>'; });
+                html += '</ul><h6 class="fw-bold">Routing History</h6><ul class="list-group list-group-flush small">';
+                (d.routes || []).forEach(r => { html += '<li class="list-group-item">Step ' + r.step_order + ' (' + $('<span>').text(r.routing_mode || '').html() + '): ' + $('<span>').text(r.office_name || r.target_user_name || '—').html() + ' — <strong>' + $('<span>').text(r.status || '').html() + '</strong></li>'; });
+                html += '</ul>';
+                $('#viewDocBody').html(html);
+            })
+            .fail(function (xhr) {
+                const msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : 'Unable to load document details.';
+                $('#viewDocBody').html('<div class="alert alert-danger mb-0">' + $('<span>').text(msg).html() + '</div>');
+            });
     });
-    $('.btn-route-doc').on('click', function () {
+    $(document).on('click', '.btn-route-doc', function () {
         $('#routeDocForm').attr('action', '<?= base_url('transaction-documents/documents'); ?>/' + $(this).data('id') + '/routes');
         $('#routeDocTitle').text('Route: ' + $(this).data('title'));
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('routeDocModal')).show();
+        showModal('routeDocModal');
     });
-    $('.btn-version-doc').on('click', function () {
+    $(document).on('click', '.btn-version-doc', function () {
         $('#versionDocForm').attr('action', '<?= base_url('transaction-documents/documents'); ?>/' + $(this).data('id') + '/versions');
         $('#versionDocTitle').text('New Version: ' + $(this).data('title'));
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('versionDocModal')).show();
+        showModal('versionDocModal');
     });
-    $('.btn-delete-doc').on('click', function () {
+    $(document).on('click', '.btn-delete-doc', function () {
         $('#deleteDocForm').attr('action', '<?= base_url('transaction-documents/documents'); ?>/' + $(this).data('id') + '/delete');
         $('#deleteDocTitle').text($(this).data('title'));
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteDocModal')).show();
+        showModal('deleteDocModal');
     });
 });
 </script>

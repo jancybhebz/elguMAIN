@@ -220,32 +220,44 @@ $(function () {
             });
         }, 400);
     });
-    $('.btn-view-txn').on('click', function () {
+    function showModal(id) {
+        const el = document.getElementById(id);
+        if (!el || !window.bootstrap || !bootstrap.Modal) return;
+        const modal = bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el);
+        modal.show();
+    }
+    $(document).on('click', '.btn-view-txn', function () {
         const id = $(this).data('id');
+        $('#viewTxnTitle').text('Transaction Details');
         $('#viewTxnBody').html('<p class="text-muted">Loading...</p>');
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('viewTxnModal')).show();
-        $.getJSON('<?= base_url('transaction-documents/transactions'); ?>/' + id + '/view', function (r) {
-            $('#viewTxnTitle').text(r.transaction_number + ' — ' + r.subject);
-            let html = '<div class="row g-2 mb-3 small"><div class="col-md-4"><strong>Client:</strong> ' + $('<span>').text(r.citizen_name).html() + '</div><div class="col-md-4"><strong>Department:</strong> ' + $('<span>').text(r.office_name || 'Unassigned').html() + '</div><div class="col-md-4"><strong>Status:</strong> ' + r.status + ' (' + (r.sla_status || 'on_track') + ')</div></div>';
-            html += '<h6 class="fw-bold">Timeline</h6><ul class="list-group list-group-flush small mb-3">';
-            (r.history || []).forEach(h => { html += '<li class="list-group-item"><strong>' + h.created_at + '</strong> [' + h.status + '] ' + $('<span>').text(h.remarks || '').html() + '</li>'; });
-            html += '</ul>';
-            $('#viewTxnBody').html(html);
-        });
+        showModal('viewTxnModal');
+        $.getJSON('<?= base_url('transaction-documents/transactions'); ?>/' + id + '/view')
+            .done(function (r) {
+                $('#viewTxnTitle').text((r.transaction_number || '') + ' — ' + (r.subject || 'Transaction Details'));
+                let html = '<div class="row g-2 mb-3 small"><div class="col-md-4"><strong>Client:</strong> ' + $('<span>').text(r.citizen_name || '—').html() + '</div><div class="col-md-4"><strong>Department:</strong> ' + $('<span>').text(r.office_name || 'Unassigned').html() + '</div><div class="col-md-4"><strong>Status:</strong> ' + $('<span>').text(r.status || '').html() + ' (' + $('<span>').text(r.sla_status || 'on_track').html() + ')</div></div>';
+                html += '<h6 class="fw-bold">Timeline</h6><ul class="list-group list-group-flush small mb-3">';
+                (r.history || []).forEach(h => { html += '<li class="list-group-item"><strong>' + $('<span>').text(h.created_at || '').html() + '</strong> [' + $('<span>').text(h.status || '').html() + '] ' + $('<span>').text(h.remarks || '').html() + '</li>'; });
+                html += '</ul>';
+                $('#viewTxnBody').html(html);
+            })
+            .fail(function (xhr) {
+                const msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : 'Unable to load transaction details.';
+                $('#viewTxnBody').html('<div class="alert alert-danger mb-0">' + $('<span>').text(msg).html() + '</div>');
+            });
     });
-    $('.btn-transition-txn').on('click', function () {
+    $(document).on('click', '.btn-transition-txn', function () {
         const id = $(this).data('id');
         $('#transitionTxnForm').attr('action', '<?= base_url('transaction-documents/transactions'); ?>/' + id + '/transition');
         $('#transitionTxnTitle').text('Update / Route ' + $(this).data('num'));
         $('#transStatus').val($(this).data('status'));
         $('#transStage').val($(this).data('stage'));
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('transitionTxnModal')).show();
+        showModal('transitionTxnModal');
     });
-    $('.btn-delete-txn').on('click', function () {
+    $(document).on('click', '.btn-delete-txn', function () {
         const id = $(this).data('id');
         $('#deleteTxnForm').attr('action', '<?= base_url('transaction-documents/transactions'); ?>/' + id + '/delete');
         $('#deleteTxnNum').text($(this).data('num'));
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteTxnModal')).show();
+        showModal('deleteTxnModal');
     });
 });
 </script>

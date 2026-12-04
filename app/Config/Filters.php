@@ -18,6 +18,7 @@ use App\Filters\HrSystemPermission;
 use App\Filters\TreasuryPermission;
 use App\Filters\TdmsPermission;
 use App\Filters\ImsPermission;
+use App\Filters\MisoPermission;
 use App\Filters\RoleFilter;
 use App\Filters\SocialWelfarePermission;
 use App\Filters\LegislativePermission;
@@ -66,6 +67,7 @@ class Filters extends BaseFilters
         'treasuryPermission' => TreasuryPermission::class,
         'tdmsPermission' => TdmsPermission::class,
         'imsPermission' => ImsPermission::class,
+        'misoPermission' => MisoPermission::class,
         'roleFilter'    => RoleFilter::class,
         'swPermission'  => SocialWelfarePermission::class,
         'legisPermission' => LegislativePermission::class,
@@ -106,8 +108,8 @@ class Filters extends BaseFilters
     public array $globals = [
         'before' => [
             'maintenanceMode',
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*']],
             'csrf'       => ['except' => ['auth/sso/acs', 'auth/sso/sls']],
             // 'invalidchars',
         ],
