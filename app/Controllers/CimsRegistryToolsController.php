@@ -169,6 +169,63 @@ class CimsRegistryToolsController extends BaseController
         return view('cims/citizen_card_page', ['citizen' => $citizen, 'systemName' => $this->data['SystemPreferences']['application_name'] ?? 'Municipal Government']);
     }
 
+    public function printBatchCards()
+    {
+        $rawIds = $this->request->getPost('ids') ?? $this->request->getGet('ids') ?? '';
+        $ids = is_array($rawIds) ? $rawIds : explode(',', (string) $rawIds);
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if ($ids === []) {
+            return redirect()->to(base_url('cims/citizens'))->with('notif_error', 'Select at least one citizen to print ID cards.');
+        }
+        $ids = array_slice($ids, 0, 50);
+        $citizens = [];
+        foreach ($ids as $id) {
+            $citizen = $this->registry->citizen($id);
+            if ($citizen !== null) {
+                $citizens[] = $citizen;
+            }
+        }
+        if ($citizens === []) {
+            return redirect()->to(base_url('cims/citizens'))->with('notif_error', 'No active citizens found for batch ID printing.');
+        }
+        return view('cims/citizen_cards_batch', [
+            'citizens' => $citizens,
+            'systemName' => $this->data['SystemPreferences']['application_name'] ?? 'Municipal Government',
+        ]);
+    }
+
+    public function reports()
+    {
+        $barangayId = (int) ($this->request->getGet('barangay_id') ?? 0);
+        $reportService = new \App\Services\Cims\CimsReportService();
+        return view('cims/reports', array_merge($this->data, [
+            'title' => 'CIMS Demographic & Classification Reports',
+            'barangays' => $this->registry->barangays(),
+            'selectedBarangayId' => $barangayId > 0 ? $barangayId : null,
+            'report' => $reportService->summary($barangayId > 0 ? $barangayId : null),
+        ]));
+    }
+
+    public function exportReports()
+    {
+        $barangayId = (int) ($this->request->getGet('barangay_id') ?? 0);
+        $rows = (new \App\Services\Cims\CimsReportService())->exportCsvRows($barangayId > 0 ? $barangayId : null);
+        $stream = fopen('php://temp', 'r+');
+        foreach ($rows as $row) {
+            $escaped = array_map(static function ($value): string {
+                $str = (string) $value;
+                return $str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'" . $str : $str;
+            }, $row);
+            fputcsv($stream, $escaped);
+        }
+        rewind($stream);
+        $csv = stream_get_contents($stream);
+        fclose($stream);
+        return $this->response->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="cims-demographics-report-' . date('Y-m-d') . '.csv"')
+            ->setBody($csv);
+    }
+
     public function cbms()
     {
         return view('cims/cbms', array_merge($this->data, [

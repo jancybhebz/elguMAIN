@@ -42,6 +42,20 @@ class CimsReferenceSeeder extends Seeder
         'cims.relationships.manage' => 'Record citizen relationships',
         'cims.relationships.review' => 'Verify citizen relationships',
         'cims.qr.manage' => 'Issue and revoke CIMS QR credentials',
+        'cims.portal.links.review' => 'Review citizen portal account link requests',
+        'cims.portal.requests.review' => 'Review citizen portal profile and privacy requests',
+        'cims.certificates.view' => 'View citizen certificate requests',
+        'cims.certificates.manage' => 'Manage certificate types and workflows',
+        'cims.certificates.approve' => 'Approve or reject certificate requests',
+        'cims.certificates.issue' => 'Issue approved citizen certificates',
+        'cims.certificates.activate' => 'Activate certificate issuance types',
+        'cims.appointments.view' => 'View citizen appointments',
+        'cims.appointments.manage' => 'Check in and manage citizen appointments',
+        'cims.appointments.configure' => 'Configure appointment services and schedules',
+        'cims.notifications.manage' => 'Send and manage CIMS citizen notifications',
+        'cims.gis.view' => 'View household mapping and coordinates',
+        'cims.gis.manage' => 'Record household GIS coordinates',
+        'cims.reports.view' => 'View and export CIMS demographic and classification reports',
     ];
 
     public function run()
@@ -113,7 +127,10 @@ class CimsReferenceSeeder extends Seeder
                 'dashboard' => 'Dashboard', 'citizens' => 'Citizen Registry', 'households' => 'Households',
                 'classifications' => 'Classifications', 'permissions' => 'Role Permissions', 'audit' => 'Audit Log',
                 'verification' => 'Verification Queue', 'documents' => 'Supporting Documents', 'duplicates' => 'Duplicate Review',
-                'merges' => 'Merge Review', 'imports' => 'Citizen Imports', 'cbms' => 'CBMS Rounds',
+                'merges' => 'Merge Review', 'relationship-review' => 'Relationship Review',
+                'certificates' => 'Certificates', 'appointments' => 'Appointments', 'notifications' => 'Notifications',
+                'portal-links' => 'Portal Links', 'portal-requests' => 'Portal Requests',
+                'imports' => 'Citizen Imports', 'cbms' => 'CBMS Rounds', 'mapping' => 'Household Mapping', 'reports' => 'Reports',
             ] as $url => $title) {
                 $submenu = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => $url])->get()->getRowArray();
                 if ($submenu === null) {
@@ -187,7 +204,7 @@ class CimsReferenceSeeder extends Seeder
 
     private function removeRetiredSubmenus(int $menuId): void
     {
-        $retired = ['portal-links', 'portal-requests', 'certificates', 'appointments', 'notifications', 'surveys', 'assistance', 'assistance/mine', 'mapping', 'integrations', 'relationship-review'];
+        $retired = ['surveys', 'assistance', 'assistance/mine', 'integrations'];
         $query = $this->db->table('user_submenu')->select('id')->where('menu', $menuId)->whereIn('url', $retired)->get();
         $ids = array_map('intval', array_column($query->getResultArray(), 'id'));
         if ($ids === []) return;
@@ -198,12 +215,9 @@ class CimsReferenceSeeder extends Seeder
     private function removeRetiredPermissions(): void
     {
         $retired = [
-            'cims.portal.links.review', 'cims.portal.requests.review',
-            'cims.certificates.view', 'cims.certificates.manage', 'cims.certificates.approve', 'cims.certificates.issue', 'cims.certificates.activate',
-            'cims.appointments.view', 'cims.appointments.manage', 'cims.appointments.configure', 'cims.notifications.manage',
             'cims.surveys.manage', 'cims.surveys.collect', 'cims.surveys.review',
             'cims.assistance.manage', 'cims.assistance.apply', 'cims.assistance.review', 'cims.assistance.approve', 'cims.assistance.release',
-            'cims.gis.view', 'cims.gis.manage', 'cims.integration.manage',
+            'cims.integration.manage',
         ];
         $rows = $this->db->table('cims_permissions')->select('id')->whereIn('permission_code', $retired)->get()->getResultArray();
         $ids = array_map('intval', array_column($rows, 'id'));

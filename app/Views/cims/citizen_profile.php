@@ -32,9 +32,12 @@ $canSeeClassificationsTab = $canViewClassifications || $canClassify;
                         <i data-feather="credit-card" aria-hidden="true"></i><span>Print ID card</span>
                     </button>
                     <?php if ($canUpdate) : ?>
-                        <a class="btn btn-outline-primary" href="<?= base_url('cims/citizens/' . $citizen['id'] . '/edit'); ?>">
+                        <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#citizenPhotoModal">
+                            <i data-feather="camera" aria-hidden="true"></i><span>Update photo</span>
+                        </button>
+                        <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#cimsCitizenFormModal">
                             <i data-feather="edit-2" aria-hidden="true"></i><span>Edit</span>
-                        </a>
+                        </button>
                     <?php endif; ?>
                     <?php if ($canArchive) : ?>
                         <form method="post" action="<?= base_url('cims/citizens/' . $citizen['id'] . '/archive'); ?>" data-confirm="Archive this citizen record?">
@@ -77,15 +80,29 @@ $canSeeClassificationsTab = $canViewClassifications || $canClassify;
                                 </dl>
                             </section>
                             <section class="citizen-profile__section">
-                                <h2 class="h5">Current address</h2>
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                    <h2 class="h5 mb-0">Current address</h2>
+                                    <?php if ($canUpdate) : ?>
+                                        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#citizenAddressModal">
+                                            <i data-feather="map-pin" aria-hidden="true"></i><span>Edit address</span>
+                                        </button>
+                                    <?php endif; ?>
+                                </div>
                                 <p class="mb-0"><?= esc(implode(', ', array_filter([$citizen['house_no'], $citizen['street'], $citizen['purok'], $citizen['barangay_name'], $citizen['municipality'], $citizen['province']])) ?: 'No current address recorded'); ?></p>
                             </section>
                         </div>
                         <div class="col-12 col-xl-5">
                             <section class="citizen-profile__section">
-                                <h2 class="h5">Contact records</h2>
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                    <h2 class="h5 mb-0">Contact records</h2>
+                                    <?php if ($canUpdate) : ?>
+                                        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#citizenContactModal">
+                                            <i data-feather="phone" aria-hidden="true"></i><span>Update contact</span>
+                                        </button>
+                                    <?php endif; ?>
+                                </div>
                                 <?php if ($citizen['contact_types'] === []) : ?><p class="text-secondary mb-0">No contact information recorded.</p><?php else : ?>
-                                    <ul class="list-unstyled mb-0"><?php foreach ($citizen['contact_types'] as $contact) : ?><li class="py-1"><?= esc(ucfirst($contact['contact_type'])); ?><?= $contact['is_primary'] ? ' · Primary' : ''; ?><?= $contact['verified_at'] ? ' · Verified' : ' · Unverified'; ?></li><?php endforeach; ?></ul>
+                                    <ul class="list-unstyled mb-0"><?php foreach ($citizen['contact_types'] as $contact) : ?><li class="py-1 d-flex flex-wrap align-items-center justify-content-between gap-2"><span><?= esc(ucfirst($contact['contact_type'])); ?><?= $contact['is_primary'] ? ' · Primary' : ''; ?><?= $contact['verified_at'] ? ' · Verified' : ' · Unverified'; ?><span class="ms-2 fw-semibold text-primary js-contact-value" data-contact-id="<?= (int) ($contact['id'] ?? 0); ?>"></span></span><?php if (! empty($contact['id'])) : ?><button class="btn btn-sm btn-outline-secondary js-reveal-contact" type="button" data-citizen-id="<?= (int) $citizen['id']; ?>" data-contact-id="<?= (int) $contact['id']; ?>">Reveal</button><?php endif; ?></li><?php endforeach; ?></ul>
                                 <?php endif; ?>
                             </section>
                             <section class="citizen-profile__section">
@@ -106,7 +123,7 @@ $canSeeClassificationsTab = $canViewClassifications || $canClassify;
                     <section class="citizen-profile__section">
                         <h2 class="h5">Household history</h2>
                         <?php if ($citizen['households'] === []) : ?><p class="text-secondary mb-0">No household membership recorded.</p><?php else : ?>
-                            <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0"><thead><tr><th>Household</th><th>Relationship</th><th>Member since</th><th>Member until</th></tr></thead><tbody><?php foreach ($citizen['households'] as $membership) : ?><tr><td><a href="<?= base_url('cims/households/' . $membership['id']); ?>"><?= esc($membership['household_no'] . ' · ' . $membership['reference_label']); ?></a></td><td><?= esc($membership['relationship_type']); ?></td><td><?= esc($membership['joined_at']); ?></td><td><?= esc($membership['left_at'] ?: 'Current'); ?></td></tr><?php endforeach; ?></tbody></table></div>
+                            <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0"><thead><tr><th>Household</th><th>Relationship</th><th>Member since</th><th>Member until</th></tr></thead><tbody><?php foreach ($citizen['households'] as $membership) : ?><tr><td><a href="<?= base_url('cims/households?view=' . (int) $membership['id']); ?>"><?= esc($membership['household_no'] . ' · ' . $membership['reference_label']); ?></a></td><td><?= esc($membership['relationship_type']); ?></td><td><?= esc($membership['joined_at']); ?></td><td><?= esc($membership['left_at'] ?: 'Current'); ?></td></tr><?php endforeach; ?></tbody></table></div>
                         <?php endif; ?>
                     </section>
                     <?php if ($canViewRelationships) : ?>
@@ -240,6 +257,106 @@ $cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv
         </div>
     </div>
 </div>
+<?php if ($canUpdate) : ?>
+    <?= view('cims/citizen_form', ['embeddedModal' => true, 'title' => 'Edit Citizen', 'citizen' => $citizen, 'barangays' => $barangays ?? [], 'action' => base_url('cims/citizens/' . $citizen['id'])]); ?>
+
+    <div class="modal fade app-form-modal" id="citizenContactModal" tabindex="-1" aria-labelledby="citizenContactModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="<?= base_url('cims/citizens/' . $citizen['id'] . '/contacts'); ?>" class="modal-content">
+                <?= csrf_field(); ?>
+                <div class="modal-header">
+                    <div><div class="app-eyebrow">CIMS · Citizen profile</div><h2 class="modal-title fs-5" id="citizenContactModalTitle">Update contact record</h2></div>
+                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" for="quick_contact_type">Contact type</label>
+                        <select class="form-select" id="quick_contact_type" name="contact_type" required>
+                            <option value="phone">Phone</option>
+                            <option value="email">Email</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="quick_contact_value">Contact value</label>
+                        <input class="form-control" id="quick_contact_value" name="contact_value" maxlength="160" autocomplete="off" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary" type="submit">Save contact</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal fade app-form-modal" id="citizenAddressModal" tabindex="-1" aria-labelledby="citizenAddressModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <form method="post" action="<?= base_url('cims/citizens/' . $citizen['id'] . '/address'); ?>" class="modal-content">
+                <?= csrf_field(); ?>
+                <input type="hidden" name="municipality" value="<?= esc($citizen['municipality'] ?? 'Paete', 'attr'); ?>">
+                <input type="hidden" name="province" value="<?= esc($citizen['province'] ?? 'Laguna', 'attr'); ?>">
+                <div class="modal-header">
+                    <div><div class="app-eyebrow">CIMS · Citizen profile</div><h2 class="modal-title fs-5" id="citizenAddressModalTitle">Update current address</h2></div>
+                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label" for="quick_barangay_id">Barangay</label>
+                            <select class="form-select" id="quick_barangay_id" name="barangay_id">
+                                <option value="">Select barangay</option>
+                                <?php foreach (($barangays ?? []) as $barangay) : ?>
+                                    <option value="<?= (int) $barangay['id']; ?>" <?= (string) ($citizen['barangay_id'] ?? '') === (string) $barangay['id'] ? 'selected' : ''; ?>><?= esc($barangay['name']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <?php foreach (['purok'=>'Purok / sitio','street'=>'Street','house_no'=>'House / building number','building'=>'Building','landmark'=>'Subdivision / landmark','postal_code'=>'Postal code'] as $field => $label) : ?>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label" for="quick_<?= esc($field, 'attr'); ?>"><?= esc($label); ?></label>
+                                <input class="form-control" id="quick_<?= esc($field, 'attr'); ?>" name="<?= esc($field, 'attr'); ?>" value="<?= esc($citizen[$field] ?? '', 'attr'); ?>" maxlength="180">
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary" type="submit">Save address</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal fade app-form-modal" id="citizenPhotoModal" tabindex="-1" aria-labelledby="citizenPhotoModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" enctype="multipart/form-data" action="<?= base_url('cims/citizens/' . $citizen['id'] . '/photo'); ?>" class="modal-content">
+                <?= csrf_field(); ?>
+                <div class="modal-header">
+                    <div><div class="app-eyebrow">CIMS · Citizen profile</div><h2 class="modal-title fs-5" id="citizenPhotoModalTitle">Update photo ID</h2></div>
+                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" for="quick_photo_id">Upload portrait (JPEG or PNG, max 5 MB)</label>
+                        <input class="form-control" type="file" id="quick_photo_id" name="photo_id" accept="image/jpeg,image/png" required>
+                    </div>
+                    <div class="border rounded p-2 bg-light text-center">
+                        <video id="citizenPhotoVideo" class="w-100 rounded d-none mb-2" style="max-height:220px" autoplay playsinline></video>
+                        <canvas id="citizenPhotoCanvas" class="d-none"></canvas>
+                        <div class="d-flex justify-content-center gap-2">
+                            <button class="btn btn-sm btn-outline-secondary" type="button" id="startCitizenCamera">Use camera</button>
+                            <button class="btn btn-sm btn-outline-primary d-none" type="button" id="captureCitizenCamera">Capture photo</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary" type="submit">Save photo</button>
+                </div>
+            </form>
+        </div>
+    </div>
+<?php endif; ?>
+
 <?= $this->endSection(); ?>
 <?= $this->section('javascript'); ?>
 <script <?= csp_script_nonce() ?>>
@@ -263,6 +380,74 @@ $cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv
         }
         window.print();
     });
+
+    document.querySelectorAll('.js-reveal-contact').forEach(function (button) {
+        button.addEventListener('click', async function () {
+            const citizenId = button.dataset.citizenId;
+            const contactId = button.dataset.contactId;
+            const target = document.querySelector('.js-contact-value[data-contact-id="' + contactId + '"]');
+            if (!citizenId || !contactId || !target) return;
+            button.disabled = true;
+            try {
+                const res = await fetch('<?= base_url('cims/citizens'); ?>/' + encodeURIComponent(citizenId) + '/contacts/' + encodeURIComponent(contactId) + '/reveal', {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' }
+                });
+                const payload = await res.json();
+                if (!res.ok || !payload.success) throw new Error(payload.message || 'Unable to reveal contact.');
+                target.textContent = payload.data.value;
+                button.remove();
+            } catch (err) {
+                target.textContent = err.message || 'Unavailable';
+                button.disabled = false;
+            }
+        });
+    });
+
+    const photoModalEl = document.getElementById('citizenPhotoModal');
+    const videoEl = document.getElementById('citizenPhotoVideo');
+    const canvasEl = document.getElementById('citizenPhotoCanvas');
+    const startCamBtn = document.getElementById('startCitizenCamera');
+    const captureCamBtn = document.getElementById('captureCitizenCamera');
+    const fileInput = document.getElementById('quick_photo_id');
+    let camStream = null;
+
+    const stopCam = function () {
+        if (camStream) {
+            camStream.getTracks().forEach((t) => t.stop());
+            camStream = null;
+        }
+        videoEl?.classList.add('d-none');
+        captureCamBtn?.classList.add('d-none');
+    };
+
+    startCamBtn?.addEventListener('click', async function () {
+        if (!navigator.mediaDevices?.getUserMedia || !videoEl) return;
+        try {
+            camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+            videoEl.srcObject = camStream;
+            videoEl.classList.remove('d-none');
+            captureCamBtn?.classList.remove('d-none');
+        } catch (err) {
+            alert('Camera access unavailable.');
+        }
+    });
+
+    captureCamBtn?.addEventListener('click', function () {
+        if (!videoEl || !canvasEl || !fileInput) return;
+        canvasEl.width = videoEl.videoWidth || 413;
+        canvasEl.height = videoEl.videoHeight || 531;
+        canvasEl.getContext('2d').drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+        canvasEl.toBlob(function (blob) {
+            if (!blob) return;
+            const dt = new DataTransfer();
+            dt.items.add(new File([blob], 'citizen-capture.jpg', { type: 'image/jpeg' }));
+            fileInput.files = dt.files;
+            stopCam();
+        }, 'image/jpeg', 0.92);
+    });
+
+    photoModalEl?.addEventListener('hidden.bs.modal', stopCam);
 })();
 </script>
 <?= $this->endSection(); ?>

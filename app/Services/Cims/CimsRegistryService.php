@@ -559,6 +559,101 @@ class CimsRegistryService
         }
     }
 
+    public function revealContact(int $citizenId, int $contactId, int $actorId): array
+    {
+        if (! $this->activeCitizenExists($citizenId)) {
+            throw new DomainException('Citizen record was not found.');
+        }
+        $row = $this->db->table('cims_citizen_contacts')
+            ->where(['id' => $contactId, 'citizen_id' => $citizenId])
+            ->get()
+            ->getRowArray();
+        if ($row === null) {
+            throw new DomainException('Contact record was not found.');
+        }
+        $config = config('Encryption');
+        if ($config->key === '') {
+            throw new DomainException('Configure the application encryption key before reading contact details.');
+        }
+        $value = service('encrypter')->decrypt(base64_decode((string) $row['value_encrypted'], true));
+        $this->audit->record($actorId, 'citizen.contact_revealed', 'citizen', $citizenId, [
+            'contact_id' => $contactId,
+            'contact_type' => $row['contact_type'],
+        ]);
+        return ['id' => (int) $row['id'], 'contact_type' => $row['contact_type'], 'value' => $value];
+    }
+
+    public function upsertCitizenContact(int $citizenId, string $type, string $value, int $actorId): void
+    {
+        if (! $this->activeCitizenExists($citizenId)) {
+            throw new DomainException('Citizen record was not found.');
+        }
+        if (trim($value) === '') {
+            throw new InvalidArgumentException('Enter a contact value.');
+        }
+        $this->saveContact($citizenId, $type, $value, true);
+        $this->audit->record($actorId, 'citizen.contact_updated', 'citizen', $citizenId, ['contact_type' => $type]);
+    }
+
+    public function updateCitizenAddress(int $citizenId, array $input, int $actorId): void
+    {
+        if (! $this->activeCitizenExists($citizenId)) {
+            throw new DomainException('Citizen record was not found.');
+        }
+        if (! $this->hasAddressInput($input)) {
+            throw new InvalidArgumentException('Provide at least one address field.');
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->transBegin();
+        try {
+            $currentAddress = $this->db->table('cims_citizen_addresses ca')
+                ->select('ca.*, a.barangay_id, a.purok, a.street, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province')
+                ->join('cims_addresses a', 'a.id = ca.address_id')
+                ->where('ca.citizen_id', $citizenId)
+                ->where('ca.is_current', 1)
+                ->get()
+                ->getRowArray();
+            if ($currentAddress === null || $this->addressChanged($currentAddress, $input)) {
+                $addressId = $this->saveAddress($input);
+                if ($currentAddress !== null) {
+                    $this->db->table('cims_citizen_addresses')->where('id', $currentAddress['id'])->update([
+                        'is_current' => 0,
+                        'valid_to' => Time::now('Asia/Manila')->toDateString(),
+                    ]);
+                }
+                $this->db->table('cims_citizen_addresses')->insert([
+                    'citizen_id' => $citizenId,
+                    'address_id' => $addressId,
+                    'address_type' => 'residential',
+                    'valid_from' => Time::now('Asia/Manila')->toDateString(),
+                    'is_current' => 1,
+                    'created_at' => $now,
+                ]);
+                $this->audit->record($actorId, 'citizen.address_updated', 'citizen', $citizenId, ['address_id' => $addressId]);
+            }
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function updateCitizenPhoto(int $citizenId, string $photoId, int $actorId): void
+    {
+        $citizen = $this->db->table('cims_citizens')->where('id', $citizenId)->where('record_status', 'active')->get()->getRowArray();
+        if ($citizen === null) {
+            throw new DomainException('Citizen record was not found.');
+        }
+        $this->db->table('cims_citizens')->where('id', $citizenId)->update([
+            'photo_id' => $photoId,
+            'updated_by' => $actorId,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+            'version' => ((int) $citizen['version']) + 1,
+        ]);
+        $this->audit->record($actorId, 'citizen.photo_updated', 'citizen', $citizenId);
+    }
+
     public function upsertSyncedContact(int $citizenId, string $type, string $value): void
     {
         $this->saveContact($citizenId, $type, $value, true);

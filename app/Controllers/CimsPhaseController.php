@@ -66,6 +66,35 @@ class CimsPhaseController extends BaseController
         $query = $db->table($config['table']);
         if ($area === 'surveys' && !$permissions['surveyReview']) $query->where('enumerator_user_id',(int)$this->session->get('userID'));
         if ($area === 'assistance' && ($mineOnly || !$permissions['assistanceReview'])) $query->where('submitted_by',(int)$this->session->get('userID'));
+        if ($area === 'mapping') {
+            $this->response->getCSP()->addImageSrc('https://*.tile.openstreetmap.org');
+            $this->response->getCSP()->addStyleSrcAttr('unsafe-inline');
+            $locations = $db->table('cims_household_locations l')
+                ->select('l.*, h.household_no, h.reference_label, a.barangay_id, b.name AS barangay_name')
+                ->join('cims_households h', 'h.id = l.household_id')
+                ->join('cims_addresses a', 'a.id = h.dwelling_address_id', 'left')
+                ->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
+                ->orderBy('l.id', 'DESC')
+                ->limit(500)
+                ->get()
+                ->getResultArray();
+            $households = $db->table('cims_households h')
+                ->select('h.id, h.household_no, h.reference_label, b.name AS barangay_name')
+                ->join('cims_addresses a', 'a.id = h.dwelling_address_id', 'left')
+                ->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
+                ->where('h.status', 'active')
+                ->orderBy('h.id', 'DESC')
+                ->limit(500)
+                ->get()
+                ->getResultArray();
+            return view('cims/mapping', array_merge($this->data, [
+                'title' => $config['title'],
+                'locations' => $locations,
+                'households' => $households,
+                'barangays' => $db->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+                'canManage' => $permissions['gisManage'],
+            ]));
+        }
         $rows = $query->orderBy('id', 'DESC')->limit(100)->get()->getResultArray();
         $citizens = $area === 'assistance' ? $db->table('cims_citizens')->select('id, citizen_no, first_name, last_name')->where('record_status', 'active')->orderBy('last_name')->limit(500)->get()->getResultArray() : [];
         $households = in_array($area, ['surveys','assistance','mapping'], true) ? $db->table('cims_households')->select('id, household_no')->where('status', 'active')->orderBy('id', 'DESC')->limit(500)->get()->getResultArray() : [];

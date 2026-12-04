@@ -70,13 +70,12 @@ class CimsCitizenServicesAdminController extends BaseController
     {
         try {
             $days = trim((string) $this->request->getPost('valid_days'));
-            $id = $this->qr->issue($citizenId, (int) $this->session->get('userID'), $days === '' ? null : (int) $days);
+            $this->qr->issue($citizenId, (int) $this->session->get('userID'), $days === '' ? null : (int) $days);
             $this->session->setFlashdata('notif_success', 'CIMS QR card issued.');
-            return redirect()->to(base_url('cims/qr/' . $id . '/card'));
         } catch (Throwable $exception) {
             $this->session->setFlashdata('notif_error', $exception->getMessage());
-            return redirect()->to(base_url('cims/citizens/' . $citizenId));
         }
+        return redirect()->to(base_url('cims/citizens/' . $citizenId));
     }
 
     public function revokeQr(int $credentialId)

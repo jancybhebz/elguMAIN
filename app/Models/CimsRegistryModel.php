@@ -47,12 +47,39 @@ class CimsRegistryModel
         $filtered = (clone $builder)->countAllResults(false);
         $this->orderCitizenQuery($builder, $request);
         $rows = $builder->limit($length, $start)->get()->getResultArray();
+        $qrStatuses = $this->qrStatusesForCitizens(array_column($rows, 'id'));
         foreach ($rows as &$row) {
             $row['age'] = $row['birth_date'] ? (new \DateTimeImmutable($row['birth_date']))->diff(new \DateTimeImmutable('today'))->y : null;
             $row['full_name'] = trim(implode(' ', array_filter([$row['first_name'], $row['middle_name'], $row['last_name'], $row['suffix']])));
+            $row['qr_status'] = $qrStatuses[(int) $row['id']] ?? 'None';
         }
         unset($row);
         return ['draw' => $draw, 'recordsTotal' => $recordsTotal, 'recordsFiltered' => (int) $filtered, 'data' => $rows];
+    }
+
+    private function qrStatusesForCitizens(array $citizenIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $citizenIds))));
+        if ($ids === [] || ! $this->db->tableExists('cims_qr_credentials')) {
+            return [];
+        }
+        $rows = $this->db->table('cims_qr_credentials')
+            ->select('citizen_id, expires_at')
+            ->whereIn('citizen_id', $ids)
+            ->where('revoked_at', null)
+            ->orderBy('issued_at', 'DESC')
+            ->get()
+            ->getResultArray();
+        $now = gmdate('Y-m-d H:i:s');
+        $statuses = [];
+        foreach ($rows as $row) {
+            $cid = (int) $row['citizen_id'];
+            if (isset($statuses[$cid])) {
+                continue;
+            }
+            $statuses[$cid] = (! empty($row['expires_at']) && $row['expires_at'] <= $now) ? 'Expired' : 'Active';
+        }
+        return $statuses;
     }
 
     /** Return a deliberately limited export projection; encrypted contacts and identifiers are never exported. */
@@ -77,7 +104,7 @@ class CimsRegistryModel
         if ($citizen === null) {
             return null;
         }
-        $citizen['contact_types'] = $this->db->table('cims_citizen_contacts')->select('contact_type, is_primary, verified_at')->where('citizen_id', $id)->get()->getResultArray();
+        $citizen['contact_types'] = $this->db->table('cims_citizen_contacts')->select('id, contact_type, is_primary, verified_at')->where('citizen_id', $id)->get()->getResultArray();
         $citizen['households'] = $this->db->table('cims_household_members hm')->select('h.id, h.household_no, h.reference_label, hm.relationship_type, hm.joined_at, hm.left_at')
             ->join('cims_households h', 'h.id = hm.household_id')->where('hm.citizen_id', $id)->orderBy('hm.id', 'DESC')->get()->getResultArray();
         $citizen['classifications'] = $this->db->table('cims_citizen_classifications cc')->select('g.name AS group_name, x.name AS classification_name, cc.verification_status, cc.valid_from, cc.valid_to')
@@ -192,6 +219,11 @@ class CimsRegistryModel
 
     private function orderCitizenQuery($builder, array $request): void
     {
+        $byData = [
+            'cid' => 'c.cid', 'full_name' => 'c.last_name', 'sex' => 'c.sex', 'age' => 'c.birth_date',
+            'barangay' => 'b.name', 'residency_status' => 'c.residency_status', 'household_no' => 'h.household_no',
+            'verification_status' => 'c.verification_status', 'record_status' => 'c.record_status', 'updated_at' => 'c.updated_at',
+        ];
         $map = [0 => 'c.cid', 1 => 'c.last_name', 2 => 'c.sex', 3 => 'c.birth_date', 4 => 'b.name', 5 => 'c.residency_status', 6 => 'h.household_no', 8 => 'c.verification_status', 9 => 'c.record_status', 10 => 'c.updated_at'];
         $orders = $request['order'] ?? [];
         if ($orders === []) {
@@ -200,8 +232,10 @@ class CimsRegistryModel
         }
         foreach (array_slice($orders, 0, 3) as $order) {
             $index = (int) ($order['column'] ?? -1);
-            if (isset($map[$index])) {
-                $builder->orderBy($map[$index], strtolower((string) ($order['dir'] ?? 'asc')) === 'desc' ? 'DESC' : 'ASC');
+            $dataKey = (string) ($request['columns'][$index]['data'] ?? '');
+            $column = $byData[$dataKey] ?? ($map[$index] ?? null);
+            if ($column !== null) {
+                $builder->orderBy($column, strtolower((string) ($order['dir'] ?? 'asc')) === 'desc' ? 'DESC' : 'ASC');
             }
         }
     }

@@ -8,10 +8,10 @@
         </div>
         <div class="app-header__actions">
             <?php if ($canManage) : ?>
-                <a class="btn btn-primary" href="<?= base_url('cims/households/new'); ?>">
+                <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#cimsHouseholdFormModal">
                     <i data-feather="home" aria-hidden="true"></i>
                     <span>Register household</span>
-                </a>
+                </button>
             <?php endif; ?>
         </div>
     </header>
@@ -34,6 +34,10 @@
         </div>
     </section>
 </div>
+
+<?php if ($canManage) : ?>
+    <?= view('cims/household_form', ['embeddedModal' => true, 'citizens' => $citizens ?? [], 'barangays' => $barangays ?? []]); ?>
+<?php endif; ?>
 
 <div class="modal fade app-form-modal" id="householdViewModal" tabindex="-1" aria-labelledby="householdViewTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-md-down">

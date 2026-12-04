@@ -1,6 +1,5 @@
-<?= $this->extend('layouts/main'); ?>
-<?= $this->section('content'); ?>
-<div class="modal fade app-form-modal" id="cimsHouseholdFormModal" tabindex="-1" aria-labelledby="cimsHouseholdFormTitle" aria-hidden="true" data-open-on-load="true">
+<?php if (empty($embeddedModal)) { $this->extend('layouts/main'); $this->section('content'); } ?>
+<div class="modal fade app-form-modal" id="cimsHouseholdFormModal" tabindex="-1" aria-labelledby="cimsHouseholdFormTitle" aria-hidden="true" <?= empty($embeddedModal) || old('reference_label') !== null ? 'data-open-on-load="true"' : ''; ?>>
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down">
         <div class="modal-content">
             <div class="modal-header">
@@ -8,10 +7,15 @@
                     <div class="app-eyebrow">CIMS · Households</div>
                     <h1 class="modal-title fs-5" id="cimsHouseholdFormTitle">Register household</h1>
                 </div>
-                <a class="btn-close" href="<?= base_url('cims/households'); ?>" aria-label="Close"></a>
+                <?php if (! empty($embeddedModal)) : ?>
+                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+                <?php else : ?>
+                    <a class="btn-close" href="<?= base_url('cims/households'); ?>" aria-label="Close"></a>
+                <?php endif; ?>
             </div>
             <form id="cimsHouseholdForm" method="post" action="<?= base_url('cims/households'); ?>">
                 <?= csrf_field(); ?>
+                <?php if (! empty($embeddedModal)) : ?><input type="hidden" name="return_to" value="households"><?php endif; ?>
                 <div class="modal-body">
                     <section class="app-modal-section">
                         <h2 class="app-modal-section__title">Household</h2>
@@ -32,7 +36,11 @@
                     </section>
                 </div>
                 <div class="modal-footer">
-                    <a class="btn btn-outline-secondary" href="<?= base_url('cims/households'); ?>">Cancel</a>
+                    <?php if (! empty($embeddedModal)) : ?>
+                        <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
+                    <?php else : ?>
+                        <a class="btn btn-outline-secondary" href="<?= base_url('cims/households'); ?>">Cancel</a>
+                    <?php endif; ?>
                     <button class="btn btn-primary" type="submit">
                         <i data-feather="save" aria-hidden="true"></i><span>Save household</span>
                     </button>
@@ -41,4 +49,4 @@
         </div>
     </div>
 </div>
-<?= $this->endSection(); ?>
+<?php if (empty($embeddedModal)) { $this->endSection(); } ?>

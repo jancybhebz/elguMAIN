@@ -28,6 +28,12 @@ class CimsAdminController extends BaseController
             'canViewImports' => $this->hasPermission('cims.citizens.view'),
             'canViewCbms' => $this->hasPermission('cims.cbms.view'),
             'canViewDuplicates' => $this->hasPermission('cims.identity.duplicates.view'),
+            'canViewCertificates' => $this->hasPermission('cims.certificates.view'),
+            'canViewAppointments' => $this->hasPermission('cims.appointments.view'),
+            'canManageNotifications' => $this->hasPermission('cims.notifications.manage'),
+            'canReviewPortal' => $this->hasPermission('cims.portal.links.review') || $this->hasPermission('cims.portal.requests.review'),
+            'canViewMapping' => $this->hasPermission('cims.gis.view'),
+            'canViewReports' => $this->hasPermission('cims.reports.view'),
         ]));
     }
 
@@ -103,6 +109,7 @@ class CimsAdminController extends BaseController
         }
         return view('cims/citizen_profile', array_merge($this->data, [
             'title' => 'Citizen Profile', 'citizen' => $citizen,
+            'barangays' => $this->registry->barangays(),
             'canUpdate' => $this->hasPermission('cims.citizens.update'),
             'canArchive' => $this->hasPermission('cims.citizens.archive'),
             'canClassify' => $canClassify,
@@ -118,6 +125,53 @@ class CimsAdminController extends BaseController
             'canManageQr' => $this->hasPermission('cims.qr.manage'),
             'qrCredential' => $this->hasPermission('cims.qr.manage') ? (new CimsQrService())->credentialForCitizen($id) : null,
         ]));
+    }
+
+    public function revealCitizenContact(int $id, int $contactId)
+    {
+        try {
+            $contact = $this->service->revealContact($id, $contactId, (int) $this->session->get('userID'));
+            return $this->response->setJSON(['success' => true, 'data' => $contact]);
+        } catch (Throwable $exception) {
+            return $this->response->setStatusCode(400)->setJSON(['success' => false, 'message' => $exception->getMessage()]);
+        }
+    }
+
+    public function updateCitizenContact(int $id)
+    {
+        try {
+            $this->service->upsertCitizenContact($id, (string) $this->request->getPost('contact_type'), (string) $this->request->getPost('contact_value'), (int) $this->session->get('userID'));
+            $this->session->setFlashdata('notif_success', 'Contact information updated.');
+        } catch (Throwable $exception) {
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/citizens/' . $id));
+    }
+
+    public function updateCitizenAddress(int $id)
+    {
+        try {
+            $this->service->updateCitizenAddress($id, $this->request->getPost(), (int) $this->session->get('userID'));
+            $this->session->setFlashdata('notif_success', 'Current address updated.');
+        } catch (Throwable $exception) {
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/citizens/' . $id));
+    }
+
+    public function updateCitizenPhoto(int $id)
+    {
+        try {
+            $photoId = $this->service->photoIdFromUpload($this->request->getFile('photo_id'));
+            if ($photoId === null) {
+                throw new \InvalidArgumentException('Select or capture a portrait photo.');
+            }
+            $this->service->updateCitizenPhoto($id, $photoId, (int) $this->session->get('userID'));
+            $this->session->setFlashdata('notif_success', 'Citizen photo ID updated.');
+        } catch (Throwable $exception) {
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/citizens/' . $id));
     }
 
     public function households()
@@ -145,6 +199,9 @@ class CimsAdminController extends BaseController
         try {
             $id = $this->service->createHousehold($this->request->getPost(), (int) $this->session->get('userID'));
             $this->session->setFlashdata('notif_success', 'Household record registered.');
+            if ($this->request->getPost('return_to') === 'households') {
+                return redirect()->to(base_url('cims/households?view=' . $id));
+            }
             return redirect()->to(base_url('cims/households/' . $id));
         } catch (Throwable $exception) {
             $this->session->setFlashdata('notif_error', $exception->getMessage());

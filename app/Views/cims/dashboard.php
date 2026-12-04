@@ -29,7 +29,7 @@ $statCards = [
         </div>
     </header>
 
-    <?php if ($canViewImports || $canViewCbms || $canViewDuplicates): ?>
+    <?php if ($canViewImports || $canViewCbms || $canViewDuplicates || $canViewCertificates || $canViewAppointments || $canManageNotifications || $canReviewPortal || $canViewMapping || $canViewReports): ?>
         <nav class="app-subnav" aria-label="CIMS registry tools">
             <?php if ($canViewImports): ?>
                 <a class="app-subnav__link" href="<?= base_url('cims/imports'); ?>">
@@ -44,6 +44,36 @@ $statCards = [
             <?php if ($canViewDuplicates): ?>
                 <a class="app-subnav__link" href="<?= base_url('cims/duplicates'); ?>">
                     <i data-feather="copy" aria-hidden="true"></i><span>Duplicate review</span>
+                </a>
+            <?php endif; ?>
+            <?php if ($canViewCertificates): ?>
+                <a class="app-subnav__link" href="<?= base_url('cims/certificates'); ?>">
+                    <i data-feather="award" aria-hidden="true"></i><span>Certificates</span>
+                </a>
+            <?php endif; ?>
+            <?php if ($canViewAppointments): ?>
+                <a class="app-subnav__link" href="<?= base_url('cims/appointments'); ?>">
+                    <i data-feather="calendar" aria-hidden="true"></i><span>Appointments</span>
+                </a>
+            <?php endif; ?>
+            <?php if ($canManageNotifications): ?>
+                <a class="app-subnav__link" href="<?= base_url('cims/notifications'); ?>">
+                    <i data-feather="bell" aria-hidden="true"></i><span>Notifications</span>
+                </a>
+            <?php endif; ?>
+            <?php if ($canReviewPortal): ?>
+                <a class="app-subnav__link" href="<?= base_url('cims/portal-links'); ?>">
+                    <i data-feather="link" aria-hidden="true"></i><span>Portal review</span>
+                </a>
+            <?php endif; ?>
+            <?php if ($canViewMapping): ?>
+                <a class="app-subnav__link" href="<?= base_url('cims/mapping'); ?>">
+                    <i data-feather="map-pin" aria-hidden="true"></i><span>Mapping</span>
+                </a>
+            <?php endif; ?>
+            <?php if ($canViewReports): ?>
+                <a class="app-subnav__link" href="<?= base_url('cims/reports'); ?>">
+                    <i data-feather="bar-chart-2" aria-hidden="true"></i><span>Reports</span>
                 </a>
             <?php endif; ?>
         </nav>
