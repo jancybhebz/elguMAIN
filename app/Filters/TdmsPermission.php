@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Models\ApplicationModel;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -10,9 +11,9 @@ class TdmsPermission implements FilterInterface
 {
     public function before(RequestInterface $request, $arguments = null)
     {
-        $role=(int)session()->get('role');$permission=(string)($arguments[0]??'');
-        if($role<1||$permission==='')return $this->denied();
-        try{$allowed=db_connect()->table('tdms_role_permissions rp')->join('tdms_permissions p','p.id=rp.permission_id')->where('rp.role_id',$role)->where('p.permission_code',$permission)->countAllResults()>0;}catch(\Throwable){$allowed=false;}
+        $roleIds = ApplicationModel::resolveSessionRoleIds(); $permission=(string)($arguments[0]??'');
+        if($roleIds === []||$permission==='')return $this->denied();
+        try{$allowed=db_connect()->table('tdms_role_permissions rp')->join('tdms_permissions p','p.id=rp.permission_id')->whereIn('rp.role_id',$roleIds)->where('p.permission_code',$permission)->countAllResults()>0;}catch(\Throwable){$allowed=false;}
         return $allowed?null:$this->denied();
     }
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null){}

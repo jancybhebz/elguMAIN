@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Models\ApplicationModel;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -13,13 +14,13 @@ class WaterworksPermission implements FilterInterface
         if (! filter_var(env('WATERWORKS_ENABLED', true), FILTER_VALIDATE_BOOLEAN)) {
             return service('response')->setStatusCode(404)->setBody('Waterworks module is unavailable.');
         }
-        $roleId = (int) session()->get('role');
+        $roleIds = ApplicationModel::resolveSessionRoleIds();
         $permission = (string) ($arguments[0] ?? '');
-        if ($roleId < 1 || $permission === '') return $this->denied();
+        if ($roleIds === [] || $permission === '') return $this->denied();
         try {
             $allowed = db_connect()->table('waterworks_role_permissions rp')
                 ->join('waterworks_permissions p', 'p.id = rp.permission_id')
-                ->where('rp.role_id', $roleId)->where('p.permission_code', $permission)->countAllResults() > 0;
+                ->whereIn('rp.role_id', $roleIds)->where('p.permission_code', $permission)->countAllResults() > 0;
         } catch (\Throwable) {
             $allowed = false;
         }

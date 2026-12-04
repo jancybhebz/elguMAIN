@@ -28,8 +28,11 @@ if (! function_exists('normalizeFeatherIcon')) {
 function getMenu($menu_category_id, $role)
 {
     $categoryId = (int) $menu_category_id;
-    $roleId     = (int) $role;
-    if ($categoryId <= 0 || $roleId <= 0) {
+    $roleIds    = array_values(array_unique(array_filter(
+        array_map('intval', is_array($role) ? $role : [$role]),
+        static fn (int $id): bool => $id > 0
+    )));
+    if ($categoryId <= 0 || $roleIds === []) {
         return [];
     }
 
@@ -37,7 +40,8 @@ function getMenu($menu_category_id, $role)
     $rows = $db->table('user_menu')
         ->select('user_menu.id, user_menu.menu_category, user_menu.title, user_menu.url, user_menu.icon, user_menu.parent, user_menu.id AS menu_id')
         ->join('user_access', 'user_menu.id = user_access.menu_id')
-        ->where(['user_menu.menu_category' => $categoryId, 'user_access.role_id' => $roleId])
+        ->where('user_menu.menu_category', $categoryId)
+        ->whereIn('user_access.role_id', $roleIds)
         ->orderBy('user_menu.id', 'ASC')
         ->get()->getResultArray();
 
@@ -56,9 +60,12 @@ function getMenu($menu_category_id, $role)
 
 function getSubMenu($menu_id, $role)
 {
-    $menuId = (int) $menu_id;
-    $roleId = (int) $role;
-    if ($menuId <= 0 || $roleId <= 0) {
+    $menuId  = (int) $menu_id;
+    $roleIds = array_values(array_unique(array_filter(
+        array_map('intval', is_array($role) ? $role : [$role]),
+        static fn (int $id): bool => $id > 0
+    )));
+    if ($menuId <= 0 || $roleIds === []) {
         return [];
     }
 
@@ -66,7 +73,8 @@ function getSubMenu($menu_id, $role)
     $rows = $db->table('user_submenu')
         ->select('user_submenu.id, user_submenu.menu, user_submenu.title, user_submenu.url, user_submenu.id AS submenu_id')
         ->join('user_access', 'user_submenu.id = user_access.submenu_id')
-        ->where(['user_submenu.menu' => $menuId, 'user_access.role_id' => $roleId])
+        ->where('user_submenu.menu', $menuId)
+        ->whereIn('user_access.role_id', $roleIds)
         ->orderBy('user_submenu.id', 'ASC')
         ->get()->getResultArray();
 

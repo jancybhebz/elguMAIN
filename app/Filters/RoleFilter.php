@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Models\ApplicationModel;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -22,14 +23,14 @@ class RoleFilter implements FilterInterface
     public function before(RequestInterface $request, $arguments = null)
     {
         $session = session();
-        $roleId = (int) $session->get('role');
+        $roleIds = ApplicationModel::resolveSessionRoleIds();
 
-        if (! $session->get('isLoggedIn') || $roleId < 1) {
+        if (! $session->get('isLoggedIn') || $roleIds === []) {
             return $this->denied();
         }
 
         // Administrator role (ID 1) retains full module access
-        if ($roleId === 1) {
+        if (in_array(1, $roleIds, true)) {
             return;
         }
 
@@ -42,9 +43,10 @@ class RoleFilter implements FilterInterface
             return;
         }
 
-        $roleSlug = $this->resolveUserRoleSlug($roleId);
-        if ($roleSlug === 'administrator' || in_array($roleSlug, $allowedRoles, true)) {
-            return;
+        foreach ($this->resolveUserRoleSlugs($roleIds) as $roleSlug) {
+            if ($roleSlug === 'administrator' || in_array($roleSlug, $allowedRoles, true)) {
+                return;
+            }
         }
 
         return $this->denied();
@@ -78,18 +80,34 @@ class RoleFilter implements FilterInterface
         return $aliases[$normalized] ?? $normalized;
     }
 
-    private function resolveUserRoleSlug(int $roleId): string
+    /**
+     * @param list<int> $roleIds
+     * @return list<string>
+     */
+    private function resolveUserRoleSlugs(array $roleIds): array
     {
-        try {
-            $row = db_connect()->table('user_role')
-                ->select('role_name')
-                ->where('id', $roleId)
-                ->get()
-                ->getRowArray();
+        if ($roleIds === []) {
+            return [];
+        }
 
-            return self::normalizeRole((string) ($row['role_name'] ?? ''));
+        try {
+            $rows = db_connect()->table('user_role')
+                ->select('role_name')
+                ->whereIn('id', $roleIds)
+                ->get()
+                ->getResultArray();
+
+            $slugs = [];
+            foreach ($rows as $row) {
+                $slug = self::normalizeRole((string) ($row['role_name'] ?? ''));
+                if ($slug !== '') {
+                    $slugs[] = $slug;
+                }
+            }
+
+            return $slugs;
         } catch (\Throwable) {
-            return '';
+            return [];
         }
     }
 

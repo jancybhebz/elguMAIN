@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Models\ApplicationModel;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -10,16 +11,16 @@ class ImsPermission implements FilterInterface
 {
     public function before(RequestInterface $request, $arguments = null)
     {
-        $role = (int) session()->get('role');
+        $roleIds = ApplicationModel::resolveSessionRoleIds();
         $permission = (string) ($arguments[0] ?? '');
-        if ($role < 1 || $permission === '') {
+        if ($roleIds === [] || $permission === '') {
             return $this->denied();
         }
 
         try {
             $allowed = db_connect()->table('ims_role_permissions rp')
                 ->join('ims_permissions p', 'p.id = rp.permission_id')
-                ->where('rp.role_id', $role)
+                ->whereIn('rp.role_id', $roleIds)
                 ->where('p.permission_code', $permission)
                 ->countAllResults() > 0;
         } catch (\Throwable) {

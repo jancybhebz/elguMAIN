@@ -29,7 +29,19 @@
             <div class="row g-3">
                 <div class="col-12 col-md-6"><label for="inputFullname" class="form-label">Full name</label><input class="form-control" type="text" id="inputFullname" name="inputFullname" value="<?= esc(old('inputFullname', $user['fullname']), 'attr'); ?>" maxlength="255" required></div>
                 <div class="col-12 col-md-6"><label for="inputUsername" class="form-label">Username / email</label><input class="form-control" type="email" id="inputUsername" name="inputUsername" value="<?= esc(old('inputUsername', $user['username']), 'attr'); ?>" maxlength="255" required></div>
-                <div class="col-12 col-md-6"><label for="inputRole" class="form-label">Role</label><select class="form-select" id="inputRole" name="inputRole" required><?php foreach ($UserRole as $roleRow) : ?><option value="<?= (int) $roleRow['id']; ?>" <?= (int) old('inputRole', $user['role']) === (int) $roleRow['id'] ? 'selected' : ''; ?>><?= esc($roleRow['role_name']); ?></option><?php endforeach; ?></select></div>
+                <?php $selectedRoleIds = array_map('intval', (array) (old('inputRoles') ?? ($user['role_ids'] ?? [(int) $user['role']]))); ?>
+                <div class="col-12 col-md-6">
+                    <label class="form-label">Roles</label>
+                    <div class="border rounded p-2" style="max-height: 180px; overflow-y: auto;">
+                        <?php foreach ($UserRole as $roleRow) : ?>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="inputRole_<?= (int) $roleRow['id']; ?>" name="inputRoles[]" value="<?= (int) $roleRow['id']; ?>" <?= in_array((int) $roleRow['id'], $selectedRoleIds, true) ? 'checked' : ''; ?>>
+                                <label class="form-check-label" for="inputRole_<?= (int) $roleRow['id']; ?>"><?= esc($roleRow['role_name']); ?></label>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <div class="form-text">Select one or more roles for this account.</div>
+                </div>
                 <div class="col-12 col-md-6"><label for="inputOffice" class="form-label">Office</label><select class="form-select" id="inputOffice" name="inputOffice" required><?php foreach ($Offices as $office) : ?><option value="<?= (int) $office['id']; ?>" <?= (int) old('inputOffice', $user['office_id']) === (int) $office['id'] ? 'selected' : ''; ?>><?= esc($office['office_name']); ?></option><?php endforeach; ?></select></div>
                 <div class="col-12"><label for="inputPassword" class="form-label">Set new password <span class="text-muted">(optional)</span></label><input class="form-control" type="password" id="inputPassword" name="inputPassword" autocomplete="new-password" minlength="12" maxlength="72"><div class="form-text">Leave blank to keep the current password. Use at least 12 characters.</div></div>
             </div>

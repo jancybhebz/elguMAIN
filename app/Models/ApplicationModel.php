@@ -7,6 +7,8 @@ use CodeIgniter\Model;
 class ApplicationModel extends Model
 {
     private ?bool $menuCategorySortOrderExists = null;
+    private ?bool $userRolesTableExists = null;
+    private ?bool $usersEmpNumberExists = null;
 
     private function hasMenuCategorySortOrder(): bool
     {
@@ -15,6 +17,225 @@ class ApplicationModel extends Model
         }
 
         return $this->menuCategorySortOrderExists;
+    }
+
+    public function hasUserRolesTable(): bool
+    {
+        if ($this->userRolesTableExists === null) {
+            $this->userRolesTableExists = $this->db->tableExists('user_roles');
+        }
+
+        return $this->userRolesTableExists;
+    }
+
+    public function hasUsersEmpNumberColumn(): bool
+    {
+        if ($this->usersEmpNumberExists === null) {
+            $this->usersEmpNumberExists = $this->db->fieldExists('emp_number', 'users');
+        }
+
+        return $this->usersEmpNumberExists;
+    }
+
+    /**
+     * Normalizes a single role ID or list of role IDs into unique positive integers.
+     *
+     * @param mixed $roles
+     * @return list<int>
+     */
+    public function normalizeRoleIds($roles): array
+    {
+        if (! is_array($roles)) {
+            $roles = $roles === null || $roles === '' ? [] : [$roles];
+        }
+
+        $normalized = [];
+        foreach ($roles as $role) {
+            $roleId = (int) $role;
+            if ($roleId > 0 && ! in_array($roleId, $normalized, true)) {
+                $normalized[] = $roleId;
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Resolves all active role IDs for the current session user.
+     *
+     * @return list<int>
+     */
+    public static function resolveSessionRoleIds(): array
+    {
+        $session = session();
+        $userId  = (int) ($session->get('userID') ?? 0);
+
+        if ($userId > 0) {
+            try {
+                $db = db_connect();
+                if ($db->tableExists('user_roles')) {
+                    $rows = $db->table('user_roles')
+                        ->select('role_id')
+                        ->where('user_id', $userId)
+                        ->orderBy('id', 'ASC')
+                        ->get()
+                        ->getResultArray();
+
+                    $roleIds = [];
+                    foreach ($rows as $row) {
+                        $roleId = (int) ($row['role_id'] ?? 0);
+                        if ($roleId > 0 && ! in_array($roleId, $roleIds, true)) {
+                            $roleIds[] = $roleId;
+                        }
+                    }
+                    if ($roleIds !== []) {
+                        return $roleIds;
+                    }
+                }
+            } catch (\Throwable) {
+                // Fall back to session role values below.
+            }
+        }
+
+        $roleIds = [];
+        $sessionRoles = $session->get('roles');
+        if (is_array($sessionRoles)) {
+            foreach ($sessionRoles as $role) {
+                $roleId = (int) $role;
+                if ($roleId > 0 && ! in_array($roleId, $roleIds, true)) {
+                    $roleIds[] = $roleId;
+                }
+            }
+        }
+
+        $primaryRole = (int) ($session->get('role') ?? 0);
+        if ($primaryRole > 0 && ! in_array($primaryRole, $roleIds, true)) {
+            $roleIds[] = $primaryRole;
+        }
+
+        return $roleIds;
+    }
+
+    /**
+     * Returns all assigned role IDs for a user.
+     *
+     * @return list<int>
+     */
+    public function getUserRoleIds(int $userID, ?int $fallbackRoleId = null): array
+    {
+        if ($userID <= 0) {
+            return $fallbackRoleId !== null && $fallbackRoleId > 0 ? [$fallbackRoleId] : [];
+        }
+
+        $roleIds = [];
+        if ($this->hasUserRolesTable()) {
+            $rows = $this->db->table('user_roles')
+                ->select('role_id')
+                ->where('user_id', $userID)
+                ->orderBy('id', 'ASC')
+                ->get()
+                ->getResultArray();
+
+            foreach ($rows as $row) {
+                $roleId = (int) ($row['role_id'] ?? 0);
+                if ($roleId > 0 && ! in_array($roleId, $roleIds, true)) {
+                    $roleIds[] = $roleId;
+                }
+            }
+        }
+
+        if ($roleIds === [] && $fallbackRoleId !== null && $fallbackRoleId > 0) {
+            $roleIds[] = $fallbackRoleId;
+        }
+
+        return $roleIds;
+    }
+
+    /**
+     * Synchronizes a user's assigned roles in the user_roles pivot table.
+     *
+     * @param list<int> $roleIds
+     */
+    private function syncUserRoles(int $userID, array $roleIds): void
+    {
+        if (! $this->hasUserRolesTable() || $userID <= 0) {
+            return;
+        }
+
+        $this->db->table('user_roles')->where('user_id', $userID)->delete();
+        $now = date('Y-m-d H:i:s');
+        foreach ($roleIds as $roleId) {
+            $this->db->table('user_roles')->insert([
+                'user_id'    => $userID,
+                'role_id'    => $roleId,
+                'created_at' => $now,
+            ]);
+        }
+    }
+
+    /**
+     * Hydrates role_ids, role_names, role_names_list, and role_name on user rows.
+     *
+     * @param list<array<string, mixed>> $users
+     * @return list<array<string, mixed>>
+     */
+    private function attachRolesToUsers(array $users): array
+    {
+        if ($users === []) {
+            return [];
+        }
+
+        $userIds = [];
+        foreach ($users as $user) {
+            $uid = (int) ($user['userID'] ?? $user['id'] ?? 0);
+            if ($uid > 0) {
+                $userIds[] = $uid;
+            }
+        }
+
+        $rolesByUser = [];
+        if ($userIds !== [] && $this->hasUserRolesTable()) {
+            $rows = $this->db->table('user_roles ur')
+                ->select('ur.user_id, ur.role_id, r.role_name')
+                ->join('user_role r', 'r.id = ur.role_id', 'inner')
+                ->whereIn('ur.user_id', array_values(array_unique($userIds)))
+                ->orderBy('ur.id', 'ASC')
+                ->get()
+                ->getResultArray();
+
+            foreach ($rows as $row) {
+                $uid    = (int) ($row['user_id'] ?? 0);
+                $roleId = (int) ($row['role_id'] ?? 0);
+                $name   = (string) ($row['role_name'] ?? '');
+                if ($uid > 0 && $roleId > 0) {
+                    $rolesByUser[$uid][$roleId] = $name;
+                }
+            }
+        }
+
+        foreach ($users as &$user) {
+            $uid         = (int) ($user['userID'] ?? $user['id'] ?? 0);
+            $primaryId   = (int) ($user['role'] ?? 0);
+            $primaryName = (string) ($user['role_name'] ?? '');
+
+            $assigned = $rolesByUser[$uid] ?? [];
+            if ($assigned === [] && $primaryId > 0) {
+                $assigned[$primaryId] = $primaryName;
+            }
+
+            $roleIds   = array_map('intval', array_keys($assigned));
+            $roleNames = array_values(array_filter(array_map('strval', array_values($assigned)), static fn ($n) => $n !== ''));
+
+            $user['role_ids']        = $roleIds;
+            $user['role_names_list'] = $roleNames;
+            $user['role_names']      = implode(', ', $roleNames);
+            if ($user['role_names'] !== '') {
+                $user['role_name'] = $user['role_names'];
+            }
+        }
+        unset($user);
+
+        return $users;
     }
 
     public function getSystemPreferences(): array
@@ -361,60 +582,61 @@ class ApplicationModel extends Model
 
     public function getUser($username = false, $userID = false)
     {
+        $empNumberSelect = $this->hasUsersEmpNumberColumn() ? ',users.emp_number' : '';
+        $builder = $this->db->table('users')
+            ->select('users.id AS userID,users.fullname' . $empNumberSelect . ',users.username,users.password,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
+            ->join('user_role', 'users.role = user_role.id', 'left')
+            ->join('offices', 'users.office_id = offices.id', 'left');
+
         if ($username) {
-            return $this->db->table('users')
-                ->select('users.id AS userID,users.fullname,users.username,users.password,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
-                ->join('user_role', 'users.role = user_role.id')
-                ->join('offices', 'users.office_id = offices.id', 'left')
-                ->where(['username' => $username])
-                ->get()->getRowArray();
+            $row = $builder->where(['username' => $username])->get()->getRowArray();
+            return $row === null ? null : $this->attachRolesToUsers([$row])[0];
         } elseif ($userID) {
-            return $this->db->table('users')
-                ->select('users.id AS userID,users.fullname,users.username,users.password,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
-                ->join('user_role', 'users.role = user_role.id')
-                ->join('offices', 'users.office_id = offices.id', 'left')
-                ->where(['users.id' => $userID])
-                ->get()->getRowArray();
-        } else {
-            return $this->db->table('users')
-                ->select('users.id AS userID,users.fullname,users.username,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
-                ->join('user_role', 'users.role = user_role.id')
-                ->join('offices', 'users.office_id = offices.id', 'left')
-                ->get()->getResultArray();
+            $row = $builder->where(['users.id' => $userID])->get()->getRowArray();
+            return $row === null ? null : $this->attachRolesToUsers([$row])[0];
         }
+
+        $rows = $builder->get()->getResultArray();
+        return $this->attachRolesToUsers($rows);
     }
 
     public function getUserProfile(int $userID): ?array
     {
-        return $this->db->table('users')
-            ->select('users.id AS userID,users.fullname,users.username,users.role,users.office_id,users.created_at,users.updated_at,users.profile_photo_path,user_role.role_name,offices.office_name')
-            ->join('user_role', 'users.role = user_role.id')
+        $empNumberSelect = $this->hasUsersEmpNumberColumn() ? ',users.emp_number' : '';
+        $row = $this->db->table('users')
+            ->select('users.id AS userID,users.fullname' . $empNumberSelect . ',users.username,users.role,users.office_id,users.created_at,users.updated_at,users.profile_photo_path,user_role.role_name,offices.office_name')
+            ->join('user_role', 'users.role = user_role.id', 'left')
             ->join('offices', 'users.office_id = offices.id', 'left')
             ->where('users.id', $userID)
             ->get()->getRowArray();
+
+        return $row === null ? null : $this->attachRolesToUsers([$row])[0];
     }
 
     public function getUserForSession(string $username): ?array
     {
-        return $this->db->table('users')
-            ->select('users.id AS userID,users.fullname,users.username,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
-            ->join('user_role', 'users.role = user_role.id')
+        $empNumberSelect = $this->hasUsersEmpNumberColumn() ? ',users.emp_number' : '';
+        $row = $this->db->table('users')
+            ->select('users.id AS userID,users.fullname' . $empNumberSelect . ',users.username,users.role,users.office_id,users.created_at,user_role.role_name,user_role.id AS role_id,offices.office_name')
+            ->join('user_role', 'users.role = user_role.id', 'left')
             ->join('offices', 'users.office_id = offices.id', 'left')
             ->where('users.username', $username)
             ->get()->getRowArray();
+
+        return $row === null ? null : $this->attachRolesToUsers([$row])[0];
     }
 
     public function getAccessMenuCategory($role)
     {
-        $roleId = (int) $role;
-        if ($roleId <= 0) {
+        $roleIds = $this->normalizeRoleIds($role);
+        if ($roleIds === []) {
             return [];
         }
 
         $builder = $this->db->table('user_menu_category')
             ->select('user_menu_category.id, user_menu_category.menu_category, user_menu_category.id AS menuCategoryID')
             ->join('user_access', 'user_menu_category.id = user_access.menu_category_id')
-            ->where(['user_access.role_id' => $roleId]);
+            ->whereIn('user_access.role_id', $roleIds);
         if ($this->hasMenuCategorySortOrder()) {
             $builder->orderBy('user_menu_category.sort_order', 'ASC');
         }
@@ -435,16 +657,21 @@ class ApplicationModel extends Model
     }
 
     /**
-     * Retrieves user access menu based on the role.
+     * Retrieves user access menu based on the role(s).
      *
-     * @param int $role The ID of the user role.
-     * @return array The access menu for the specified role.
+     * @param int|list<int> $role The ID(s) of the user role.
+     * @return array The access menu for the specified role(s).
      */
     public function getAccessMenu($role)
     {
+        $roleIds = $this->normalizeRoleIds($role);
+        if ($roleIds === []) {
+            return [];
+        }
+
         return $this->db->table('user_menu')
             ->join('user_access', 'user_menu.id = user_access.menu_id')
-            ->where(['user_access.role_id' => $role])
+            ->whereIn('user_access.role_id', $roleIds)
             ->get()->getResultArray();
     }
 
@@ -488,53 +715,97 @@ class ApplicationModel extends Model
     /**
      * Creates a new user.
      *
-     * @param array $dataUser Contains 'inputFullname', 'inputUsername', 'inputPassword', and 'inputRole'.
+     * @param array $dataUser Contains 'inputFullname', 'inputUsername', 'inputPassword', and 'inputRoles' (or 'inputRole').
      * @return bool True on success, false on failure.
      */
     public function createUser($dataUser)
     {
-        $now = date('Y-m-d H:i:s');
+        $roleIds = $this->normalizeRoleIds($dataUser['inputRoles'] ?? ($dataUser['inputRole'] ?? []));
+        if ($roleIds === []) {
+            return false;
+        }
 
-        return $this->db->table('users')->insert([
-            'fullname'    => $dataUser['inputFullname'],
-            'username'    => $dataUser['inputUsername'],
-            'password'    => password_hash($dataUser['inputPassword'], PASSWORD_DEFAULT),
-            'role'        => $dataUser['inputRole'],
-            'office_id'   => $dataUser['inputOffice'],
-            'created_at'  => $now,
-            'updated_at'  => $now,
-        ]);
+        $now = date('Y-m-d H:i:s');
+        $insert = [
+            'fullname'   => $dataUser['inputFullname'],
+            'username'   => $dataUser['inputUsername'],
+            'password'   => password_hash($dataUser['inputPassword'], PASSWORD_DEFAULT),
+            'role'       => $roleIds[0],
+            'office_id'  => $dataUser['inputOffice'],
+            'created_at' => $now,
+            'updated_at' => $now,
+        ];
+        if ($this->hasUsersEmpNumberColumn()) {
+            $empNumber = trim((string) ($dataUser['inputEmpNumber'] ?? ($dataUser['emp_number'] ?? '')));
+            $insert['emp_number'] = $empNumber !== '' ? $empNumber : null;
+        }
+
+        $this->db->transBegin();
+
+        $this->db->table('users')->insert($insert);
+
+        $userId = (int) $this->db->insertID();
+        if ($userId > 0) {
+            $this->syncUserRoles($userId, $roleIds);
+        }
+
+        if (! $this->db->transStatus()) {
+            $this->db->transRollback();
+            return false;
+        }
+
+        return $this->db->transCommit();
     }
 
     /**
      * Updates an existing user.
      *
-     * @param array $dataUser Contains 'userID', 'inputFullname', 'inputUsername', 'inputPassword', and 'inputRole'.
+     * @param array $dataUser Contains 'userID', 'inputFullname', 'inputUsername', 'inputPassword', and 'inputRoles' (or 'inputRole').
      * @return bool True on success, false on failure.
      */
     public function updateUser($dataUser)
     {
+        $userId  = (int) ($dataUser['userID'] ?? 0);
+        $roleIds = $this->normalizeRoleIds($dataUser['inputRoles'] ?? ($dataUser['inputRole'] ?? []));
+        if ($userId <= 0 || $roleIds === []) {
+            return false;
+        }
+
         if (! empty($dataUser['inputPassword'])) {
             $password = password_hash($dataUser['inputPassword'], PASSWORD_DEFAULT);
         } else {
-            $user = $this->db->table('users')->select('password')->where('id', $dataUser['userID'])->get()->getRowArray();
+            $user = $this->db->table('users')->select('password')->where('id', $userId)->get()->getRowArray();
             if ($user === null) {
                 return false;
             }
             $password = $user['password'];
         }
         $update = [
-            'fullname'        => $dataUser['inputFullname'],
-            'username'         => $dataUser['inputUsername'],
-            'password'         => $password,
-            'role'             => $dataUser['inputRole'],
-            'office_id'        => $dataUser['inputOffice'],
-            'updated_at'       => date('Y-m-d H:i:s'),
+            'fullname'   => $dataUser['inputFullname'],
+            'username'   => $dataUser['inputUsername'],
+            'password'   => $password,
+            'role'       => $roleIds[0],
+            'office_id'  => $dataUser['inputOffice'],
+            'updated_at' => date('Y-m-d H:i:s'),
         ];
         if (array_key_exists('profile_photo_path', $dataUser)) {
             $update['profile_photo_path'] = $dataUser['profile_photo_path'];
         }
-        return $this->db->table('users')->update($update, ['id' => $dataUser['userID']]);
+        if ($this->hasUsersEmpNumberColumn() && (array_key_exists('inputEmpNumber', $dataUser) || array_key_exists('emp_number', $dataUser))) {
+            $empNumber = trim((string) ($dataUser['inputEmpNumber'] ?? ($dataUser['emp_number'] ?? '')));
+            $update['emp_number'] = $empNumber !== '' ? $empNumber : null;
+        }
+
+        $this->db->transBegin();
+        $this->db->table('users')->update($update, ['id' => $userId]);
+        $this->syncUserRoles($userId, $roleIds);
+
+        if (! $this->db->transStatus()) {
+            $this->db->transRollback();
+            return false;
+        }
+
+        return $this->db->transCommit();
     }
 
     /**
@@ -545,7 +816,18 @@ class ApplicationModel extends Model
      */
     public function deleteUser($userID)
     {
-        return $this->db->table('users')->delete(['id' => $userID]);
+        $this->db->transBegin();
+        if ($this->hasUserRolesTable()) {
+            $this->db->table('user_roles')->delete(['user_id' => (int) $userID]);
+        }
+        $this->db->table('users')->delete(['id' => (int) $userID]);
+
+        if (! $this->db->transStatus()) {
+            $this->db->transRollback();
+            return false;
+        }
+
+        return $this->db->transCommit();
     }
 
     /**
@@ -578,7 +860,11 @@ class ApplicationModel extends Model
      */
     public function deleteRole($role)
     {
-        if ((int) $role === 1 || $this->db->table('users')->where('role', $role)->countAllResults() > 0) {
+        $roleId = (int) $role;
+        $assignedInUsers = $this->db->table('users')->where('role', $roleId)->countAllResults() > 0;
+        $assignedInPivot = $this->hasUserRolesTable()
+            && $this->db->table('user_roles')->where('role_id', $roleId)->countAllResults() > 0;
+        if ($roleId === 1 || $assignedInUsers || $assignedInPivot) {
             return false;
         }
 
@@ -601,40 +887,53 @@ class ApplicationModel extends Model
      */
     public function checkUserMenuCategoryAccess($dataAccess)
     {
-        return  $this->db->table('user_access')
-            ->where([
-                'role_id' => $dataAccess['roleID'],
-                'menu_category_id' => $dataAccess['menuCategoryID']
-            ])
+        $roleIds = $this->normalizeRoleIds($dataAccess['roleIDs'] ?? ($dataAccess['roleID'] ?? []));
+        if ($roleIds === []) {
+            return 0;
+        }
+
+        return $this->db->table('user_access')
+            ->whereIn('role_id', $roleIds)
+            ->where('menu_category_id', $dataAccess['menuCategoryID'])
             ->countAllResults();
     }
 
     /**
      * Checks if a user has access to a specific menu.
      *
-     * @param array $dataAccess Contains 'roleID' and 'menuID'.
+     * @param array $dataAccess Contains 'roleID' (int|int[]) and 'menuID'.
      * @return int The count of access records.
      */
     public function checkUserAccess($dataAccess)
     {
-        return  $this->db->table('user_access')->where([
-            'role_id' => $dataAccess['roleID'],
-            'menu_id' => $dataAccess['menuID']
-        ])->countAllResults();
+        $roleIds = $this->normalizeRoleIds($dataAccess['roleIDs'] ?? ($dataAccess['roleID'] ?? []));
+        if ($roleIds === []) {
+            return 0;
+        }
+
+        return $this->db->table('user_access')
+            ->whereIn('role_id', $roleIds)
+            ->where('menu_id', $dataAccess['menuID'])
+            ->countAllResults();
     }
 
     /**
      * Checks if a user has access to a specific submenu.
      *
-     * @param array $dataAccess Contains 'roleID' and 'submenuID'.
+     * @param array $dataAccess Contains 'roleID' (int|int[]) and 'submenuID'.
      * @return int The count of access records.
      */
     public function checkUserSubmenuAccess($dataAccess)
     {
-        return  $this->db->table('user_access')->where([
-            'role_id'       => $dataAccess['roleID'],
-            'submenu_id'    => $dataAccess['submenuID']
-        ])->countAllResults();
+        $roleIds = $this->normalizeRoleIds($dataAccess['roleIDs'] ?? ($dataAccess['roleID'] ?? []));
+        if ($roleIds === []) {
+            return 0;
+        }
+
+        return $this->db->table('user_access')
+            ->whereIn('role_id', $roleIds)
+            ->where('submenu_id', $dataAccess['submenuID'])
+            ->countAllResults();
     }
 
     /**

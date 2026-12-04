@@ -597,6 +597,41 @@ class Settings extends BaseController
         }
     }
 
+    private function validateSelectedRoles(): ?array
+    {
+        $rawRoles = $this->request->getPost('inputRoles');
+        if ($rawRoles === null || $rawRoles === []) {
+            $rawRoles = $this->request->getPost('inputRole');
+        }
+
+        $roleIds = $this->ApplicationModel->normalizeRoleIds($rawRoles);
+        if ($roleIds === []) {
+            return null;
+        }
+
+        $validCount = db_connect()->table('user_role')
+            ->whereIn('id', $roleIds)
+            ->countAllResults();
+
+        return $validCount === count($roleIds) ? $roleIds : null;
+    }
+
+    private function validateUserEmployeeNumber(string $empNumber): bool
+    {
+        $empNumber = trim($empNumber);
+        if ($empNumber === '') {
+            return true;
+        }
+
+        $hrModel = new \App\Models\HrSystemModel();
+        if ($hrModel->hasEmployeeSchema() && $hrModel->getEmployee($empNumber) === null) {
+            session()->setFlashdata('notif_error', 'Selected HR System employee was not found.');
+            return false;
+        }
+
+        return true;
+    }
+
     public function createUser()
     {
         $newPassword = $this->request->getPost('inputPassword');
@@ -605,13 +640,22 @@ class Settings extends BaseController
             return redirect()->to(base_url('users'))->withInput();
         }
         if (! $this->validate([
-            'inputFullname' => 'required|max_length[255]',
-            'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username]',
-            'inputPassword' => 'required|min_length[12]|max_length[72]',
-            'inputRole'     => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'inputOffice'   => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+            'inputFullname'  => 'required|max_length[255]',
+            'inputEmpNumber' => 'permit_empty|max_length[50]',
+            'inputUsername'  => 'required|valid_email|max_length[255]|is_unique[users.username]',
+            'inputPassword'  => 'required|min_length[12]|max_length[72]',
+            'inputOffice'    => 'required|is_natural_no_zero|is_not_unique[offices.id]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $empNumber = trim((string) $this->request->getPost('inputEmpNumber'));
+        if (! $this->validateUserEmployeeNumber($empNumber)) {
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $roleIds = $this->validateSelectedRoles();
+        if ($roleIds === null) {
+            session()->setFlashdata('notif_error', 'Choose at least one valid role.');
             return redirect()->to(base_url('users'))->withInput();
         }
         $office = $this->ApplicationModel->getOffice((int) $this->request->getPost('inputOffice'));
@@ -619,7 +663,11 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', 'Choose an active office for this account.');
             return redirect()->to(base_url('users'))->withInput();
         }
-        $createUser = $this->ApplicationModel->createUser($this->request->getPost(null, FILTER_UNSAFE_RAW));
+        $postData = $this->request->getPost(null, FILTER_UNSAFE_RAW);
+        $postData['inputEmpNumber'] = $empNumber;
+        $postData['inputRoles'] = $roleIds;
+        $postData['inputRole'] = $roleIds[0];
+        $createUser = $this->ApplicationModel->createUser($postData);
         if ($createUser) {
             session()->setFlashdata('notif_success', '<b>Successfully added new user</b> ');
             return redirect()->to(base_url('users'));
@@ -631,11 +679,29 @@ class Settings extends BaseController
 
     public function users()
     {
+        $hrModel = new \App\Models\HrSystemModel();
+        $hrEmployees = [];
+        if ($hrModel->hasEmployeeSchema()) {
+            foreach ($hrModel->getEmployees('', 'active') as $employee) {
+                $empNumber = trim((string) ($employee['empNumber'] ?? ''));
+                if ($empNumber === '') {
+                    continue;
+                }
+                $hrEmployees[] = [
+                    'empNumber'  => $empNumber,
+                    'name'       => $this->formatHrEmployeeName($employee),
+                    'position'   => trim((string) ($employee['positionDesc'] ?? '')),
+                    'department' => trim((string) ($employee['department'] ?? '')),
+                ];
+            }
+        }
+
         $data = array_merge($this->data, [
-            'title'     => 'Users Page',
-            'Users'     => $this->ApplicationModel->getUser(),
-            'UserRole'  => $this->ApplicationModel->getUserRole(),
-            'Offices'   => $this->ApplicationModel->getOffices(true),
+            'title'       => 'Users Page',
+            'Users'       => $this->ApplicationModel->getUser(),
+            'UserRole'    => $this->ApplicationModel->getUserRole(),
+            'Offices'     => $this->ApplicationModel->getOffices(true),
+            'HrEmployees' => $hrEmployees,
         ]);
         return view('pages/settings/users', $data);
     }
@@ -675,10 +741,15 @@ class Settings extends BaseController
             'inputFullname' => 'required|max_length[255]',
             'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
             'inputPassword' => 'permit_empty|min_length[12]|max_length[72]',
-            'inputRole' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
             'inputOffice' => 'required|is_natural_no_zero|is_not_unique[offices.id]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validator->getErrors()));
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+
+        $roleIds = $this->validateSelectedRoles();
+        if ($roleIds === null) {
+            session()->setFlashdata('notif_error', 'Choose at least one valid role.');
             return redirect()->to(base_url('users/profile/' . $userID))->withInput();
         }
 
@@ -728,7 +799,8 @@ class Settings extends BaseController
             'inputFullname' => trim((string) $this->request->getPost('inputFullname')),
             'inputUsername' => trim((string) $this->request->getPost('inputUsername')),
             'inputPassword' => (string) ($password ?? ''),
-            'inputRole' => (int) $this->request->getPost('inputRole'),
+            'inputRoles' => $roleIds,
+            'inputRole' => $roleIds[0],
             'inputOffice' => (int) $this->request->getPost('inputOffice'),
         ];
         if ($newPhotoPath !== null) {
@@ -878,14 +950,23 @@ class Settings extends BaseController
             return redirect()->to(base_url('users'))->withInput();
         }
         if (! $this->validate([
-            'userID'        => 'required|is_natural_no_zero|is_not_unique[users.id]',
-            'inputFullname' => 'required|max_length[255]',
-            'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
-            'inputPassword' => 'permit_empty|min_length[12]|max_length[72]',
-            'inputRole'     => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'inputOffice'   => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+            'userID'         => 'required|is_natural_no_zero|is_not_unique[users.id]',
+            'inputFullname'  => 'required|max_length[255]',
+            'inputEmpNumber' => 'permit_empty|max_length[50]',
+            'inputUsername'  => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
+            'inputPassword'  => 'permit_empty|min_length[12]|max_length[72]',
+            'inputOffice'    => 'required|is_natural_no_zero|is_not_unique[offices.id]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $empNumber = trim((string) $this->request->getPost('inputEmpNumber'));
+        if (! $this->validateUserEmployeeNumber($empNumber)) {
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $roleIds = $this->validateSelectedRoles();
+        if ($roleIds === null) {
+            session()->setFlashdata('notif_error', 'Choose at least one valid role.');
             return redirect()->to(base_url('users'))->withInput();
         }
         $office = $this->ApplicationModel->getOffice((int) $this->request->getPost('inputOffice'));
@@ -893,7 +974,11 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', 'Choose an active office for this account.');
             return redirect()->to(base_url('users'))->withInput();
         }
-        $updateUser = $this->ApplicationModel->updateUser($this->request->getPost(null));
+        $postData = $this->request->getPost(null);
+        $postData['inputEmpNumber'] = $empNumber;
+        $postData['inputRoles'] = $roleIds;
+        $postData['inputRole'] = $roleIds[0];
+        $updateUser = $this->ApplicationModel->updateUser($postData);
         if ($updateUser) {
             session()->setFlashdata('notif_success', '<b>Successfully update user data</b> ');
             return redirect()->to(base_url('users'));

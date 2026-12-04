@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Models\ApplicationModel;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -10,16 +11,16 @@ class HrSystemPermission implements FilterInterface
 {
     public function before(RequestInterface $request, $arguments = null)
     {
-        $roleId = (int) session()->get('role');
+        $roleIds = ApplicationModel::resolveSessionRoleIds();
         $permission = (string) ($arguments[0] ?? '');
-        if ($roleId < 1 || $permission === '') {
+        if ($roleIds === [] || $permission === '') {
             return $this->denied();
         }
 
         try {
             $allowed = db_connect()->table('hr_system_role_permissions rp')
                 ->join('hr_system_permissions p', 'p.id = rp.permission_id')
-                ->where('rp.role_id', $roleId)
+                ->whereIn('rp.role_id', $roleIds)
                 ->where('p.permission_code', $permission)
                 ->countAllResults() > 0;
         } catch (\Throwable) {

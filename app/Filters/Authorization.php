@@ -45,8 +45,9 @@ class Authorization implements FilterInterface
                 return service('response')->setStatusCode(404)->setBody(view('errors/html/error_404', ['message' => 'Page not found.']));
             }
 
+            $roleIds = ApplicationModel::resolveSessionRoleIds();
             $dataAccess = [
-                'roleID' => session()->get('role'),
+                'roleID' => $roleIds,
                 'menuID' => $menu['id'],
             ];
             if (! $this->ApplicationModel->checkUserAccess($dataAccess)) {
@@ -57,7 +58,7 @@ class Authorization implements FilterInterface
             if ($subsegment !== null && $subsegment !== '') {
                 $submenu = $this->ApplicationModel->getSubmenuByUrl((int) $menu['id'], $subsegment);
                 if ($submenu !== null && ! $this->ApplicationModel->checkUserSubmenuAccess([
-                    'roleID'    => session()->get('role'),
+                    'roleID'    => $roleIds,
                     'submenuID' => $submenu['id'],
                 ])) {
                     return redirect()->to(base_url('blocked'));

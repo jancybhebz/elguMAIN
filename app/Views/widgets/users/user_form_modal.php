@@ -22,13 +22,15 @@
                         <input type="password" class="form-control" name="inputPassword" id="inputPassword" required>
                     </div>
                     <div class="mb-3">
-                        <label for="inputRole" class="col-form-label">Role:</label>
-                        <select name="inputRole" id="inputRole" class="form-control" required>
-                            <option value="">-- Choose User Role --</option>
+                        <label class="col-form-label">Roles:</label>
+                        <div class="border rounded p-2" style="max-height: 180px; overflow-y: auto;">
                             <?php foreach ($UserRole as $userRole) : ?>
-                                <option value="<?= $userRole['id']; ?>"><?= $userRole['role_name']; ?></option>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="inputRoles[]" value="<?= esc($userRole['id'], 'attr'); ?>" id="modalRole_<?= esc($userRole['id'], 'attr'); ?>">
+                                    <label class="form-check-label" for="modalRole_<?= esc($userRole['id'], 'attr'); ?>"><?= esc($userRole['role_name']); ?></label>
+                                </div>
                             <?php endforeach; ?>
-                        </select>
+                        </div>
                     </div>
 
                 </div>

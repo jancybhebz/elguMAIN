@@ -5,7 +5,8 @@ $user = is_array($user ?? null) ? $user : [];
 $SystemPreferences = is_array($SystemPreferences ?? null) ? $SystemPreferences : [];
 $segment = trim((string) ($segment ?? ''), '/');
 $subsegment = trim((string) ($subsegment ?? ''), '/');
-$sidebarRole = (int) ($user['role'] ?? session()->get('role') ?? 0);
+$sidebarRoles = $user['role_ids'] ?? (session()->get('roles') ?? (int) ($user['role'] ?? session()->get('role') ?? 0));
+$hasSidebarRole = is_array($sidebarRoles) ? $sidebarRoles !== [] : (int) $sidebarRoles > 0;
 ?>
 <nav id="sidebar" class="sidebar js-sidebar admin-sidebar" aria-label="Main navigation">
     <div class="sidebar-content js-simplebar">
@@ -16,7 +17,7 @@ $sidebarRole = (int) ($user['role'] ?? session()->get('role') ?? 0);
         <ul class="sidebar-nav">
             <?php foreach ($MenuCategory as $mCategory) :
                 $categoryId = (int) ($mCategory['menuCategoryID'] ?? $mCategory['id'] ?? 0);
-                $Menu = ($categoryId > 0 && $sidebarRole > 0) ? getMenu($categoryId, $sidebarRole) : [];
+                $Menu = ($categoryId > 0 && $hasSidebarRole) ? getMenu($categoryId, $sidebarRoles) : [];
                 if ($Menu === []) {
                     continue;
                 }
@@ -29,7 +30,7 @@ $sidebarRole = (int) ($user['role'] ?? session()->get('role') ?? 0);
                     $menuUrl = trim((string) ($menu['url'] ?? ''), '/');
                     $icon = normalizeFeatherIcon($menu['icon'] ?? '');
                     $isParentActive = ($segment !== '' && $segment === $menuUrl);
-                    $SubMenu = ((int) ($menu['parent'] ?? 0) === 1 && $menuId > 0) ? getSubMenu($menuId, $sidebarRole) : [];
+                    $SubMenu = ((int) ($menu['parent'] ?? 0) === 1 && $menuId > 0 && $hasSidebarRole) ? getSubMenu($menuId, $sidebarRoles) : [];
 
                     if ($SubMenu === []) :
                 ?>

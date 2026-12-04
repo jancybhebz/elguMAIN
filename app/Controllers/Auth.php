@@ -45,6 +45,7 @@ class Auth extends BaseController
             'userID'      => (int) $user['userID'],
             'username'    => $user['username'],
             'role'        => (int) $user['role'],
+            'roles'       => $user['role_ids'] ?? [(int) $user['role']],
             'isLoggedIn'  => true,
         ]);
 
@@ -159,6 +160,7 @@ class Auth extends BaseController
             'userID'      => (int) $user['userID'],
             'username'    => $user['username'],
             'role'        => (int) $user['role'],
+            'roles'       => $user['role_ids'] ?? [(int) $user['role']],
             'isLoggedIn'  => true,
             'auth_method' => 'sso',
             'sso_name_id' => $assertion['nameId'],
