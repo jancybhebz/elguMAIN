@@ -39,7 +39,7 @@ class PpmpItemModel extends Model
         'ppmp_id'             => 'required|is_natural_no_zero',
         'project_description' => 'required|string',
         'project_type'        => 'required|in_list[Goods,Infrastructure,Consulting Services]',
-        'quantity_size'       => 'required|max_length[255]',
+        'quantity_size'       => 'required|string',
         'procurement_mode'    => 'required|max_length[100]',
         'pre_proc_conference' => 'permit_empty|in_list[0,1]',
         'start_procurement'   => 'required|regex_match[/^(0[1-9]|1[0-2])\/\d{4}$/]',

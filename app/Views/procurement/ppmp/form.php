@@ -136,7 +136,7 @@ $actionUrl          = $isEdit ? base_url('procurement/ppmp/' . (int) $ppmp['id']
                                         </select>
                                     </td>
                                     <td>
-                                        <input type="text" class="form-control form-control-sm" name="items[<?= $idx; ?>][quantity_size]" value="<?= esc((string) ($item['quantity_size'] ?? ''), 'attr'); ?>" required placeholder="e.g. 50 units">
+                                        <textarea class="form-control form-control-sm" name="items[<?= $idx; ?>][quantity_size]" rows="2" required placeholder="e.g. 50 units"><?= esc((string) ($item['quantity_size'] ?? '')); ?></textarea>
                                     </td>
                                     <td>
                                         <select class="form-select form-select-sm" name="items[<?= $idx; ?>][procurement_mode]" required>
@@ -701,7 +701,7 @@ $actionUrl          = $isEdit ? base_url('procurement/ppmp/' . (int) $ppmp['id']
             const row = templateRow.cloneNode(true);
             row.querySelector('textarea[name*="[project_description]"]').value = item.project_description || '';
             ensureSelectOption(row.querySelector('select[name*="[project_type]"]'), item.project_type || 'Goods');
-            row.querySelector('input[name*="[quantity_size]"]').value = item.quantity_size || '';
+            row.querySelector('textarea[name*="[quantity_size]"]').value = item.quantity_size || '';
             ensureSelectOption(row.querySelector('select[name*="[procurement_mode]"]'), item.procurement_mode || 'Competitive Bidding');
             row.querySelector('input[name*="[pre_proc_conference]"]').checked = !!item.pre_proc_conference;
             row.querySelector('input[name*="[start_procurement]"]').value = item.start_procurement || '';

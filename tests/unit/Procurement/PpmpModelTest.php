@@ -28,7 +28,7 @@ class PpmpModelTest extends CIUnitTestCase
             'ppmp_id'             => 1,
             'project_description' => 'Procurement of Office Supplies',
             'project_type'        => 'Goods',
-            'quantity_size'       => '100 reams',
+            'quantity_size'       => str_repeat('Book Paper A4, ', 30), // > 255 chars
             'procurement_mode'    => 'Small Value Procurement',
             'pre_proc_conference' => 0,
             'start_procurement'   => '02/2026',
