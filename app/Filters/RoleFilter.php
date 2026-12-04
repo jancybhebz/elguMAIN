@@ -49,7 +49,71 @@ class RoleFilter implements FilterInterface
             }
         }
 
+        if ($this->hasProcurementModulePermission($roleIds, $request)) {
+            return;
+        }
+
         return $this->denied();
+    }
+
+    private function hasProcurementModulePermission(array $roleIds, RequestInterface $request): bool
+    {
+        try {
+            $db = db_connect();
+            if (! $db->tableExists('procurement_role_permissions') || ! $db->tableExists('procurement_permissions')) {
+                return false;
+            }
+
+            $codes = array_column(
+                $db->table('procurement_role_permissions rp')
+                    ->select('p.permission_code')
+                    ->join('procurement_permissions p', 'p.id = rp.permission_id')
+                    ->whereIn('rp.role_id', $roleIds)
+                    ->get()
+                    ->getResultArray(),
+                'permission_code'
+            );
+
+            if ($codes === []) {
+                return false;
+            }
+
+            $path = trim($request->getUri()->getPath(), '/');
+            if (str_contains($path, 'procurement/preferences')) {
+                return in_array('preferences.manage', $codes, true);
+            }
+            if (str_contains($path, 'procurement/app/consolidate')) {
+                return in_array('app.manage', $codes, true);
+            }
+            if (str_contains($path, 'procurement/app')) {
+                return in_array('app.view', $codes, true) || in_array('app.manage', $codes, true);
+            }
+            if (str_contains($path, 'verify-budget')) {
+                return in_array('ppmp.budget_verify', $codes, true);
+            }
+            if (str_contains($path, '/approve')) {
+                return in_array('ppmp.approve', $codes, true);
+            }
+            if (str_contains($path, '/return')) {
+                return in_array('ppmp.return', $codes, true);
+            }
+            if (str_contains($path, 'clone-revision')) {
+                return in_array('ppmp.revise', $codes, true);
+            }
+            if (str_contains($path, '/submit')) {
+                return in_array('ppmp.submit', $codes, true);
+            }
+            if (str_contains($path, 'export-excel') || str_contains($path, 'export-pdf')) {
+                return in_array('ppmp.export', $codes, true);
+            }
+            if (preg_match('~procurement/ppmp/(?:create|store|\d+/edit|\d+/update|import-preview|market-scoping/create)~', $path) === 1) {
+                return in_array('ppmp.manage', $codes, true);
+            }
+
+            return in_array('ppmp.view', $codes, true) || in_array('ppmp.manage', $codes, true);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
