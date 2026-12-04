@@ -3,7 +3,7 @@
 namespace Tests\Unit\SocialWelfare;
 
 use CodeIgniter\Test\CIUnitTestCase;
-use Modules\SocialWelfare\Models\BeneficiaryModel;
+use App\Models\SocialWelfare\BeneficiaryModel;
 
 class BeneficiaryDeduplicationTest extends CIUnitTestCase
 {

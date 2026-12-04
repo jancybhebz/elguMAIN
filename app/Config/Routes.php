@@ -438,5 +438,56 @@ $routes->group('procurement/preferences', ['filter' => 'roleFilter:bac_secretari
     $routes->post('upload-template', 'Procurement\PreferencesController::uploadTemplate');
 });
 
+$routes->get('social-welfare', 'SocialWelfare\Dashboard::index', ['filter' => 'swPermission:sw.dashboard.view']);
+$routes->group('social-welfare', static function ($routes) {
+    $routes->get('dashboard', 'SocialWelfare\Dashboard::index', ['filter' => 'swPermission:sw.dashboard.view']);
+
+    // Beneficiaries, Household Members & Document Vault
+    $routes->get('beneficiaries', 'SocialWelfare\Beneficiaries::index', ['filter' => 'swPermission:sw.beneficiaries.view']);
+    $routes->get('beneficiaries/(:num)', 'SocialWelfare\Beneficiaries::show/$1', ['filter' => 'swPermission:sw.beneficiaries.view']);
+    $routes->post('beneficiaries/check-duplicate', 'SocialWelfare\Beneficiaries::checkDuplicate', ['filter' => 'swPermission:sw.beneficiaries.view']);
+    $routes->post('beneficiaries/save', 'SocialWelfare\Beneficiaries::save', ['filter' => 'swPermission:sw.beneficiaries.manage']);
+    $routes->post('beneficiaries/(:num)/household-members', 'SocialWelfare\Beneficiaries::saveHouseholdMember/$1', ['filter' => 'swPermission:sw.beneficiaries.manage']);
+    $routes->post('household-members/(:num)/delete', 'SocialWelfare\Beneficiaries::deleteHouseholdMember/$1', ['filter' => 'swPermission:sw.beneficiaries.manage']);
+    $routes->get('cims-search', 'SocialWelfare\Beneficiaries::searchCimsCitizens', ['filter' => 'swPermission:sw.beneficiaries.view']);
+
+    $routes->post('documents/upload', 'SocialWelfare\Documents::upload', ['filter' => 'swPermission:sw.documents.manage']);
+    $routes->get('documents/(:num)/download', 'SocialWelfare\Documents::download/$1', ['filter' => 'swPermission:sw.documents.view']);
+    $routes->post('documents/(:num)/delete', 'SocialWelfare\Documents::delete/$1', ['filter' => 'swPermission:sw.documents.manage']);
+
+    // Financial Assistance Workflows & Fund Allocations
+    $routes->get('assistance', 'SocialWelfare\Assistance::index', ['filter' => 'swPermission:sw.assistance.view']);
+    $routes->get('assistance/(:num)', 'SocialWelfare\Assistance::show/$1', ['filter' => 'swPermission:sw.assistance.view']);
+    $routes->post('assistance/save', 'SocialWelfare\Assistance::save', ['filter' => 'swPermission:sw.assistance.intake']);
+    $routes->post('assistance/(:num)/transition', 'SocialWelfare\Assistance::transition/$1', ['filter' => 'swPermission:sw.assistance.view']);
+    $routes->post('fund-allocations/save', 'SocialWelfare\Assistance::saveFundAllocation', ['filter' => 'swPermission:sw.funds.manage']);
+
+    // Confidential Case Management
+    $routes->get('cases', 'SocialWelfare\Cases::index', ['filter' => 'swPermission:sw.cases.view']);
+    $routes->get('cases/(:num)', 'SocialWelfare\Cases::show/$1', ['filter' => 'swPermission:sw.cases.view']);
+    $routes->post('cases/save', 'SocialWelfare\Cases::save', ['filter' => 'swPermission:sw.cases.manage']);
+    $routes->post('cases/(:num)/logs', 'SocialWelfare\Cases::addLog/$1', ['filter' => 'swPermission:sw.cases.manage']);
+    $routes->post('cases/(:num)/referrals', 'SocialWelfare\Cases::saveReferral/$1', ['filter' => 'swPermission:sw.cases.manage']);
+    $routes->get('referrals/(:num)/print', 'SocialWelfare\Reports::referralLetter/$1', ['filter' => 'swPermission:sw.cases.view']);
+
+    // LGU / DSWD / COA Compliance Reports & Exports
+    $routes->get('reports', 'SocialWelfare\Reports::index', ['filter' => 'swPermission:sw.reports.view']);
+    $routes->get('reports/gis/(:num)', 'SocialWelfare\Reports::gis/$1', ['filter' => 'swPermission:sw.assistance.view']);
+    $routes->get('reports/ce/(:num)', 'SocialWelfare\Reports::certificateOfEligibility/$1', ['filter' => 'swPermission:sw.assistance.view']);
+    $routes->get('reports/scsr/(:num)', 'SocialWelfare\Reports::scsr/$1', ['filter' => 'swPermission:sw.assistance.view']);
+    $routes->get('reports/payroll', 'SocialWelfare\Reports::payroll', ['filter' => 'swPermission:sw.reports.view']);
+    $routes->get('reports/liquidation', 'SocialWelfare\Reports::liquidation', ['filter' => 'swPermission:sw.reports.view']);
+    $routes->get('reports/demographics.xlsx', 'SocialWelfare\Reports::exportDemographics', ['filter' => 'swPermission:sw.reports.view']);
+
+    // Signatories & Module Permissions
+    $routes->get('signatories', 'SocialWelfare\Signatories::index', ['filter' => 'swPermission:sw.signatories.manage']);
+    $routes->post('signatories/save', 'SocialWelfare\Signatories::save', ['filter' => 'swPermission:sw.signatories.manage']);
+    $routes->get('permissions', 'SocialWelfare\Permissions::index', ['filter' => 'swPermission:sw.permissions.manage']);
+    $routes->post('permissions', 'SocialWelfare\Permissions::save', ['filter' => 'swPermission:sw.permissions.manage']);
+
+    // Public QR Verification (exempt from login/auth filters)
+    $routes->get('verify/(:segment)/(:segment)', 'SocialWelfare\Verify::check/$1/$2');
+});
+
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

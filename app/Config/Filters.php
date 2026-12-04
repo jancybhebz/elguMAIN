@@ -19,7 +19,7 @@ use App\Filters\TreasuryPermission;
 use App\Filters\TdmsPermission;
 use App\Filters\ImsPermission;
 use App\Filters\RoleFilter;
-use Modules\SocialWelfare\Filters\SocialWelfarePermission;
+use App\Filters\SocialWelfarePermission;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;

@@ -3,8 +3,8 @@
 namespace Tests\Unit\SocialWelfare;
 
 use CodeIgniter\Test\CIUnitTestCase;
-use Modules\SocialWelfare\Services\ComplianceReportService;
-use Modules\SocialWelfare\Services\EncryptionService;
+use App\Services\SocialWelfare\ComplianceReportService;
+use App\Services\SocialWelfare\EncryptionService;
 
 class ComplianceReportAndEncryptionTest extends CIUnitTestCase
 {

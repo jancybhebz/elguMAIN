@@ -4,10 +4,10 @@ namespace Tests\Unit\SocialWelfare;
 
 use CodeIgniter\Test\CIUnitTestCase;
 use InvalidArgumentException;
-use Modules\SocialWelfare\Models\AssistanceRequestModel;
-use Modules\SocialWelfare\Models\AuditLogModel;
-use Modules\SocialWelfare\Models\FundAllocationModel;
-use Modules\SocialWelfare\Services\WorkflowEngine;
+use App\Models\SocialWelfare\AssistanceRequestModel;
+use App\Models\SocialWelfare\AuditLogModel;
+use App\Models\SocialWelfare\FundAllocationModel;
+use App\Services\SocialWelfare\WorkflowEngine;
 use RuntimeException;
 
 class WorkflowEngineTest extends CIUnitTestCase
