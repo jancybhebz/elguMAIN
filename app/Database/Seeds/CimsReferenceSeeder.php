@@ -125,12 +125,12 @@ class CimsReferenceSeeder extends Seeder
             $hasAdministratorRole = $this->db->table('user_role')->where('id', 1)->countAllResults() > 0;
             foreach ([
                 'dashboard' => 'Dashboard', 'citizens' => 'Citizen Registry', 'households' => 'Households',
-                'classifications' => 'Classifications', 'permissions' => 'Role Permissions', 'audit' => 'Audit Log',
                 'verification' => 'Verification Queue', 'documents' => 'Supporting Documents', 'duplicates' => 'Duplicate Review',
                 'merges' => 'Merge Review', 'relationship-review' => 'Relationship Review',
                 'certificates' => 'Certificates', 'appointments' => 'Appointments', 'notifications' => 'Notifications',
                 'portal-links' => 'Portal Links', 'portal-requests' => 'Portal Requests',
                 'imports' => 'Citizen Imports', 'cbms' => 'CBMS Rounds', 'mapping' => 'Household Mapping', 'reports' => 'Reports',
+                'preferences' => 'Preferences',
             ] as $url => $title) {
                 $submenu = $this->db->table('user_submenu')->where(['menu' => $menuId, 'url' => $url])->get()->getRowArray();
                 if ($submenu === null) {
@@ -204,7 +204,7 @@ class CimsReferenceSeeder extends Seeder
 
     private function removeRetiredSubmenus(int $menuId): void
     {
-        $retired = ['surveys', 'assistance', 'assistance/mine', 'integrations'];
+        $retired = ['surveys', 'assistance', 'assistance/mine', 'integrations', 'classifications', 'permissions', 'audit'];
         $query = $this->db->table('user_submenu')->select('id')->where('menu', $menuId)->whereIn('url', $retired)->get();
         $ids = array_map('intval', array_column($query->getResultArray(), 'id'));
         if ($ids === []) return;

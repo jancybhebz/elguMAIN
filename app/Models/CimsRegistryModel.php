@@ -165,6 +165,25 @@ class CimsRegistryModel
             ->orderBy('g.name')->orderBy('x.name')->get()->getResultArray();
     }
 
+    public function allClassificationGroups(): array
+    {
+        return $this->db->table('cims_classification_groups')
+            ->orderBy('name')
+            ->get()
+            ->getResultArray();
+    }
+
+    public function allClassifications(): array
+    {
+        return $this->db->table('cims_classifications x')
+            ->select('x.id, x.group_id, x.code, x.name, x.active, g.name AS group_name, g.active AS group_active')
+            ->join('cims_classification_groups g', 'g.id = x.group_id')
+            ->orderBy('g.name')
+            ->orderBy('x.name')
+            ->get()
+            ->getResultArray();
+    }
+
     public function rolesWithPermissions(): array
     {
         return $this->db->table('user_role')->orderBy('role_name')->get()->getResultArray();

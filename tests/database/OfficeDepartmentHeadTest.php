@@ -2,6 +2,7 @@
 
 use App\Database\Migrations\AddDepartmentHeadToOffices;
 use App\Database\Migrations\AddOfficesAndUserOffice;
+use App\Database\Migrations\AddResponsibilityCenterCodeToOffices;
 use App\Database\Migrations\UserManagement;
 use App\Models\ApplicationModel;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -17,6 +18,7 @@ final class OfficeDepartmentHeadTest extends CIUnitTestCase
         require_once APPPATH . 'Database/Migrations/2025-06-15-114014_UserManagement.php';
         require_once APPPATH . 'Database/Migrations/2026-11-22-000003_AddOfficesAndUserOffice.php';
         require_once APPPATH . 'Database/Migrations/2026-12-04-000038_AddDepartmentHeadToOffices.php';
+        require_once APPPATH . 'Database/Migrations/2026-12-04-000039_AddResponsibilityCenterCodeToOffices.php';
 
         $this->testDb = db_connect('tests');
         foreach (['user_access', 'user_submenu', 'user_menu', 'user_menu_category', 'users', 'user_role', 'offices'] as $table) {
@@ -26,6 +28,7 @@ final class OfficeDepartmentHeadTest extends CIUnitTestCase
         (new UserManagement(\Config\Database::forge('tests')))->up();
         (new AddOfficesAndUserOffice(\Config\Database::forge('tests')))->up();
         (new AddDepartmentHeadToOffices(\Config\Database::forge('tests')))->up();
+        (new AddResponsibilityCenterCodeToOffices(\Config\Database::forge('tests')))->up();
     }
 
     protected function tearDown(): void
@@ -42,9 +45,10 @@ final class OfficeDepartmentHeadTest extends CIUnitTestCase
         $this->setPrivateProperty($model, 'db', $this->testDb);
 
         $created = $model->createOffice([
-            'officeName'     => 'Municipal Engineering Office',
-            'departmentHead' => 'EMP-001',
-            'officeStatus'   => 'active',
+            'officeName'               => 'Municipal Engineering Office',
+            'responsibilityCenterCode' => 'RC-8751',
+            'departmentHead'           => 'EMP-001',
+            'officeStatus'             => 'active',
         ]);
         $this->assertTrue($created);
 
@@ -58,18 +62,21 @@ final class OfficeDepartmentHeadTest extends CIUnitTestCase
         }
 
         $this->assertNotNull($createdOffice);
+        $this->assertSame('RC-8751', $createdOffice['responsibility_center_code']);
         $this->assertSame('EMP-001', $createdOffice['department_head_emp_number']);
 
         $updated = $model->updateOffice([
-            'officeID'       => (int) $createdOffice['id'],
-            'officeName'     => 'Municipal Engineering Office',
-            'departmentHead' => '',
-            'officeStatus'   => 'inactive',
+            'officeID'                 => (int) $createdOffice['id'],
+            'officeName'               => 'Municipal Engineering Office',
+            'responsibilityCenterCode' => '',
+            'departmentHead'           => '',
+            'officeStatus'             => 'inactive',
         ]);
         $this->assertTrue($updated);
 
         $reloaded = $model->getOffice((int) $createdOffice['id']);
         $this->assertNotNull($reloaded);
+        $this->assertNull($reloaded['responsibility_center_code']);
         $this->assertNull($reloaded['department_head_emp_number']);
         $this->assertSame('inactive', $reloaded['status']);
     }

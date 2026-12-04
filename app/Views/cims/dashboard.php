@@ -18,6 +18,11 @@ $statCards = [
             <h1 class="app-header__title">Dashboard</h1>
         </div>
         <div class="app-header__actions">
+            <?php if (! empty($canViewPreferences)): ?>
+                <a class="btn btn-outline-secondary" href="<?= base_url('cims/preferences'); ?>">
+                    <i data-feather="sliders" aria-hidden="true"></i><span>Preferences</span>
+                </a>
+            <?php endif; ?>
             <a class="btn btn-outline-primary" href="<?= base_url('cims/households'); ?>">
                 <i data-feather="home" aria-hidden="true"></i>
                 <span>Households</span>

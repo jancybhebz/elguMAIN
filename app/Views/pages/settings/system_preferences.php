@@ -50,16 +50,17 @@
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle data-table" id="officesTable" width="100%">
-                <thead><tr><th>Office</th><th>Department Head</th><th>Status</th><th>Accounts</th><th class="actions-column">Actions</th></tr></thead>
+                <thead><tr><th>Office</th><th>Responsibility Center Code</th><th>Department Head</th><th>Status</th><th>Accounts</th><th class="actions-column">Actions</th></tr></thead>
                 <tbody>
                     <?php foreach ($Offices as $office) : ?>
                         <tr>
                             <td><?= esc($office['office_name']); ?></td>
+                            <td><?= esc(! empty($office['responsibility_center_code']) ? $office['responsibility_center_code'] : '—'); ?></td>
                             <td><?= esc(! empty($office['department_head_name']) ? $office['department_head_name'] : '—'); ?></td>
                             <td><?= esc(ucfirst($office['status'])); ?></td>
                             <td><?= esc($office['account_count'] ?? ''); ?></td>
                             <td class="text-nowrap">
-                                <button type="button" class="btn btn-outline-primary btn-sm edit-office" data-bs-toggle="modal" data-bs-target="#officeModal" data-id="<?= esc($office['id']); ?>" data-name="<?= esc($office['office_name'], 'attr'); ?>" data-department-head="<?= esc($office['department_head_emp_number'] ?? '', 'attr'); ?>" data-department-head-name="<?= esc($office['department_head_name'] ?? '', 'attr'); ?>" data-status="<?= esc($office['status'], 'attr'); ?>">Edit</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm edit-office" data-bs-toggle="modal" data-bs-target="#officeModal" data-id="<?= esc($office['id']); ?>" data-name="<?= esc($office['office_name'], 'attr'); ?>" data-responsibility-center-code="<?= esc($office['responsibility_center_code'] ?? '', 'attr'); ?>" data-department-head="<?= esc($office['department_head_emp_number'] ?? '', 'attr'); ?>" data-department-head-name="<?= esc($office['department_head_name'] ?? '', 'attr'); ?>" data-status="<?= esc($office['status'], 'attr'); ?>">Edit</button>
                                 <form action="<?= base_url('system-preferences/offices/delete/' . $office['id']); ?>" method="post" class="d-inline" data-confirm="Delete this office? Accounts assigned to it must be reassigned first.">
                                     <?= csrf_field(); ?>
                                     <input type="hidden" name="_method" value="DELETE"><button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
@@ -328,6 +329,7 @@
             <div class="modal-body">
                 <input type="hidden" name="officeID" id="officeID">
                 <div class="mb-3"><label for="officeName" class="form-label">Office name</label><input class="form-control" type="text" id="officeName" name="officeName" maxlength="150" required></div>
+                <div class="mb-3"><label for="responsibilityCenterCode" class="form-label">Responsibility Center Code</label><input class="form-control" type="text" id="responsibilityCenterCode" name="responsibilityCenterCode" maxlength="50"></div>
                 <div class="mb-3">
                     <label for="departmentHead" class="form-label">Department Head</label>
                     <select class="form-select" id="departmentHead" name="departmentHead">
@@ -384,6 +386,7 @@ $(function () {
     $('#addOfficeButton').on('click', function () {
         $('#officeForm').attr('action', '<?= base_url('system-preferences/offices/create'); ?>')[0].reset();
         $('#departmentHead option.temp-department-head').remove();
+        $('#responsibilityCenterCode').val('');
         $('#departmentHead').val('');
         $('#officeID').val('');
         $('#officeModalTitle').text('Add office');
@@ -399,6 +402,7 @@ $(function () {
         $('#officeSubmit').text('Save changes');
         $('#officeID').val(office.id);
         $('#officeName').val(office.name);
+        $('#responsibilityCenterCode').val($button.attr('data-responsibility-center-code') || '');
         $('#departmentHead option.temp-department-head').remove();
         if (headEmpNumber !== '' && $('#departmentHead option').filter(function () { return this.value === headEmpNumber; }).length === 0) {
             $('<option>', { value: headEmpNumber, text: headName, class: 'temp-department-head' }).appendTo('#departmentHead');

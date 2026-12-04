@@ -250,6 +250,17 @@ $routes->group('cims', static function ($routes) {
     $routes->get('permissions', 'CimsAdminController::permissions', ['filter' => 'cimsPermission:cims.permissions.manage']);
     $routes->post('permissions', 'CimsAdminController::saveRolePermissions', ['filter' => 'cimsPermission:cims.permissions.manage']);
     $routes->get('audit', 'CimsAdminController::audit', ['filter' => 'cimsPermission:cims.audit.view']);
+    $routes->get('preferences', 'CimsPreferencesController::index', ['filter' => 'cimsEnabled']);
+    $routes->post('preferences/settings', 'CimsPreferencesController::saveSettings', ['filter' => 'cimsPermission:cims.permissions.manage']);
+    $routes->post('preferences/classification-groups', 'CimsPreferencesController::saveClassificationGroup', ['filter' => 'cimsPermission:cims.classifications.manage']);
+    $routes->post('preferences/classification-groups/(:num)/toggle', 'CimsPreferencesController::toggleClassificationGroup/$1', ['filter' => 'cimsPermission:cims.classifications.manage']);
+    $routes->post('preferences/classifications', 'CimsPreferencesController::saveClassification', ['filter' => 'cimsPermission:cims.classifications.manage']);
+    $routes->post('preferences/classifications/(:num)/toggle', 'CimsPreferencesController::toggleClassification/$1', ['filter' => 'cimsPermission:cims.classifications.manage']);
+    $routes->post('preferences/certificate-types', 'CimsPreferencesController::saveCertificateType', ['filter' => 'cimsPermission:cims.certificates.manage']);
+    $routes->post('preferences/certificate-types/(:num)/toggle', 'CimsPreferencesController::toggleCertificateType/$1', ['filter' => 'cimsPermission:cims.certificates.activate']);
+    $routes->post('preferences/appointment-services', 'CimsPreferencesController::saveAppointmentService', ['filter' => 'cimsPermission:cims.appointments.configure']);
+    $routes->post('preferences/appointment-services/(:num)/toggle', 'CimsPreferencesController::toggleAppointmentService/$1', ['filter' => 'cimsPermission:cims.appointments.configure']);
+    $routes->post('preferences/permissions', 'CimsPreferencesController::saveRolePermissions', ['filter' => 'cimsPermission:cims.permissions.manage']);
     $routes->get('imports', 'CimsRegistryToolsController::imports', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->post('imports', 'CimsRegistryToolsController::stageImport', ['filter' => 'cimsPermission:cims.imports.manage']);
     $routes->post('imports/sync-modules', 'CimsRegistryToolsController::syncModules', ['filter' => 'cimsPermission:cims.imports.manage']);

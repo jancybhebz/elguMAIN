@@ -40,6 +40,7 @@ if (is_array($credential)) {
 
 $birthDate = trim((string) ($citizen['birth_date'] ?? ''));
 $barangay = trim((string) ($citizen['barangay_name'] ?? $citizen['barangay'] ?? ''));
+$cimsSettings = (new \App\Models\CimsSettingsModel())->getAll();
 $tokens = [
     'citizen_name' => $fullName,
     'cid' => (string) ($citizen['cid'] ?? ''),
@@ -50,8 +51,8 @@ $tokens = [
     'expiry_date' => $expiryDate,
     'qr_data_uri' => $qrDataUri,
     'photo_data_uri' => $photo,
-    'notice' => 'This is not a PhilSys National ID. Validate through authorized municipal channels.',
-    'system_name' => (string) ($systemName ?? 'Municipal Government of Paete'),
+    'notice' => (string) ($cimsSettings['id_card_notice'] ?: 'This is not a PhilSys National ID. Validate through authorized municipal channels.'),
+    'system_name' => (string) ($cimsSettings['id_card_authority'] ?: ($systemName ?? 'Municipal Government of Paete')),
 ];
 $rendered = (new \App\Services\TemplateDesignerService())->render('cims.citizen-id', $tokens);
 ?>

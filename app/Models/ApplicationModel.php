@@ -283,9 +283,11 @@ class ApplicationModel extends Model
     public function createOffice(array $data): bool
     {
         $departmentHead = trim((string) ($data['departmentHead'] ?? ''));
+        $responsibilityCenterCode = trim((string) ($data['responsibilityCenterCode'] ?? ''));
 
         return $this->db->table('offices')->insert([
             'office_name'                => trim($data['officeName']),
+            'responsibility_center_code' => $responsibilityCenterCode !== '' ? $responsibilityCenterCode : null,
             'department_head_emp_number' => $departmentHead !== '' ? $departmentHead : null,
             'status'                     => $data['officeStatus'],
             'created_at'                 => date('Y-m-d H:i:s'),
@@ -296,9 +298,11 @@ class ApplicationModel extends Model
     public function updateOffice(array $data): bool
     {
         $departmentHead = trim((string) ($data['departmentHead'] ?? ''));
+        $responsibilityCenterCode = trim((string) ($data['responsibilityCenterCode'] ?? ''));
 
         return $this->db->table('offices')->where('id', $data['officeID'])->update([
             'office_name'                => trim($data['officeName']),
+            'responsibility_center_code' => $responsibilityCenterCode !== '' ? $responsibilityCenterCode : null,
             'department_head_emp_number' => $departmentHead !== '' ? $departmentHead : null,
             'status'                     => $data['officeStatus'],
             'updated_at'                 => date('Y-m-d H:i:s'),

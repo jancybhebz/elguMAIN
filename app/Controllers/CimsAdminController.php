@@ -34,6 +34,11 @@ class CimsAdminController extends BaseController
             'canReviewPortal' => $this->hasPermission('cims.portal.links.review') || $this->hasPermission('cims.portal.requests.review'),
             'canViewMapping' => $this->hasPermission('cims.gis.view'),
             'canViewReports' => $this->hasPermission('cims.reports.view'),
+            'canViewPreferences' => $this->hasPermission('cims.classifications.view')
+                || $this->hasPermission('cims.permissions.manage')
+                || $this->hasPermission('cims.audit.view')
+                || $this->hasPermission('cims.certificates.manage')
+                || $this->hasPermission('cims.appointments.configure'),
         ]));
     }
 
@@ -261,10 +266,7 @@ class CimsAdminController extends BaseController
 
     public function classifications()
     {
-        return view('cims/classifications', array_merge($this->data, [
-            'title' => 'Classifications', 'groups' => $this->db()->table('cims_classification_groups')->where('active', 1)->orderBy('name')->get()->getResultArray(),
-            'classifications' => $this->registry->classifications(),
-        ]));
+        return redirect()->to(base_url('cims/preferences?tab=classifications'));
     }
 
     public function createClassification()
@@ -275,7 +277,7 @@ class CimsAdminController extends BaseController
         } catch (Throwable $exception) {
             $this->session->setFlashdata('notif_error', $exception->getMessage());
         }
-        return redirect()->to(base_url('cims/classifications'));
+        return redirect()->to(base_url('cims/preferences?tab=classifications'));
     }
 
     public function assignClassification(int $id)
@@ -291,15 +293,7 @@ class CimsAdminController extends BaseController
 
     public function permissions()
     {
-        $roles = $this->registry->rolesWithPermissions();
-        $definitions = $this->registry->permissionDefinitions();
-        $rolePermissions = [];
-        foreach ($roles as $role) {
-            $rolePermissions[(int) $role['id']] = $this->registry->rolePermissionIds((int) $role['id']);
-        }
-        return view('cims/permissions', array_merge($this->data, [
-            'title' => 'CIMS Role Permissions', 'roles' => $roles, 'permissions' => $definitions, 'rolePermissions' => $rolePermissions,
-        ]));
+        return redirect()->to(base_url('cims/preferences?tab=permissions'));
     }
 
     public function saveRolePermissions()
@@ -307,13 +301,13 @@ class CimsAdminController extends BaseController
         $roleId = (int) $this->request->getPost('role_id');
         if ($roleId < 2 || $this->db()->table('user_role')->where('id', $roleId)->countAllResults() !== 1) {
             $this->session->setFlashdata('notif_error', 'Select a valid non-administrator role.');
-            return redirect()->to(base_url('cims/permissions'));
+            return redirect()->to(base_url('cims/preferences?tab=permissions'));
         }
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) $this->request->getPost('permission_ids')), static fn ($id) => $id > 0)));
         $validIds = array_map('intval', array_column($this->db()->table('cims_permissions')->select('id')->get()->getResultArray(), 'id'));
         if (array_diff($ids, $validIds) !== []) {
             $this->session->setFlashdata('notif_error', 'One or more selected permissions are invalid.');
-            return redirect()->to(base_url('cims/permissions'));
+            return redirect()->to(base_url('cims/preferences?tab=permissions'));
         }
         $this->db()->transBegin();
         $this->db()->table('cims_role_permissions')->where('role_id', $roleId)->delete();
@@ -333,14 +327,12 @@ class CimsAdminController extends BaseController
             $this->db()->transCommit();
             $this->session->setFlashdata('notif_success', 'CIMS permissions updated.');
         }
-        return redirect()->to(base_url('cims/permissions'));
+        return redirect()->to(base_url('cims/preferences?tab=permissions'));
     }
 
     public function audit()
     {
-        $logs = $this->db()->table('cims_audit_logs')->select('cims_audit_logs.*, users.fullname AS actor_name')
-            ->join('users', 'users.id = cims_audit_logs.actor_id', 'left')->orderBy('cims_audit_logs.created_at', 'DESC')->limit(250)->get()->getResultArray();
-        return view('cims/audit', array_merge($this->data, ['title' => 'CIMS Audit Log', 'logs' => $logs]));
+        return redirect()->to(base_url('cims/preferences?tab=audit'));
     }
 
     private function householdAction(callable $action, int $householdId)

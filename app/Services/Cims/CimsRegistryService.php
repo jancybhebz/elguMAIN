@@ -527,6 +527,138 @@ class CimsRegistryService
         }
     }
 
+    public function createClassificationGroup(string $code, string $name, bool $isMultiple, int $actorId): int
+    {
+        $code = strtolower(trim($code));
+        $name = trim($name);
+        if (preg_match('/^[a-z0-9_]{2,60}$/', $code) !== 1 || $name === '' || mb_strlen($name) > 120) {
+            throw new InvalidArgumentException('Enter a valid classification group code and name.');
+        }
+        if ($this->db->table('cims_classification_groups')->where('code', $code)->countAllResults() > 0) {
+            throw new InvalidArgumentException('That classification group code already exists.');
+        }
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classification_groups')->insert([
+                'code'        => $code,
+                'name'        => $name,
+                'is_multiple' => $isMultiple ? 1 : 0,
+                'active'      => 1,
+                'created_at'  => gmdate('Y-m-d H:i:s'),
+            ]);
+            $id = (int) $this->db->insertID();
+            $this->audit->record($actorId, 'classification_group.created', 'classification_group', $id, ['code' => $code]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+            return $id;
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function updateClassificationGroup(int $groupId, string $code, string $name, bool $isMultiple, int $actorId): void
+    {
+        $code = strtolower(trim($code));
+        $name = trim($name);
+        if ($groupId < 1 || preg_match('/^[a-z0-9_]{2,60}$/', $code) !== 1 || $name === '' || mb_strlen($name) > 120) {
+            throw new InvalidArgumentException('Enter a valid classification group code and name.');
+        }
+        $existing = $this->db->table('cims_classification_groups')->where('id', $groupId)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Classification group not found.');
+        }
+        if ($this->db->table('cims_classification_groups')->where('code', $code)->where('id !=', $groupId)->countAllResults() > 0) {
+            throw new InvalidArgumentException('That classification group code is already in use.');
+        }
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classification_groups')->where('id', $groupId)->update([
+                'code'        => $code,
+                'name'        => $name,
+                'is_multiple' => $isMultiple ? 1 : 0,
+            ]);
+            $this->audit->record($actorId, 'classification_group.updated', 'classification_group', $groupId, ['code' => $code]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function toggleClassificationGroup(int $groupId, int $actorId): void
+    {
+        $existing = $this->db->table('cims_classification_groups')->where('id', $groupId)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Classification group not found.');
+        }
+        $newState = empty($existing['active']) ? 1 : 0;
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classification_groups')->where('id', $groupId)->update(['active' => $newState]);
+            $this->audit->record($actorId, 'classification_group.toggled', 'classification_group', $groupId, ['active' => (bool) $newState]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function updateClassification(int $id, int $groupId, string $code, string $name, int $actorId): void
+    {
+        $code = strtolower(trim($code));
+        $name = trim($name);
+        if ($id < 1 || $groupId < 1 || preg_match('/^[a-z0-9_]{2,60}$/', $code) !== 1 || $name === '' || mb_strlen($name) > 120) {
+            throw new InvalidArgumentException('Enter a valid classification group, code, and name.');
+        }
+        $existing = $this->db->table('cims_classifications')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Classification not found.');
+        }
+        $group = $this->db->table('cims_classification_groups')->where(['id' => $groupId, 'active' => 1])->get()->getRowArray();
+        if ($group === null) {
+            throw new InvalidArgumentException('Select an active classification group.');
+        }
+        if ($this->db->table('cims_classifications')->where(['group_id' => $groupId, 'code' => $code])->where('id !=', $id)->countAllResults() > 0) {
+            throw new InvalidArgumentException('That classification code is already in use for this group.');
+        }
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classifications')->where('id', $id)->update([
+                'group_id' => $groupId,
+                'code'     => $code,
+                'name'     => $name,
+            ]);
+            $this->audit->record($actorId, 'classification.updated', 'classification', $id, ['group_id' => $groupId, 'code' => $code]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function toggleClassification(int $id, int $actorId): void
+    {
+        $existing = $this->db->table('cims_classifications')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Classification not found.');
+        }
+        $newState = empty($existing['active']) ? 1 : 0;
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classifications')->where('id', $id)->update(['active' => $newState]);
+            $this->audit->record($actorId, 'classification.toggled', 'classification', $id, ['active' => (bool) $newState]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
     public function assignClassification(int $citizenId, int $classificationId, int $actorId): void
     {
         if (! $this->activeCitizenExists($citizenId)) {

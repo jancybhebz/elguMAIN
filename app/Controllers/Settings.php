@@ -347,9 +347,10 @@ class Settings extends BaseController
     public function createOffice()
     {
         if (! $this->validate([
-            'officeName'     => 'required|max_length[150]|is_unique[offices.office_name]',
-            'departmentHead' => 'permit_empty|max_length[50]',
-            'officeStatus'   => 'required|in_list[active,inactive]',
+            'officeName'               => 'required|max_length[150]|is_unique[offices.office_name]',
+            'responsibilityCenterCode' => 'permit_empty|max_length[50]',
+            'departmentHead'           => 'permit_empty|max_length[50]',
+            'officeStatus'             => 'required|in_list[active,inactive]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
             return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
@@ -370,10 +371,11 @@ class Settings extends BaseController
     {
         $officeID = (int) $this->request->getPost('officeID');
         if (! $this->validate([
-            'officeID'       => 'required|is_natural_no_zero|is_not_unique[offices.id]',
-            'officeName'     => 'required|max_length[150]|is_unique[offices.office_name,id,' . $officeID . ']',
-            'departmentHead' => 'permit_empty|max_length[50]',
-            'officeStatus'   => 'required|in_list[active,inactive]',
+            'officeID'                 => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+            'officeName'               => 'required|max_length[150]|is_unique[offices.office_name,id,' . $officeID . ']',
+            'responsibilityCenterCode' => 'permit_empty|max_length[50]',
+            'departmentHead'           => 'permit_empty|max_length[50]',
+            'officeStatus'             => 'required|in_list[active,inactive]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
             return redirect()->to(base_url('system-preferences') . '#offices')->withInput();

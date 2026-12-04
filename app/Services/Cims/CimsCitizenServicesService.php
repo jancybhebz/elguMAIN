@@ -75,6 +75,21 @@ class CimsCitizenServicesService
         return $rows;
     }
 
+    public function toggleCertificateType(int $id, int $actorId): void
+    {
+        $existing = $this->db->table('cims_certificate_types')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Certificate type not found.');
+        }
+        $newState = empty($existing['active']) ? 1 : 0;
+        $this->db->table('cims_certificate_types')->where('id', $id)->update([
+            'active'     => $newState,
+            'updated_by' => $actorId,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+        $this->audit->record($actorId, 'certificate.type_toggled', 'certificate_type', $id, ['active' => (bool) $newState]);
+    }
+
     public function requestCertificate(int $userId, int $citizenId, int $typeId, string $purpose): int
     {
         $linked = $this->db->table('cims_portal_links')->where(['user_id' => $userId, 'citizen_id' => $citizenId, 'link_status' => 'active'])->countAllResults() === 1;
@@ -292,6 +307,55 @@ class CimsCitizenServicesService
         $id = (int) $this->db->insertID();
         $this->audit->record($actorId, 'appointment.service_created', 'appointment_service', $id, ['service_code' => $code]);
         return $id;
+    }
+
+    public function appointmentServices(bool $activeOnly = false): array
+    {
+        $builder = $this->db->table('cims_appointment_services')->orderBy('office_name')->orderBy('name');
+        if ($activeOnly) {
+            $builder->where('active', 1);
+        }
+        return $builder->get()->getResultArray();
+    }
+
+    public function updateAppointmentService(int $id, array $input, int $actorId): void
+    {
+        $existing = $this->db->table('cims_appointment_services')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Appointment service not found.');
+        }
+        $code = strtolower(trim((string) ($input['service_code'] ?? '')));
+        $name = trim((string) ($input['name'] ?? ''));
+        $office = trim((string) ($input['office_name'] ?? ''));
+        $duration = (int) ($input['duration_minutes'] ?? 30);
+        $capacity = (int) ($input['default_capacity'] ?? 1);
+        if (preg_match('/^[a-z0-9_-]{3,50}$/', $code) !== 1 || $name === '' || mb_strlen($name) > 150 || $office === '' || mb_strlen($office) > 150 || $duration < 5 || $duration > 480 || $capacity < 1 || $capacity > 500) {
+            throw new InvalidArgumentException('Enter a valid service code, name, office, duration, and slot capacity.');
+        }
+        if ($this->db->table('cims_appointment_services')->where('service_code', $code)->where('id !=', $id)->countAllResults() > 0) {
+            throw new InvalidArgumentException('That appointment service code already exists.');
+        }
+        $this->db->table('cims_appointment_services')->where('id', $id)->update([
+            'service_code'     => $code,
+            'name'             => $name,
+            'office_name'      => $office,
+            'description'      => mb_substr(trim((string) ($input['description'] ?? '')), 0, 500) ?: null,
+            'duration_minutes' => $duration,
+            'default_capacity' => $capacity,
+            'active'           => (int) ! empty($input['active']),
+        ]);
+        $this->audit->record($actorId, 'appointment.service_updated', 'appointment_service', $id, ['service_code' => $code]);
+    }
+
+    public function toggleAppointmentService(int $id, int $actorId): void
+    {
+        $existing = $this->db->table('cims_appointment_services')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Appointment service not found.');
+        }
+        $newState = empty($existing['active']) ? 1 : 0;
+        $this->db->table('cims_appointment_services')->where('id', $id)->update(['active' => $newState]);
+        $this->audit->record($actorId, 'appointment.service_toggled', 'appointment_service', $id, ['active' => (bool) $newState]);
     }
 
     public function createAppointmentSlot(int $serviceId, string $startsAt, string $endsAt, int $capacity, int $actorId): int
