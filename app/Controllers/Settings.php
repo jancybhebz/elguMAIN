@@ -21,9 +21,38 @@ class Settings extends BaseController
 
     public function systemPreferences()
     {
+        $offices = $this->ApplicationModel->getOffices();
+        $hrModel = new \App\Models\HrSystemModel();
+        $hrSchemaReady = $hrModel->hasEmployeeSchema();
+        $hrEmployees = $hrSchemaReady ? $hrModel->getEmployees('', 'active') : [];
+        $employeeNames = [];
+        foreach ($hrEmployees as $employee) {
+            $empNumber = (string) ($employee['empNumber'] ?? '');
+            if ($empNumber !== '') {
+                $employeeNames[$empNumber] = $this->formatHrEmployeeName($employee);
+            }
+        }
+        foreach ($offices as &$office) {
+            $headEmpNumber = trim((string) ($office['department_head_emp_number'] ?? ''));
+            if ($headEmpNumber === '') {
+                $office['department_head_name'] = '';
+                continue;
+            }
+            if (! isset($employeeNames[$headEmpNumber]) && $hrSchemaReady) {
+                $headEmployee = $hrModel->getEmployee($headEmpNumber);
+                if ($headEmployee !== null) {
+                    $employeeNames[$headEmpNumber] = $this->formatHrEmployeeName($headEmployee);
+                }
+            }
+            $office['department_head_name'] = $employeeNames[$headEmpNumber] ?? $headEmpNumber;
+        }
+        unset($office);
+
         return view('pages/settings/system_preferences', array_merge($this->data, [
             'title' => 'System Preferences',
-            'Offices' => $this->ApplicationModel->getOffices(),
+            'Offices' => $offices,
+            'HrEmployees' => $hrEmployees,
+            'HrSchemaReady' => $hrSchemaReady,
             'Barangays' => $this->ApplicationModel->getBarangays(),
             'emailSettings' => (new \App\Services\SystemMessagingSettings())->get('email'),
             'smsSettings' => (new \App\Services\SystemMessagingSettings())->get('sms'),
@@ -316,11 +345,15 @@ class Settings extends BaseController
     public function createOffice()
     {
         if (! $this->validate([
-            'officeName'   => 'required|max_length[150]|is_unique[offices.office_name]',
-            'officeStatus' => 'required|in_list[active,inactive]',
+            'officeName'     => 'required|max_length[150]|is_unique[offices.office_name]',
+            'departmentHead' => 'permit_empty|max_length[50]',
+            'officeStatus'   => 'required|in_list[active,inactive]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
-            return redirect()->to(base_url('system-preferences'))->withInput();
+            return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
+        }
+        if (! $this->validateDepartmentHead((string) $this->request->getPost('departmentHead'))) {
+            return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
         }
 
         if ($this->ApplicationModel->createOffice($this->request->getPost())) {
@@ -335,11 +368,15 @@ class Settings extends BaseController
     {
         $officeID = (int) $this->request->getPost('officeID');
         if (! $this->validate([
-            'officeID'     => 'required|is_natural_no_zero|is_not_unique[offices.id]',
-            'officeName'   => 'required|max_length[150]|is_unique[offices.office_name,id,' . $officeID . ']',
-            'officeStatus' => 'required|in_list[active,inactive]',
+            'officeID'       => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+            'officeName'     => 'required|max_length[150]|is_unique[offices.office_name,id,' . $officeID . ']',
+            'departmentHead' => 'permit_empty|max_length[50]',
+            'officeStatus'   => 'required|in_list[active,inactive]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
+        }
+        if (! $this->validateDepartmentHead((string) $this->request->getPost('departmentHead'))) {
             return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
         }
 
@@ -349,6 +386,31 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', 'Office could not be updated.');
         }
         return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    private function validateDepartmentHead(string $departmentHead): bool
+    {
+        $departmentHead = trim($departmentHead);
+        if ($departmentHead === '') {
+            return true;
+        }
+        $hrModel = new \App\Models\HrSystemModel();
+        if ($hrModel->hasEmployeeSchema() && $hrModel->getEmployee($departmentHead) === null) {
+            session()->setFlashdata('notif_error', 'Selected department head was not found in HR System.');
+            return false;
+        }
+        return true;
+    }
+
+    private function formatHrEmployeeName(array $employee): string
+    {
+        $name = trim(
+            ($employee['surname'] ?? '') . ', '
+            . ($employee['firstname'] ?? '') . ' '
+            . ($employee['middleInitial'] ?? '') . ' '
+            . ($employee['nameExtension'] ?? '')
+        );
+        return (string) preg_replace('/\s+/', ' ', trim($name, " \t\n\r\0\x0B,"));
     }
 
     public function deleteOffice($officeID)
