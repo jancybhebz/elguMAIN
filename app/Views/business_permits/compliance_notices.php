@@ -201,17 +201,28 @@ $canEnforce = in_array('enforcement.execute', $businessPermissions ?? [], true);
     </div>
 </div>
 
-<script>
+<?= $this->endSection(); ?>
+
+<?= $this->section('javascript'); ?>
+<script <?= csp_script_nonce(); ?>>
 document.addEventListener('DOMContentLoaded', () => {
+    ['issueComplianceNoticeModal', 'proofModal', 'serviceModal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) document.body.appendChild(el);
+    });
+    const getModal = (id) => {
+        const el = document.getElementById(id);
+        return bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el);
+    };
     document.querySelectorAll('.js-proof-btn').forEach((btn) => btn.addEventListener('click', () => {
         document.getElementById('proofControlNo').textContent = btn.dataset.controlNo;
         document.getElementById('proofForm').action = '<?= base_url('business-permits/compliance-notices'); ?>/' + btn.dataset.noticeId + '/submit-proof';
-        new bootstrap.Modal(document.getElementById('proofModal')).show();
+        getModal('proofModal').show();
     }));
     document.querySelectorAll('.js-service-btn').forEach((btn) => btn.addEventListener('click', () => {
         document.getElementById('serviceControlNo').textContent = btn.dataset.controlNo;
         document.getElementById('serviceForm').action = '<?= base_url('business-permits/compliance-notices'); ?>/' + btn.dataset.noticeId + '/service';
-        new bootstrap.Modal(document.getElementById('serviceModal')).show();
+        getModal('serviceModal').show();
     }));
 });
 </script>

@@ -206,3 +206,12 @@ foreach ($order['departments'] ?? [] as $d) {
 </div>
 <?php endif; ?>
 <?= $this->endSection(); ?>
+
+<?= $this->section('javascript'); ?>
+<script <?= csp_script_nonce(); ?>>
+document.addEventListener('DOMContentLoaded', () => {
+    const el = document.getElementById('issueFromOrderModal');
+    if (el) document.body.appendChild(el);
+});
+</script>
+<?= $this->endSection(); ?>

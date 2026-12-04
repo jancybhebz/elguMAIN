@@ -24,7 +24,7 @@ class BusinessPermitController extends BaseController
     private function fail(Throwable $e): void { $this->session->setFlashdata('notif_error', $e->getMessage()); }
     private function notFound() { return $this->response->setStatusCode(404)->setBody(view('errors/html/error_404')); }
 
-    public function dashboard() { return $this->page('business_permits/dashboard', 'Business Permits overview', ['stats' => $this->permits->dashboard(), 'expiring' => array_slice(array_values(array_filter($this->permits->establishments(), static fn ($r) => ! empty($r['valid_until']) && $r['valid_until'] <= date('Y-m-d', strtotime('+60 days')))), 0, 8)]); }
+    public function dashboard() { return $this->page('business_permits/dashboard', 'Business Permits overview', ['stats' => $this->permits->dashboard(), 'expiring' => $this->permits->expiringEstablishments(60, 8)]); }
     public function establishments()
     {
         return $this->page('business_permits/establishments', 'Business establishments', [

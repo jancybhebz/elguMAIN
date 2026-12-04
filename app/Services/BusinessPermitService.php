@@ -49,9 +49,24 @@ class BusinessPermitService
 
     public function establishments(string $query = ''): array
     {
-        $builder = $this->db->table('business_establishments')->orderBy('business_name');
+        $builder = $this->db->table('business_establishments')
+            ->select('id, business_identification_number, permit_no, business_name, trade_name, first_name, middle_name, last_name, extension_name, business_address, barangay, tax_year, date_issued, valid_until, email_address, contact_number, nature_of_business')
+            ->orderBy('business_name');
         if (trim($query) !== '') $builder->groupStart()->like('business_name', trim($query))->orLike('trade_name', trim($query))->orLike('business_identification_number', trim($query))->orLike('permit_no', trim($query))->orLike('last_name', trim($query))->orLike('barangay', trim($query))->groupEnd();
         return $builder->limit(2000)->get()->getResultArray();
+    }
+
+    public function expiringEstablishments(int $days = 60, int $limit = 8): array
+    {
+        $cutoff = date('Y-m-d', strtotime('+' . $days . ' days'));
+        return $this->db->table('business_establishments')
+            ->select('id, business_identification_number, permit_no, business_name, trade_name, barangay, valid_until')
+            ->where('valid_until IS NOT NULL', null, false)
+            ->where('valid_until <=', $cutoff)
+            ->orderBy('valid_until', 'ASC')
+            ->limit($limit)
+            ->get()
+            ->getResultArray();
     }
 
     public function establishmentOptions(int $limit = 500): array

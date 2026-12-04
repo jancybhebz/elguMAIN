@@ -134,7 +134,10 @@ $existingFindings = $dept['findings'] ?? [];
     </form>
 </div>
 
-<script>
+<?= $this->endSection(); ?>
+
+<?= $this->section('javascript'); ?>
+<script <?= csp_script_nonce(); ?>>
 document.addEventListener('DOMContentLoaded', function () {
     const setupPad = (id) => {
         const canvas = document.getElementById(id);
