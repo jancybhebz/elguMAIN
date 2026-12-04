@@ -336,8 +336,9 @@ $cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label" for="quick_photo_id">Upload portrait (JPEG or PNG, max 5 MB)</label>
+                        <label class="form-label" for="quick_photo_id">Philippine passport-size portrait (JPEG or PNG, max 5 MB)</label>
                         <input class="form-control" type="file" id="quick_photo_id" name="photo_id" accept="image/jpeg,image/png" required>
+                        <div class="form-text">Automatically center-cropped and resized to 35 × 45 mm (413 × 531 px at 300 dpi) when saved.</div>
                     </div>
                     <div class="border rounded p-2 bg-light text-center">
                         <video id="citizenPhotoVideo" class="w-100 rounded d-none mb-2" style="max-height:220px" autoplay playsinline></video>

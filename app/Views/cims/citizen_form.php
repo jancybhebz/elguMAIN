@@ -49,9 +49,9 @@
                                 <?php endif; ?>
                             </div>
                             <div class="col-12 col-md-8 col-xl-9">
-                                <label class="form-label" for="photo_id">Upload portrait (JPEG or PNG, up to 5 MB)</label>
+                                <label class="form-label" for="photo_id">Philippine passport-size portrait (JPEG or PNG, up to 5 MB)</label>
                                 <input class="form-control" type="file" id="photo_id" name="photo_id" accept="image/jpeg,image/png">
-                                <div class="form-text">Photo is cropped to Philippine passport proportions for the citizen ID card.</div>
+                                <div class="form-text">Automatically center-cropped and resized to 35 × 45 mm (413 × 531 px at 300 dpi) when saved.</div>
                             </div>
                         </div>
                     </section>

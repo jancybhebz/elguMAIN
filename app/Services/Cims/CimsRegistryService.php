@@ -187,7 +187,9 @@ class CimsRegistryService
         }
         $sourceWidth = imagesx($source);
         $sourceHeight = imagesy($source);
-        $targetRatio = 413 / 531;
+        $targetWidth = 413;
+        $targetHeight = 531;
+        $targetRatio = $targetWidth / $targetHeight;
         $sourceRatio = $sourceWidth / $sourceHeight;
         if ($sourceRatio > $targetRatio) {
             $cropHeight = $sourceHeight;
@@ -200,10 +202,10 @@ class CimsRegistryService
             $sourceX = 0;
             $sourceY = (int) floor(($sourceHeight - $cropHeight) / 2);
         }
-        $target = imagecreatetruecolor(413, 531);
+        $target = imagecreatetruecolor($targetWidth, $targetHeight);
         $white = imagecolorallocate($target, 255, 255, 255);
         imagefill($target, 0, 0, $white);
-        imagecopyresampled($target, $source, 0, 0, $sourceX, $sourceY, 413, 531, $cropWidth, $cropHeight);
+        imagecopyresampled($target, $source, 0, 0, $sourceX, $sourceY, $targetWidth, $targetHeight, $cropWidth, $cropHeight);
         ob_start();
         imagejpeg($target, null, 90);
         $photo = ob_get_clean();
