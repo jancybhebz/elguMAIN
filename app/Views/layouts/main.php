@@ -80,6 +80,24 @@
 			$(document).on('draw.dt', function () {
 				if (window.feather) window.feather.replace();
 			});
+			(function loadHeaderNotifications() {
+				const badge = $('#notifBellBadge');
+				const list = $('#notifDropdownItems');
+				if (!badge.length) return;
+				$.getJSON('<?= base_url('notifications/dropdown'); ?>', function (res) {
+					const unread = Number(res.unread || 0);
+					badge.text(unread > 99 ? '99+' : unread).toggleClass('d-none', unread <= 0);
+					list.empty();
+					if (!res.items || res.items.length === 0) {
+						list.append('<div class="p-3 text-muted text-center">No notifications</div>');
+						return;
+					}
+					res.items.forEach(function (n) {
+						const href = n.link_url ? '<?= base_url(); ?>' + n.link_url : '<?= base_url('notifications'); ?>';
+						list.append('<a href="' + href + '" class="list-group-item list-group-item-action ' + (Number(n.is_read) === 0 ? 'fw-semibold bg-light' : '') + '"><div>' + $('<span>').text(n.title).html() + '</div><div class="text-muted text-truncate">' + $('<span>').text(n.message).html() + '</div></a>');
+					});
+				});
+			})();
 			$(document).on('shown.bs.tab', 'button[data-bs-toggle="tab"]', function () {
 				$('.data-table').each(function () {
 					if ($.fn.dataTable.isDataTable(this)) {

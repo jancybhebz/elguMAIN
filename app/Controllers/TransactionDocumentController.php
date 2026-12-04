@@ -2,32 +2,80 @@
 
 namespace App\Controllers;
 
+use App\Models\ApplicationModel;
+use App\Services\Tdms\OperationsPlatformService;
 use App\Services\TransactionDocumentService;
+use Dompdf\Dompdf;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Throwable;
 
 class TransactionDocumentController extends BaseController
 {
     private TransactionDocumentService $tdms;
-    public function __construct(){ $this->tdms=new TransactionDocumentService(); }
-    private function page(string $view,string $title,array $data=[]){$permissions=db_connect()->table('tdms_role_permissions rp')->select('p.permission_code')->join('tdms_permissions p','p.id=rp.permission_id')->where('rp.role_id',(int)$this->session->get('role'))->get()->getResultArray();return view($view,array_merge($this->data,['title'=>$title,'tdmsPermissions'=>array_column($permissions,'permission_code')],$data));}
+    private OperationsPlatformService $ops;
+    public function __construct(){ $this->tdms=new TransactionDocumentService(); $this->ops=new OperationsPlatformService(); }
+    private function page(string $view,string $title,array $data=[]){$roleIds=ApplicationModel::resolveSessionRoleIds();$permissions=$roleIds===[]?[]:db_connect()->table('tdms_role_permissions rp')->select('p.permission_code')->join('tdms_permissions p','p.id=rp.permission_id')->whereIn('rp.role_id',$roleIds)->get()->getResultArray();return view($view,array_merge($this->data,['title'=>$title,'tdmsPermissions'=>array_column($permissions,'permission_code')],$data));}
     private function actor(): int{return (int)$this->session->get('userID');}
     private function fail(Throwable $e): void{$this->session->setFlashdata('notif_error',$e->getMessage());}
     private function wantsJson(): bool{return $this->request->isAJAX()||str_contains($this->request->getHeaderLine('Accept'),'application/json');}
     private function csrfPayload(): array{return ['csrfToken'=>csrf_token(),'csrfHash'=>csrf_hash()];}
     public function dashboard(){return $this->page('tdms/dashboard','Transaction & Document Management',['stats'=>$this->tdms->dashboard()]);}
-    public function transactions(){return $this->page('tdms/transactions','Transactions',['transactions'=>$this->tdms->transactions((string)$this->request->getGet('q')),'query'=>(string)$this->request->getGet('q'),'settings'=>$this->tdms->settings(),'requestTypes'=>$this->tdms->requestTypes(true),'offices'=>$this->tdms->offices(),'roles'=>$this->tdms->roles()]);}
-    public function createTransaction(){try{$created=$this->tdms->createTransaction($this->request->getPost(),$this->actor(),$this->request->getFileMultiple('attachments')??[]);$this->session->setFlashdata('notif_success','Transaction '.$created['number'].' created. Citizen notification delivery is attempted using configured channels.');$this->session->setFlashdata('tdms_transaction_qr',$this->tdms->qr(site_url('transactions/verify/'.$created['token'])));return redirect()->to(base_url('transaction-documents/transactions/'.$created['id']));}catch(Throwable $e){$this->fail($e);return redirect()->back()->withInput();}}
-    public function transaction(int $id){$record=$this->tdms->transaction($id);if(!$record)return $this->response->setStatusCode(404)->setBody('Transaction not found.');return $this->page('tdms/transaction','Transaction '.$record['transaction_number'],['record'=>$record,'qr'=>$this->session->getFlashdata('tdms_transaction_qr'),'offices'=>$this->tdms->offices(),'roles'=>$this->tdms->roles()]);}
-    public function transactionView(int $id){$record=$this->tdms->transaction($id);if(!$record)return $this->response->setStatusCode(404)->setJSON(['error'=>'Transaction not found.']);$this->tdms->audit($this->actor(),'transaction.viewed','transaction',$id,[]);return $this->response->setJSON($record);}
+    public function transactions(){
+        $filters = [
+            'q'         => (string) $this->request->getGet('q'),
+            'status'    => (string) $this->request->getGet('status'),
+            'office_id' => (string) $this->request->getGet('office_id'),
+            'priority'  => (string) $this->request->getGet('priority'),
+            'category'  => (string) $this->request->getGet('category'),
+            'date_from' => (string) $this->request->getGet('date_from'),
+            'date_to'   => (string) $this->request->getGet('date_to'),
+        ];
+        $roleIds = ApplicationModel::resolveSessionRoleIds();
+        $userOfficeId = (int) ($this->session->get('office_id') ?? ($this->data['user']['office_id'] ?? 0));
+        $rows = $this->ops->queryTransactionsFiltered($filters, $this->actor(), $userOfficeId, $roleIds);
+        return $this->page('tdms/transactions','Transactions',[
+            'transactions' => $rows,
+            'filters'      => $filters,
+            'query'        => $filters['q'],
+            'settings'     => $this->tdms->settings(),
+            'requestTypes' => $this->tdms->requestTypes(true),
+            'offices'      => $this->tdms->offices(),
+            'roles'        => $this->tdms->roles(),
+            'users'        => $this->ops->listUsers(),
+        ]);
+    }
+    public function createTransaction(){try{$created=$this->ops->createExpandedTransaction($this->request->getPost(),$this->actor(),$this->request->getFileMultiple('attachments')??[]);if($this->wantsJson())return $this->response->setJSON(array_merge(['ok'=>true,'message'=>'Transaction '.$created['number'].' created.','created'=>$created],$this->csrfPayload()));$this->session->setFlashdata('notif_success','Transaction '.$created['number'].' created. Citizen notification delivery is attempted using configured channels.');$this->session->setFlashdata('tdms_transaction_qr',$this->tdms->qr(site_url('transactions/verify/'.$created['token'])));return redirect()->to(base_url('transaction-documents/transactions/'.$created['id']));}catch(Throwable $e){if($this->wantsJson())return $this->response->setStatusCode(422)->setJSON(array_merge(['error'=>$e->getMessage()],$this->csrfPayload()));$this->fail($e);return redirect()->back()->withInput();}}
+    public function transaction(int $id){$record=$this->ops->getTransactionFull($id);if(!$record)return $this->response->setStatusCode(404)->setBody('Transaction not found.');return $this->page('tdms/transaction','Transaction '.$record['transaction_number'],['record'=>$record,'qr'=>$this->session->getFlashdata('tdms_transaction_qr'),'offices'=>$this->tdms->offices(),'roles'=>$this->tdms->roles(),'users'=>$this->ops->listUsers()]);}
+    public function transactionView(int $id){$record=$this->ops->getTransactionFull($id);if(!$record)return $this->response->setStatusCode(404)->setJSON(['error'=>'Transaction not found.']);$this->tdms->audit($this->actor(),'transaction.viewed','transaction',$id,[]);return $this->response->setJSON($record);}
     public function assignTransaction(int $id){try{$this->tdms->assignTransaction($id,(int)$this->request->getPost('office_id'),(int)$this->request->getPost('assigned_role_id'),$this->actor());if($this->wantsJson())return $this->response->setJSON(array_merge(['ok'=>true,'message'=>'Transaction assignment updated.','record'=>$this->tdms->transaction($id)],$this->csrfPayload()));$this->session->setFlashdata('notif_success','Transaction assignment updated.');}catch(Throwable $e){if($this->wantsJson())return $this->response->setStatusCode(422)->setJSON(array_merge(['error'=>$e->getMessage()],$this->csrfPayload()));$this->fail($e);}return redirect()->to(base_url('transaction-documents/transactions/'.$id));}
     public function updateStatus(int $id){try{$this->tdms->updateStatus($id,(string)$this->request->getPost('status'),(string)$this->request->getPost('remarks'),$this->actor());if($this->wantsJson())return $this->response->setJSON(array_merge(['ok'=>true,'message'=>'Transaction status updated.','record'=>$this->tdms->transaction($id)],$this->csrfPayload()));$this->session->setFlashdata('notif_success','Transaction status updated.');}catch(Throwable $e){if($this->wantsJson())return $this->response->setStatusCode(422)->setJSON(array_merge(['error'=>$e->getMessage()],$this->csrfPayload()));$this->fail($e);}return redirect()->to(base_url('transaction-documents/transactions/'.$id));}
     public function bulkUpdateStatus(){try{$count=$this->tdms->bulkUpdateStatus((array)$this->request->getPost('transaction_ids'),(string)$this->request->getPost('status'),$this->actor());$this->session->setFlashdata('notif_success',$count.' transaction statuses updated.');}catch(Throwable $e){$this->fail($e);}return redirect()->to(base_url('transaction-documents/transactions'));}
-    public function documents(){return $this->page('tdms/documents','Documents',['documents'=>$this->tdms->documents((string)$this->request->getGet('q')),'transactions'=>$this->tdms->transactions('',300),'query'=>(string)$this->request->getGet('q'),'settings'=>$this->tdms->settings(),'documentTypes'=>$this->tdms->documentTypes(true)]);}
+    public function documents(){
+        $filters = [
+            'q'               => (string) $this->request->getGet('q'),
+            'status'          => (string) $this->request->getGet('status'),
+            'direction'       => (string) $this->request->getGet('direction'),
+            'confidentiality' => (string) $this->request->getGet('confidentiality'),
+        ];
+        $roleIds = ApplicationModel::resolveSessionRoleIds();
+        $userOfficeId = (int) ($this->session->get('office_id') ?? ($this->data['user']['office_id'] ?? 0));
+        return $this->page('tdms/documents','Documents',[
+            'documents'     => $this->ops->queryDocumentsFiltered($filters, $this->actor(), $userOfficeId, $roleIds),
+            'filters'       => $filters,
+            'transactions'  => $this->tdms->transactions('',300),
+            'query'         => $filters['q'],
+            'settings'      => $this->tdms->settings(),
+            'documentTypes' => $this->tdms->documentTypes(true),
+            'offices'       => $this->tdms->offices(),
+            'users'         => $this->ops->listUsers(),
+        ]);
+    }
     public function exportTransactions(){return $this->exportCsv('transactions.csv',['Transaction number','Request type','Subject','Citizen','Email','Mobile','Assigned office','Assigned role','Status','Priority','SLA due','Created'],array_map(static fn($r)=>[$r['transaction_number'],$r['request_type'],$r['subject'],$r['citizen_name'],$r['citizen_email'],$r['citizen_mobile'],$r['office_name'],$r['role_name'],$r['status'],$r['priority'],$r['due_at'],$r['created_at']],$this->tdms->transactions('',10000)));}
     public function exportDocuments(){return $this->exportCsv('documents.csv',['Title','Direction','Type','Transaction','Filename','MIME type','Size bytes','Text extraction status','Text extraction error','Route status','Created'],array_map(static fn($r)=>[$r['title'],$r['direction'],$r['document_type'],$r['transaction_number'],$r['original_name'],$r['mime_type'],$r['file_size'],$r['text_extraction_status']??'not_requested',$r['text_extraction_error']??'',$r['route_status'],$r['created_at']],$this->tdms->documents('',10000)));}
     private function exportCsv(string $filename,array $header,array $rows){$path=WRITEPATH.bin2hex(random_bytes(12)).'.csv';$handle=fopen($path,'wb');fputcsv($handle,$header);foreach($rows as $row){$safe=array_map(static function($value){$text=(string)$value;return preg_match('/\A\s*[=+@-]/',$text)===1?"'".$text:$text;},$row);fputcsv($handle,$safe);}fclose($handle);return $this->response->download($path,null)->setFileName($filename)->setFileDelete(true);}
-    public function uploadDocument(){try{$file=$this->request->getFile('document');if($file===null)throw new \InvalidArgumentException('Choose a document to upload.');$saved=$this->tdms->storeDocument((int)$this->request->getPost('transaction_id')?:null,(string)$this->request->getPost('direction'),(string)$this->request->getPost('document_type'),(string)$this->request->getPost('title'),(string)$this->request->getPost('description'),$this->actor(),$file);$this->session->setFlashdata('notif_success','Document archived.');$this->session->setFlashdata('tdms_document_qr_'.$saved['id'],$this->tdms->qr(site_url('documents/verify/'.$saved['token'])));}catch(Throwable $e){$this->fail($e);}return redirect()->to(base_url('transaction-documents/documents'));}
-    public function documentView(int $id){$document=$this->tdms->documentDetails($id);if($document===null)return $this->response->setStatusCode(404)->setJSON(['error'=>'Document not found.']);$this->tdms->audit($this->actor(),'document.viewed','document',$id,[]);return $this->response->setJSON($document);}
+    public function uploadDocument(){try{$file=$this->request->getFile('document');if($file===null)throw new \InvalidArgumentException('Choose a document to upload.');$saved=$this->ops->registerExpandedDocument($this->request->getPost(),$this->actor(),$file);if($this->wantsJson())return $this->response->setJSON(array_merge(['ok'=>true,'message'=>'Document '.$saved['number'].' archived.','saved'=>$saved],$this->csrfPayload()));$this->session->setFlashdata('notif_success','Document '.$saved['number'].' archived.');$this->session->setFlashdata('tdms_document_qr_'.$saved['id'],$this->tdms->qr(site_url('documents/verify/'.$saved['token'])));}catch(Throwable $e){if($this->wantsJson())return $this->response->setStatusCode(422)->setJSON(array_merge(['error'=>$e->getMessage()],$this->csrfPayload()));$this->fail($e);}return redirect()->to(base_url('transaction-documents/documents'));}
+    public function documentView(int $id){$document=$this->ops->getDocumentFull($id);if($document===null)return $this->response->setStatusCode(404)->setJSON(['error'=>'Document not found.']);$this->tdms->audit($this->actor(),'document.viewed','document',$id,[]);return $this->response->setJSON($document);}
     public function documentFile(int $id)
     {
         $document = $this->tdms->documentPath($id);
@@ -93,4 +141,210 @@ class TransactionDocumentController extends BaseController
     }
     public function verifyTransaction(string $token){$record=$this->tdms->verifyTransaction($token);return view('tdms/verify',['title'=>'Transaction verification','record'=>$record,'kind'=>'transaction']);}
     public function verifyDocument(string $token){$record=$this->tdms->verifyDocument($token);return view('tdms/verify',['title'=>'Document verification','record'=>$record,'kind'=>'document']);}
+
+    public function updateTransaction(int $id)
+    {
+        try {
+            $this->ops->updateTransactionMetadata($id, $this->request->getPost(), $this->actor());
+            if ($this->wantsJson()) {
+                return $this->response->setJSON(array_merge(['ok' => true, 'message' => 'Transaction updated.'], $this->csrfPayload()));
+            }
+            $this->session->setFlashdata('notif_success', 'Transaction updated.');
+        } catch (Throwable $e) {
+            if ($this->wantsJson()) {
+                return $this->response->setStatusCode(422)->setJSON(array_merge(['error' => $e->getMessage()], $this->csrfPayload()));
+            }
+            $this->fail($e);
+        }
+        return redirect()->to(base_url('transaction-documents/transactions'));
+    }
+
+    public function transitionTransaction(int $id)
+    {
+        try {
+            $this->ops->transitionTransaction(
+                $id,
+                (string) $this->request->getPost('status'),
+                (string) $this->request->getPost('current_stage'),
+                (string) $this->request->getPost('remarks'),
+                $this->request->getPost('is_internal_remark') === '1',
+                $this->actor(),
+                $this->request->getPost('to_office_id') ? (int) $this->request->getPost('to_office_id') : null,
+                $this->request->getPost('assigned_user_id') ? (int) $this->request->getPost('assigned_user_id') : null
+            );
+            if ($this->wantsJson()) {
+                return $this->response->setJSON(array_merge(['ok' => true, 'message' => 'Transaction workflow updated.'], $this->csrfPayload()));
+            }
+            $this->session->setFlashdata('notif_success', 'Transaction workflow updated.');
+        } catch (Throwable $e) {
+            if ($this->wantsJson()) {
+                return $this->response->setStatusCode(422)->setJSON(array_merge(['error' => $e->getMessage()], $this->csrfPayload()));
+            }
+            $this->fail($e);
+        }
+        return redirect()->to(base_url('transaction-documents/transactions'));
+    }
+
+    public function softDeleteTransaction(int $id)
+    {
+        try {
+            $this->ops->softDeleteTransaction($id, (string) $this->request->getPost('reason'), (string) $this->request->getPost('password'), $this->actor());
+            if ($this->wantsJson()) {
+                return $this->response->setJSON(array_merge(['ok' => true, 'message' => 'Transaction deleted.'], $this->csrfPayload()));
+            }
+            $this->session->setFlashdata('notif_success', 'Transaction soft-deleted.');
+        } catch (Throwable $e) {
+            if ($this->wantsJson()) {
+                return $this->response->setStatusCode(422)->setJSON(array_merge(['error' => $e->getMessage()], $this->csrfPayload()));
+            }
+            $this->fail($e);
+        }
+        return redirect()->to(base_url('transaction-documents/transactions'));
+    }
+
+    public function checkDuplicates()
+    {
+        $matches = $this->ops->findPotentialDuplicates(
+            (string) $this->request->getGet('client_name'),
+            (string) $this->request->getGet('subject')
+        );
+        return $this->response->setJSON(['duplicates' => $matches]);
+    }
+
+    public function addChecklist(int $id)
+    {
+        $this->ops->addChecklistItem($id, (string) $this->request->getPost('item_label'));
+        return $this->response->setJSON(array_merge(['ok' => true], $this->csrfPayload()));
+    }
+
+    public function toggleChecklist(int $itemId)
+    {
+        $this->ops->toggleChecklistItem($itemId, $this->actor());
+        return $this->response->setJSON(array_merge(['ok' => true], $this->csrfPayload()));
+    }
+
+    public function printSlip(int $id, string $type = 'transaction')
+    {
+        $record = $this->ops->getTransactionFull($id);
+        if (! $record) {
+            return $this->response->setStatusCode(404)->setBody('Transaction not found.');
+        }
+        $html = view('tdms/print_slip', ['record' => $record, 'slipType' => $type, 'SystemPreferences' => $this->data['SystemPreferences'] ?? []]);
+        $dompdf = new Dompdf();
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+        return $this->response->setHeader('Content-Type', 'application/pdf')->setBody($dompdf->output());
+    }
+
+    public function exportTransactionsXlsx()
+    {
+        $rows = $this->tdms->transactions('', 5000);
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray(['Transaction No', 'Category', 'Request Type', 'Subject', 'Client', 'Department', 'Status', 'Priority', 'SLA Due', 'Created'], null, 'A1');
+        $rIdx = 2;
+        foreach ($rows as $r) {
+            $sheet->fromArray([
+                $r['transaction_number'], $r['transaction_category'] ?? '', $r['request_type'],
+                $r['subject'], $r['citizen_name'], $r['office_name'] ?? '',
+                $r['status'], $r['priority'], $r['due_at'] ?? '', $r['created_at'],
+            ], null, 'A' . $rIdx++);
+        }
+        $tmp = WRITEPATH . bin2hex(random_bytes(10)) . '.xlsx';
+        (new Xlsx($spreadsheet))->save($tmp);
+        return $this->response->download($tmp, null)->setFileName('transactions.xlsx')->setFileDelete(true);
+    }
+
+    public function exportTransactionsPdf()
+    {
+        $rows = $this->tdms->transactions('', 500);
+        $html = view('tdms/print_registry', ['kind' => 'transactions', 'rows' => $rows, 'SystemPreferences' => $this->data['SystemPreferences'] ?? []]);
+        $dompdf = new Dompdf();
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'landscape');
+        $dompdf->render();
+        return $this->response->setHeader('Content-Type', 'application/pdf')->setBody($dompdf->output());
+    }
+
+    public function createDocumentVersion(int $id)
+    {
+        try {
+            $file = $this->request->getFile('document');
+            if (! $file) {
+                throw new \InvalidArgumentException('Choose a file for the new version.');
+            }
+            $ver = $this->ops->createDocumentVersion($id, (string) $this->request->getPost('revision_remarks'), $this->actor(), $file);
+            if ($this->wantsJson()) {
+                return $this->response->setJSON(array_merge(['ok' => true, 'version' => $ver, 'message' => 'Version ' . $ver . ' uploaded.'], $this->csrfPayload()));
+            }
+            $this->session->setFlashdata('notif_success', 'Document version ' . $ver . ' uploaded.');
+        } catch (Throwable $e) {
+            if ($this->wantsJson()) {
+                return $this->response->setStatusCode(422)->setJSON(array_merge(['error' => $e->getMessage()], $this->csrfPayload()));
+            }
+            $this->fail($e);
+        }
+        return redirect()->to(base_url('transaction-documents/documents'));
+    }
+
+    public function dispatchDocumentRoutes(int $id)
+    {
+        try {
+            $officeIds = (array) $this->request->getPost('target_office_ids');
+            $userIds = (array) $this->request->getPost('target_user_ids');
+            $targets = [];
+            foreach ($officeIds as $oid) {
+                $targets[] = ['office_id' => (int) $oid];
+            }
+            foreach ($userIds as $uid) {
+                $targets[] = ['user_id' => (int) $uid];
+            }
+            $this->ops->dispatchDocumentRoutes(
+                $id,
+                (string) $this->request->getPost('routing_mode'),
+                $targets,
+                (string) $this->request->getPost('instruction'),
+                $this->request->getPost('deadline_at') ? (string) $this->request->getPost('deadline_at') : null,
+                $this->actor()
+            );
+            if ($this->wantsJson()) {
+                return $this->response->setJSON(array_merge(['ok' => true, 'message' => 'Document routed.'], $this->csrfPayload()));
+            }
+            $this->session->setFlashdata('notif_success', 'Document routed.');
+        } catch (Throwable $e) {
+            if ($this->wantsJson()) {
+                return $this->response->setStatusCode(422)->setJSON(array_merge(['error' => $e->getMessage()], $this->csrfPayload()));
+            }
+            $this->fail($e);
+        }
+        return redirect()->to(base_url('transaction-documents/documents'));
+    }
+
+    public function actOnDocumentRoute(int $routeId)
+    {
+        try {
+            $this->ops->actOnDocumentRoute($routeId, (string) $this->request->getPost('action'), (string) $this->request->getPost('remarks'), $this->actor());
+            return $this->response->setJSON(array_merge(['ok' => true, 'message' => 'Routing action recorded.'], $this->csrfPayload()));
+        } catch (Throwable $e) {
+            return $this->response->setStatusCode(422)->setJSON(array_merge(['error' => $e->getMessage()], $this->csrfPayload()));
+        }
+    }
+
+    public function softDeleteDocument(int $id)
+    {
+        try {
+            $this->ops->softDeleteDocument($id, (string) $this->request->getPost('reason'), (string) $this->request->getPost('password'), $this->actor());
+            if ($this->wantsJson()) {
+                return $this->response->setJSON(array_merge(['ok' => true, 'message' => 'Document deleted.'], $this->csrfPayload()));
+            }
+            $this->session->setFlashdata('notif_success', 'Document soft-deleted.');
+        } catch (Throwable $e) {
+            if ($this->wantsJson()) {
+                return $this->response->setStatusCode(422)->setJSON(array_merge(['error' => $e->getMessage()], $this->csrfPayload()));
+            }
+            $this->fail($e);
+        }
+        return redirect()->to(base_url('transaction-documents/documents'));
+    }
 }

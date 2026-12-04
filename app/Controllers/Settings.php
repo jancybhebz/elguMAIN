@@ -66,6 +66,9 @@ class Settings extends BaseController
             'tdmsRequestTypes' => (new \App\Services\TransactionDocumentService())->requestTypes(),
             'tdmsDocumentTypes' => (new \App\Services\TransactionDocumentService())->documentTypes(),
             'ssoSettings' => (new \App\Services\SsoSettingsService())->get(),
+            'maintenanceDiagnostics' => (new \App\Services\SystemMaintenanceService())->getDiagnostics(),
+            'maintenanceLogs' => (new \App\Services\SystemMaintenanceService())->readRecentLogs(100),
+            'AllUsers' => $this->ApplicationModel->getUsers(),
         ]));
     }
 
@@ -436,6 +439,107 @@ class Settings extends BaseController
         return redirect()->to(base_url('system-preferences') . '#offices');
     }
 
+    public function officeDetails(int $officeID)
+    {
+        $office = $this->ApplicationModel->getOffice($officeID);
+        if ($office === null) {
+            return $this->response->setStatusCode(404)->setJSON(['error' => 'Department not found.']);
+        }
+        return $this->response->setJSON([
+            'office'   => $office,
+            'services' => $this->ApplicationModel->getOfficeServices($officeID),
+            'users'    => $this->ApplicationModel->getOfficeUsers($officeID),
+        ]);
+    }
+
+    public function saveOfficeService()
+    {
+        $officeID = (int) $this->request->getPost('office_id');
+        if ($officeID < 1 || $this->ApplicationModel->getOffice($officeID) === null) {
+            session()->setFlashdata('notif_error', 'Department not found.');
+            return redirect()->to(base_url('system-preferences') . '#offices');
+        }
+        if (! $this->validate([
+            'service_name'     => 'required|max_length[150]',
+            'service_code'     => 'permit_empty|max_length[40]',
+            'default_sla_days' => 'required|is_natural_no_zero',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('system-preferences') . '#offices');
+        }
+        $this->ApplicationModel->saveOfficeService($this->request->getPost());
+        session()->setFlashdata('notif_success', 'Department service saved.');
+        return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function deleteOfficeService(int $serviceID)
+    {
+        $this->ApplicationModel->deleteOfficeService($serviceID);
+        session()->setFlashdata('notif_success', 'Department service removed.');
+        return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function assignOfficeUsers()
+    {
+        $officeID = (int) $this->request->getPost('office_id');
+        $userIds = (array) $this->request->getPost('user_ids');
+        if ($officeID < 1 || $this->ApplicationModel->getOffice($officeID) === null) {
+            session()->setFlashdata('notif_error', 'Department not found.');
+            return redirect()->to(base_url('system-preferences') . '#offices');
+        }
+        $this->ApplicationModel->assignOfficeUsers($officeID, $userIds);
+        session()->setFlashdata('notif_success', 'Employees assigned to department.');
+        return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function saveMaintenanceSettings()
+    {
+        $this->ApplicationModel->updateSystemPreferences([
+            'maintenance_mode'    => $this->request->getPost('maintenance_mode') ? 1 : 0,
+            'maintenance_message' => trim((string) $this->request->getPost('maintenance_message')) ?: 'System is currently undergoing scheduled maintenance.',
+            'updated_at'          => date('Y-m-d H:i:s'),
+        ]);
+        session()->setFlashdata('notif_success', 'Maintenance settings updated.');
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
+    public function createBackup()
+    {
+        try {
+            $file = (new \App\Services\SystemMaintenanceService())->createBackup();
+            session()->setFlashdata('notif_success', 'Database backup created: ' . $file);
+        } catch (\Throwable $e) {
+            session()->setFlashdata('notif_error', $e->getMessage());
+        }
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
+    public function restoreBackup()
+    {
+        try {
+            $file = (string) $this->request->getPost('backup_file');
+            (new \App\Services\SystemMaintenanceService())->restoreBackup($file);
+            session()->setFlashdata('notif_success', 'Database restored from ' . basename($file));
+        } catch (\Throwable $e) {
+            session()->setFlashdata('notif_error', $e->getMessage());
+        }
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
+    public function clearCache()
+    {
+        $count = (new \App\Services\SystemMaintenanceService())->clearCache();
+        session()->setFlashdata('notif_success', "Cleared {$count} cache file(s).");
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
+    public function clearSessions()
+    {
+        $count = (new \App\Services\SystemMaintenanceService())->clearExpiredSessions();
+        session()->setFlashdata('notif_success', "Cleared {$count} expired session file(s).");
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
     public function saveSystemPreferences()
     {
         if (! $this->validate([
@@ -522,12 +626,25 @@ class Settings extends BaseController
         }
 
         $updated = $this->ApplicationModel->updateSystemPreferences([
-            'application_name' => trim((string) $this->request->getPost('applicationName')),
-            'version_number'   => trim((string) $this->request->getPost('versionNumber')),
-            'footer_text'      => trim((string) $this->request->getPost('footerText')),
-            'logo_path'        => $newLogoPath ?? $current['logo_path'],
-            'favicon_path'     => $newFaviconPath ?? $current['favicon_path'],
-            'updated_at'       => date('Y-m-d H:i:s'),
+            'application_name'    => trim((string) $this->request->getPost('applicationName')),
+            'version_number'      => trim((string) $this->request->getPost('versionNumber')),
+            'footer_text'         => trim((string) $this->request->getPost('footerText')),
+            'lgu_name'            => trim((string) $this->request->getPost('lguName')) ?: 'Municipal Government of Paete',
+            'municipality_name'   => trim((string) $this->request->getPost('municipalityName')) ?: 'Paete',
+            'province'            => trim((string) $this->request->getPost('province')) ?: 'Laguna',
+            'region'              => trim((string) $this->request->getPost('region')) ?: 'Region IV-A (CALABARZON)',
+            'official_address'    => trim((string) $this->request->getPost('officialAddress')),
+            'contact_information' => trim((string) $this->request->getPost('contactInformation')),
+            'official_email'      => trim((string) $this->request->getPost('officialEmail')),
+            'website'             => trim((string) $this->request->getPost('website')),
+            'system_abbreviation' => trim((string) $this->request->getPost('systemAbbreviation')) ?: 'eLGU-Paete',
+            'default_timezone'    => trim((string) $this->request->getPost('defaultTimezone')) ?: 'Asia/Manila',
+            'date_format'         => trim((string) $this->request->getPost('dateFormat')) ?: 'Y-m-d',
+            'time_format'         => trim((string) $this->request->getPost('timeFormat')) ?: 'h:i A',
+            'default_language'    => trim((string) $this->request->getPost('defaultLanguage')) ?: 'en',
+            'logo_path'           => $newLogoPath ?? $current['logo_path'],
+            'favicon_path'        => $newFaviconPath ?? $current['favicon_path'],
+            'updated_at'          => date('Y-m-d H:i:s'),
         ]);
 
         if (! $updated) {
@@ -936,6 +1053,19 @@ class Settings extends BaseController
             if (! $db->transStatus()) {
                 throw new \RuntimeException('Role permissions could not be saved.');
             }
+            $scopes = $this->request->getPost('role_scopes');
+            if (is_array($scopes)) {
+                foreach ($scopes as $modKey => $scopeConfig) {
+                    if (is_array($scopeConfig)) {
+                        $this->ApplicationModel->saveRoleScope(
+                            $roleID,
+                            (string) $modKey,
+                            (string) ($scopeConfig['scope_type'] ?? 'department'),
+                            (array) ($scopeConfig['department_ids'] ?? [])
+                        );
+                    }
+                }
+            }
             $db->transCommit();
             session()->setFlashdata('notif_success', 'Module permissions saved for ' . $role['role_name'] . '.');
         } catch (\Throwable $exception) {
@@ -1027,6 +1157,8 @@ class Settings extends BaseController
             'UserAccess'        => $this->ApplicationModel->getAccessMenu($role),
             'AccessMap'         => $this->ApplicationModel->getRoleAccessMap((int) $role),
             'ModulePermissionCatalog' => $this->modulePermissionCatalog((int) $role),
+            'RoleScopes'        => $this->ApplicationModel->getRoleScopes((int) $role),
+            'Offices'           => $this->ApplicationModel->getOffices(true),
             'role'              => $this->ApplicationModel->getUserRole($role)
         ]);
         return view('pages/settings/role_access', $data);

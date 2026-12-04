@@ -23,6 +23,32 @@
                             </h3>
                             <div id="<?= esc($panelId, 'attr'); ?>" class="accordion-collapse collapse<?= $moduleIndex === 1 ? ' show' : ''; ?>" aria-labelledby="<?= esc($panelId, 'attr'); ?>Heading" data-bs-parent="#modulePermissionAccordion">
                                 <div class="accordion-body">
+                                    <?php
+                                    $currentScope = $RoleScopes[$moduleKey]['scope_type'] ?? 'department';
+                                    $selectedDeptIds = $RoleScopes[$moduleKey]['selected_department_ids'] ?? [];
+                                    ?>
+                                    <div class="row g-2 align-items-center bg-light border rounded p-2 mb-3">
+                                        <div class="col-12 col-md-4">
+                                            <label class="form-label form-label-sm fw-semibold mb-1">Data Access Scope</label>
+                                            <select class="form-select form-select-sm" name="role_scopes[<?= esc($moduleKey, 'attr'); ?>][scope_type]">
+                                                <option value="own" <?= $currentScope === 'own' ? 'selected' : ''; ?>>Own records only</option>
+                                                <option value="assigned" <?= $currentScope === 'assigned' ? 'selected' : ''; ?>>Assigned records</option>
+                                                <option value="department" <?= $currentScope === 'department' ? 'selected' : ''; ?>>Department records</option>
+                                                <option value="selected_departments" <?= $currentScope === 'selected_departments' ? 'selected' : ''; ?>>Selected department records</option>
+                                                <option value="confidential" <?= $currentScope === 'confidential' ? 'selected' : ''; ?>>Confidential records</option>
+                                                <option value="executive" <?= $currentScope === 'executive' ? 'selected' : ''; ?>>Executive records</option>
+                                                <option value="all" <?= $currentScope === 'all' ? 'selected' : ''; ?>>All records (System-wide)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-12 col-md-8">
+                                            <label class="form-label form-label-sm fw-semibold mb-1">Selected Departments (when scope is Selected Departments)</label>
+                                            <select class="form-select form-select-sm" name="role_scopes[<?= esc($moduleKey, 'attr'); ?>][department_ids][]" multiple size="2">
+                                                <?php foreach (($Offices ?? []) as $office) : ?>
+                                                    <option value="<?= (int) $office['id']; ?>" <?= in_array((int) $office['id'], $selectedDeptIds, true) ? 'selected' : ''; ?>><?= esc($office['office_name']); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                    </div>
                                     <div class="row g-2">
                                         <?php foreach ($moduleData['permissions'] as $permission) : ?>
                                             <div class="col-12 col-md-6 col-xl-4">

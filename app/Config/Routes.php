@@ -17,6 +17,32 @@ $routes->match(['get', 'post'], 'auth/sso/sls', 'Auth::ssoSls');
 
 $routes->get('dashboard', 'Home::index');
 $routes->get('dashboard/weather', 'Home::weather');
+$routes->get('executive-dashboard', 'ExecutiveDashboardController::index');
+$routes->get('executive-dashboard/data', 'ExecutiveDashboardController::data');
+$routes->group('notifications', static function ($routes) {
+    $routes->get('/', 'NotificationController::index');
+    $routes->get('dropdown', 'NotificationController::dropdown');
+    $routes->post('mark-all-read', 'NotificationController::markAllRead');
+    $routes->post('send', 'NotificationController::send');
+    $routes->post('templates/(:num)', 'NotificationController::saveTemplate/$1');
+    $routes->post('(:num)/read', 'NotificationController::markRead/$1');
+    $routes->post('(:num)/archive', 'NotificationController::archive/$1');
+    $routes->post('(:num)/delete', 'NotificationController::delete/$1');
+});
+$routes->group('announcements', static function ($routes) {
+    $routes->get('/', 'AnnouncementController::index');
+    $routes->get('(:num)/view', 'AnnouncementController::view/$1');
+    $routes->post('save', 'AnnouncementController::save');
+    $routes->post('(:num)/status/(:segment)', 'AnnouncementController::setStatus/$1/$2');
+    $routes->post('(:num)/delete', 'AnnouncementController::delete/$1');
+});
+$routes->group('messages', static function ($routes) {
+    $routes->get('/', 'MessageController::index');
+    $routes->get('(:num)/thread', 'MessageController::thread/$1');
+    $routes->post('create', 'MessageController::create');
+    $routes->post('(:num)/reply', 'MessageController::reply/$1');
+    $routes->post('(:num)/move/(:segment)', 'MessageController::move/$1/$2');
+});
 
 $routes->group('treasury', static function ($routes) {
     $routes->get('/', 'TreasuryController::dashboard', ['filter' => 'treasuryPermission:dashboard.view']);
@@ -376,6 +402,15 @@ $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($
     $routes->post('offices/create', 'Settings::createOffice');
     $routes->post('offices/update', 'Settings::updateOffice');
     $routes->delete('offices/delete/(:num)', 'Settings::deleteOffice/$1');
+    $routes->get('offices/(:num)/details', 'Settings::officeDetails/$1');
+    $routes->post('offices/services/save', 'Settings::saveOfficeService');
+    $routes->post('offices/services/delete/(:num)', 'Settings::deleteOfficeService/$1');
+    $routes->post('offices/assign-users', 'Settings::assignOfficeUsers');
+    $routes->post('maintenance/save', 'Settings::saveMaintenanceSettings');
+    $routes->post('maintenance/backup', 'Settings::createBackup');
+    $routes->post('maintenance/restore', 'Settings::restoreBackup');
+    $routes->post('maintenance/clear-cache', 'Settings::clearCache');
+    $routes->post('maintenance/clear-sessions', 'Settings::clearSessions');
     $routes->post('barangays/create', 'Settings::createBarangay');
     $routes->post('barangays/update', 'Settings::updateBarangay');
     $routes->delete('barangays/delete/(:num)', 'Settings::deleteBarangay/$1');
@@ -405,6 +440,15 @@ $routes->group('transaction-documents', static function ($routes) {
     $routes->post('transactions/bulk-status', 'TransactionDocumentController::bulkUpdateStatus', ['filter'=>'tdmsPermission:transactions.manage']);
     $routes->get('transactions/(:num)', 'TransactionDocumentController::transaction/$1', ['filter'=>'tdmsPermission:transactions.view']);
     $routes->get('transactions/(:num)/view', 'TransactionDocumentController::transactionView/$1', ['filter'=>'tdmsPermission:transactions.view']);
+    $routes->post('transactions/(:num)/update', 'TransactionDocumentController::updateTransaction/$1', ['filter'=>'tdmsPermission:transactions.manage']);
+    $routes->post('transactions/(:num)/transition', 'TransactionDocumentController::transitionTransaction/$1', ['filter'=>'tdmsPermission:transactions.manage']);
+    $routes->post('transactions/(:num)/delete', 'TransactionDocumentController::softDeleteTransaction/$1', ['filter'=>'tdmsPermission:transactions.manage']);
+    $routes->get('transactions/duplicates', 'TransactionDocumentController::checkDuplicates', ['filter'=>'tdmsPermission:transactions.view']);
+    $routes->post('transactions/(:num)/checklist', 'TransactionDocumentController::addChecklist/$1', ['filter'=>'tdmsPermission:transactions.manage']);
+    $routes->post('transactions/checklist/(:num)/toggle', 'TransactionDocumentController::toggleChecklist/$1', ['filter'=>'tdmsPermission:transactions.manage']);
+    $routes->get('transactions/(:num)/print/(:segment)', 'TransactionDocumentController::printSlip/$1/$2', ['filter'=>'tdmsPermission:transactions.view']);
+    $routes->get('reports/transactions.xlsx', 'TransactionDocumentController::exportTransactionsXlsx', ['filter'=>'tdmsPermission:reports.view']);
+    $routes->get('reports/transactions.pdf', 'TransactionDocumentController::exportTransactionsPdf', ['filter'=>'tdmsPermission:reports.view']);
     $routes->post('transactions/(:num)/status', 'TransactionDocumentController::updateStatus/$1', ['filter'=>'tdmsPermission:transactions.manage']);
     $routes->post('transactions/(:num)/assignment', 'TransactionDocumentController::assignTransaction/$1', ['filter'=>'tdmsPermission:transactions.manage']);
     $routes->get('documents', 'TransactionDocumentController::documents', ['filter'=>'tdmsPermission:documents.view']);
@@ -413,6 +457,10 @@ $routes->group('transaction-documents', static function ($routes) {
     $routes->get('documents/(:num)/file', 'TransactionDocumentController::documentFile/$1', ['filter'=>'tdmsPermission:documents.view']);
     $routes->post('documents/(:num)/reindex', 'TransactionDocumentController::reindexDocument/$1', ['filter'=>'tdmsPermission:documents.manage']);
     $routes->post('documents/(:num)/route', 'TransactionDocumentController::routeDocument/$1', ['filter'=>'tdmsPermission:documents.manage']);
+    $routes->post('documents/(:num)/versions', 'TransactionDocumentController::createDocumentVersion/$1', ['filter'=>'tdmsPermission:documents.manage']);
+    $routes->post('documents/(:num)/routes', 'TransactionDocumentController::dispatchDocumentRoutes/$1', ['filter'=>'tdmsPermission:documents.manage']);
+    $routes->post('documents/routes/(:num)/act', 'TransactionDocumentController::actOnDocumentRoute/$1', ['filter'=>'tdmsPermission:documents.manage']);
+    $routes->post('documents/(:num)/delete', 'TransactionDocumentController::softDeleteDocument/$1', ['filter'=>'tdmsPermission:documents.manage']);
     $routes->get('workflow', 'TransactionDocumentController::workflow', ['filter'=>'tdmsPermission:workflow.manage']);
     $routes->get('audit', 'TransactionDocumentController::audit', ['filter'=>'tdmsPermission:audit.view']);
     $routes->post('workflow', 'TransactionDocumentController::saveWorkflow', ['filter'=>'tdmsPermission:workflow.manage']);

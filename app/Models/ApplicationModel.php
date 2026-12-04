@@ -241,11 +241,27 @@ class ApplicationModel extends Model
     public function getSystemPreferences(): array
     {
         $defaults = [
-            'application_name' => 'Municipal Government of Paete',
-            'version_number'   => '1.0.0',
-            'logo_path'        => null,
-            'favicon_path'     => null,
-            'footer_text'      => 'Municipal Government of Paete',
+            'application_name'    => 'Municipal Government of Paete',
+            'version_number'      => '1.0.0',
+            'logo_path'           => null,
+            'favicon_path'        => null,
+            'footer_text'         => 'Municipal Government of Paete',
+            'lgu_name'            => 'Municipal Government of Paete',
+            'municipality_name'   => 'Paete',
+            'province'            => 'Laguna',
+            'region'              => 'Region IV-A (CALABARZON)',
+            'official_address'    => '',
+            'contact_information' => '',
+            'official_email'      => '',
+            'website'             => '',
+            'seal_path'           => null,
+            'system_abbreviation' => 'eLGU-Paete',
+            'default_timezone'    => 'Asia/Manila',
+            'date_format'         => 'Y-m-d',
+            'time_format'         => 'h:i A',
+            'default_language'    => 'en',
+            'maintenance_mode'    => 0,
+            'maintenance_message' => 'System is currently undergoing scheduled maintenance.',
         ];
 
         try {
@@ -265,12 +281,13 @@ class ApplicationModel extends Model
     public function getOffices(bool $activeOnly = false): array
     {
         $builder = $this->db->table('offices')
-            ->select('offices.*, COUNT(users.id) AS account_count', false)
+            ->select('offices.*, parent.office_name AS parent_office_name, COUNT(DISTINCT users.id) AS account_count', false)
+            ->join('offices AS parent', 'parent.id = offices.parent_office_id', 'left')
             ->join('users', 'users.office_id = offices.id', 'left')
             ->groupBy('offices.id')
-            ->orderBy('office_name', 'ASC');
+            ->orderBy('offices.office_name', 'ASC');
         if ($activeOnly) {
-            $builder->where('status', 'active');
+            $builder->where('offices.status', 'active');
         }
         return $builder->get()->getResultArray();
     }
@@ -284,12 +301,24 @@ class ApplicationModel extends Model
     {
         $departmentHead = trim((string) ($data['departmentHead'] ?? ''));
         $responsibilityCenterCode = trim((string) ($data['responsibilityCenterCode'] ?? ''));
+        $parentOfficeId = (int) ($data['parentOfficeId'] ?? 0);
+        $abbr = strtoupper(trim((string) ($data['departmentAbbreviation'] ?? '')));
+        $code = strtoupper(trim((string) ($data['departmentCode'] ?? '')));
 
         return $this->db->table('offices')->insert([
-            'office_name'                => trim($data['officeName']),
+            'office_name'                => trim((string) $data['officeName']),
+            'department_code'            => $code !== '' ? $code : null,
+            'department_abbreviation'    => $abbr !== '' ? $abbr : null,
+            'parent_office_id'           => $parentOfficeId > 0 ? $parentOfficeId : null,
+            'office_classification'      => trim((string) ($data['officeClassification'] ?? '')) ?: null,
+            'contact_number'             => trim((string) ($data['contactNumber'] ?? '')) ?: null,
+            'email_address'              => trim((string) ($data['emailAddress'] ?? '')) ?: null,
+            'physical_location'          => trim((string) ($data['physicalLocation'] ?? '')) ?: null,
+            'txn_number_prefix'          => trim((string) ($data['txnNumberPrefix'] ?? '')) ?: ($abbr !== '' ? "TXN-YYYY-{$abbr}-" : null),
+            'doc_number_prefix'          => trim((string) ($data['docNumberPrefix'] ?? '')) ?: ($abbr !== '' ? "DOC-YYYY-{$abbr}-" : null),
             'responsibility_center_code' => $responsibilityCenterCode !== '' ? $responsibilityCenterCode : null,
             'department_head_emp_number' => $departmentHead !== '' ? $departmentHead : null,
-            'status'                     => $data['officeStatus'],
+            'status'                     => $data['officeStatus'] ?? 'active',
             'created_at'                 => date('Y-m-d H:i:s'),
             'updated_at'                 => date('Y-m-d H:i:s'),
         ]);
@@ -299,14 +328,170 @@ class ApplicationModel extends Model
     {
         $departmentHead = trim((string) ($data['departmentHead'] ?? ''));
         $responsibilityCenterCode = trim((string) ($data['responsibilityCenterCode'] ?? ''));
+        $parentOfficeId = (int) ($data['parentOfficeId'] ?? 0);
+        $officeId = (int) $data['officeID'];
+        if ($parentOfficeId === $officeId) {
+            $parentOfficeId = 0;
+        }
+        $abbr = strtoupper(trim((string) ($data['departmentAbbreviation'] ?? '')));
+        $code = strtoupper(trim((string) ($data['departmentCode'] ?? '')));
 
-        return $this->db->table('offices')->where('id', $data['officeID'])->update([
-            'office_name'                => trim($data['officeName']),
+        return $this->db->table('offices')->where('id', $officeId)->update([
+            'office_name'                => trim((string) $data['officeName']),
+            'department_code'            => $code !== '' ? $code : null,
+            'department_abbreviation'    => $abbr !== '' ? $abbr : null,
+            'parent_office_id'           => $parentOfficeId > 0 ? $parentOfficeId : null,
+            'office_classification'      => trim((string) ($data['officeClassification'] ?? '')) ?: null,
+            'contact_number'             => trim((string) ($data['contactNumber'] ?? '')) ?: null,
+            'email_address'              => trim((string) ($data['emailAddress'] ?? '')) ?: null,
+            'physical_location'          => trim((string) ($data['physicalLocation'] ?? '')) ?: null,
+            'txn_number_prefix'          => trim((string) ($data['txnNumberPrefix'] ?? '')) ?: null,
+            'doc_number_prefix'          => trim((string) ($data['docNumberPrefix'] ?? '')) ?: null,
             'responsibility_center_code' => $responsibilityCenterCode !== '' ? $responsibilityCenterCode : null,
             'department_head_emp_number' => $departmentHead !== '' ? $departmentHead : null,
-            'status'                     => $data['officeStatus'],
+            'status'                     => $data['officeStatus'] ?? 'active',
             'updated_at'                 => date('Y-m-d H:i:s'),
         ]);
+    }
+
+    public function getOfficeServices(int $officeID): array
+    {
+        if (! $this->db->tableExists('office_services')) {
+            return [];
+        }
+        return $this->db->table('office_services')
+            ->where('office_id', $officeID)
+            ->orderBy('service_name', 'ASC')
+            ->get()
+            ->getResultArray();
+    }
+
+    public function saveOfficeService(array $data): bool
+    {
+        if (! $this->db->tableExists('office_services')) {
+            return false;
+        }
+        $id = (int) ($data['id'] ?? 0);
+        $now = date('Y-m-d H:i:s');
+        $payload = [
+            'office_id'        => (int) $data['office_id'],
+            'service_name'     => trim((string) $data['service_name']),
+            'service_code'     => trim((string) ($data['service_code'] ?? '')) ?: null,
+            'default_sla_days' => max(1, (int) ($data['default_sla_days'] ?? 5)),
+            'active'           => (int) ($data['active'] ?? 1) === 1 ? 1 : 0,
+            'updated_at'       => $now,
+        ];
+        if ($id > 0) {
+            return $this->db->table('office_services')->where('id', $id)->update($payload);
+        }
+        $payload['created_at'] = $now;
+        return $this->db->table('office_services')->insert($payload);
+    }
+
+    public function deleteOfficeService(int $serviceID): bool
+    {
+        if (! $this->db->tableExists('office_services')) {
+            return false;
+        }
+        return $this->db->table('office_services')->where('id', $serviceID)->delete();
+    }
+
+    public function getOfficeUsers(int $officeID): array
+    {
+        return $this->db->table('users')
+            ->select('id, fullname, username, role, office_id')
+            ->where('office_id', $officeID)
+            ->orderBy('fullname', 'ASC')
+            ->get()
+            ->getResultArray();
+    }
+
+    public function assignOfficeUsers(int $officeID, array $userIds): bool
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return true;
+        }
+        return $this->db->table('users')->whereIn('id', $ids)->update(['office_id' => $officeID]);
+    }
+
+    public function getRoleScopes(int $roleID): array
+    {
+        if (! $this->db->tableExists('ops_role_scopes')) {
+            return [];
+        }
+        $rows = $this->db->table('ops_role_scopes')->where('role_id', $roleID)->get()->getResultArray();
+        $map = [];
+        foreach ($rows as $row) {
+            $map[$row['module_key']] = [
+                'scope_type'              => $row['scope_type'],
+                'selected_department_ids' => json_decode((string) ($row['selected_department_ids_json'] ?? '[]'), true) ?: [],
+            ];
+        }
+        return $map;
+    }
+
+    public function saveRoleScope(int $roleID, string $moduleKey, string $scopeType, array $selectedDepartmentIds = []): bool
+    {
+        if (! $this->db->tableExists('ops_role_scopes')) {
+            return false;
+        }
+        $allowed = ['own', 'assigned', 'department', 'selected_departments', 'all', 'confidential', 'executive'];
+        if (! in_array($scopeType, $allowed, true)) {
+            $scopeType = 'department';
+        }
+        $deptIds = array_values(array_unique(array_filter(array_map('intval', $selectedDepartmentIds), static fn (int $id): bool => $id > 0)));
+        $now = date('Y-m-d H:i:s');
+        $existing = $this->db->table('ops_role_scopes')->where(['role_id' => $roleID, 'module_key' => $moduleKey])->get()->getRowArray();
+        $payload = [
+            'scope_type'                   => $scopeType,
+            'selected_department_ids_json' => json_encode($deptIds),
+            'updated_at'                   => $now,
+        ];
+        if ($existing !== null) {
+            return $this->db->table('ops_role_scopes')->where('id', $existing['id'])->update($payload);
+        }
+        return $this->db->table('ops_role_scopes')->insert(array_merge($payload, [
+            'role_id'    => $roleID,
+            'module_key' => $moduleKey,
+        ]));
+    }
+
+    /**
+     * Resolve effective permission scope across all assigned roles for a user & module.
+     *
+     * @return array{scope_type: string, department_ids: int[]}
+     */
+    public function resolveUserScope(array $roleIds, string $moduleKey): array
+    {
+        if (in_array(1, $roleIds, true)) {
+            return ['scope_type' => 'all', 'department_ids' => []];
+        }
+        if ($roleIds === [] || ! $this->db->tableExists('ops_role_scopes')) {
+            return ['scope_type' => 'department', 'department_ids' => []];
+        }
+        $rows = $this->db->table('ops_role_scopes')
+            ->whereIn('role_id', $roleIds)
+            ->where('module_key', $moduleKey)
+            ->get()
+            ->getResultArray();
+        if ($rows === []) {
+            return ['scope_type' => 'department', 'department_ids' => []];
+        }
+        $rank = ['own' => 1, 'assigned' => 2, 'department' => 3, 'selected_departments' => 4, 'confidential' => 5, 'executive' => 6, 'all' => 7];
+        $best = 'own';
+        $deptIds = [];
+        foreach ($rows as $row) {
+            $type = (string) ($row['scope_type'] ?? 'department');
+            if (($rank[$type] ?? 0) > ($rank[$best] ?? 0)) {
+                $best = $type;
+            }
+            $decoded = json_decode((string) ($row['selected_department_ids_json'] ?? '[]'), true);
+            if (is_array($decoded)) {
+                $deptIds = array_merge($deptIds, array_map('intval', $decoded));
+            }
+        }
+        return ['scope_type' => $best, 'department_ids' => array_values(array_unique(array_filter($deptIds)))];
     }
 
     public function officeHasUsers(int $officeID): bool

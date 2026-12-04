@@ -6,22 +6,77 @@
 
 <ul class="nav nav-tabs management-tabs mt-3" id="systemPreferencesTabs" role="tablist">
     <li class="nav-item" role="presentation"><button class="nav-link active" id="application-tab" data-bs-toggle="tab" data-bs-target="#application-panel" type="button" role="tab" aria-controls="application-panel" aria-selected="true">Application</button></li>
-    <li class="nav-item" role="presentation"><button class="nav-link" id="offices-tab" data-bs-toggle="tab" data-bs-target="#offices-panel" type="button" role="tab" aria-controls="offices-panel" aria-selected="false">Offices</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="offices-tab" data-bs-toggle="tab" data-bs-target="#offices-panel" type="button" role="tab" aria-controls="offices-panel" aria-selected="false">Departments &amp; Offices</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="barangays-tab" data-bs-toggle="tab" data-bs-target="#barangays-panel" type="button" role="tab" aria-controls="barangays-panel" aria-selected="false">Barangays</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="smtp-email-tab" data-bs-toggle="tab" data-bs-target="#smtp-email-panel" type="button" role="tab" aria-controls="smtp-email-panel" aria-selected="false">SMTP Email</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="sms-settings-tab" data-bs-toggle="tab" data-bs-target="#sms-settings-panel" type="button" role="tab" aria-controls="sms-settings-panel" aria-selected="false">SMS Settings</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="treasury-finance-tab" data-bs-toggle="tab" data-bs-target="#treasury-finance-panel" type="button" role="tab" aria-controls="treasury-finance-panel" aria-selected="false">Treasury &amp; Finance</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="tdms-settings-tab" data-bs-toggle="tab" data-bs-target="#tdms-settings-panel" type="button" role="tab" aria-controls="tdms-settings-panel" aria-selected="false">Transactions &amp; Documents</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="sso-login-tab" data-bs-toggle="tab" data-bs-target="#sso-login-panel" type="button" role="tab" aria-controls="sso-login-panel" aria-selected="false">SSO Login</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="maintenance-tab" data-bs-toggle="tab" data-bs-target="#maintenance-panel" type="button" role="tab" aria-controls="maintenance-panel" aria-selected="false">Maintenance</button></li>
 </ul>
 
 <div class="tab-content management-content">
     <section class="tab-pane fade show active" id="application-panel" role="tabpanel" aria-labelledby="application-tab" tabindex="0">
         <form action="<?= base_url('system-preferences/save'); ?>" method="post" enctype="multipart/form-data" class="mt-4" style="max-width:760px">
             <?= csrf_field(); ?>
-            <div class="mb-3">
-                <label for="applicationName" class="form-label">Application name</label>
-                <input class="form-control" type="text" id="applicationName" name="applicationName" maxlength="150" value="<?= esc(old('applicationName', $SystemPreferences['application_name'])); ?>" required>
+            <div class="row g-3 mb-3">
+                <div class="col-md-8">
+                    <label for="applicationName" class="form-label">System / Application name</label>
+                    <input class="form-control" type="text" id="applicationName" name="applicationName" maxlength="150" value="<?= esc(old('applicationName', $SystemPreferences['application_name'])); ?>" required>
+                </div>
+                <div class="col-md-4">
+                    <label for="systemAbbreviation" class="form-label">System abbreviation</label>
+                    <input class="form-control" type="text" id="systemAbbreviation" name="systemAbbreviation" maxlength="40" value="<?= esc(old('systemAbbreviation', $SystemPreferences['system_abbreviation'] ?? 'eLGU-Paete')); ?>">
+                </div>
+                <div class="col-md-6">
+                    <label for="lguName" class="form-label">LGU name</label>
+                    <input class="form-control" type="text" id="lguName" name="lguName" maxlength="180" value="<?= esc(old('lguName', $SystemPreferences['lgu_name'] ?? 'Municipal Government of Paete')); ?>">
+                </div>
+                <div class="col-md-3">
+                    <label for="municipalityName" class="form-label">Municipality</label>
+                    <input class="form-control" type="text" id="municipalityName" name="municipalityName" maxlength="120" value="<?= esc(old('municipalityName', $SystemPreferences['municipality_name'] ?? 'Paete')); ?>">
+                </div>
+                <div class="col-md-3">
+                    <label for="province" class="form-label">Province</label>
+                    <input class="form-control" type="text" id="province" name="province" maxlength="120" value="<?= esc(old('province', $SystemPreferences['province'] ?? 'Laguna')); ?>">
+                </div>
+                <div class="col-md-4">
+                    <label for="region" class="form-label">Region</label>
+                    <input class="form-control" type="text" id="region" name="region" maxlength="120" value="<?= esc(old('region', $SystemPreferences['region'] ?? 'Region IV-A (CALABARZON)')); ?>">
+                </div>
+                <div class="col-md-4">
+                    <label for="officialEmail" class="form-label">Official email</label>
+                    <input class="form-control" type="email" id="officialEmail" name="officialEmail" maxlength="150" value="<?= esc(old('officialEmail', $SystemPreferences['official_email'] ?? '')); ?>">
+                </div>
+                <div class="col-md-4">
+                    <label for="contactInformation" class="form-label">Contact information</label>
+                    <input class="form-control" type="text" id="contactInformation" name="contactInformation" maxlength="150" value="<?= esc(old('contactInformation', $SystemPreferences['contact_information'] ?? '')); ?>">
+                </div>
+                <div class="col-md-8">
+                    <label for="officialAddress" class="form-label">Official address</label>
+                    <input class="form-control" type="text" id="officialAddress" name="officialAddress" maxlength="255" value="<?= esc(old('officialAddress', $SystemPreferences['official_address'] ?? '')); ?>">
+                </div>
+                <div class="col-md-4">
+                    <label for="website" class="form-label">Website</label>
+                    <input class="form-control" type="text" id="website" name="website" maxlength="180" value="<?= esc(old('website', $SystemPreferences['website'] ?? '')); ?>">
+                </div>
+                <div class="col-md-3">
+                    <label for="defaultTimezone" class="form-label">Default timezone</label>
+                    <input class="form-control" type="text" id="defaultTimezone" name="defaultTimezone" maxlength="64" value="<?= esc(old('defaultTimezone', $SystemPreferences['default_timezone'] ?? 'Asia/Manila')); ?>">
+                </div>
+                <div class="col-md-3">
+                    <label for="dateFormat" class="form-label">Date format</label>
+                    <input class="form-control" type="text" id="dateFormat" name="dateFormat" maxlength="30" value="<?= esc(old('dateFormat', $SystemPreferences['date_format'] ?? 'Y-m-d')); ?>">
+                </div>
+                <div class="col-md-3">
+                    <label for="timeFormat" class="form-label">Time format</label>
+                    <input class="form-control" type="text" id="timeFormat" name="timeFormat" maxlength="30" value="<?= esc(old('timeFormat', $SystemPreferences['time_format'] ?? 'h:i A')); ?>">
+                </div>
+                <div class="col-md-3">
+                    <label for="defaultLanguage" class="form-label">Default language</label>
+                    <input class="form-control" type="text" id="defaultLanguage" name="defaultLanguage" maxlength="20" value="<?= esc(old('defaultLanguage', $SystemPreferences['default_language'] ?? 'en')); ?>">
+                </div>
             </div>
             <div class="mb-3">
                 <label for="versionNumber" class="form-label">Version number</label>
@@ -45,23 +100,45 @@
 
     <section class="tab-pane fade" id="offices-panel" role="tabpanel" aria-labelledby="offices-tab" tabindex="0">
         <div class="section-heading">
-            <h2 class="h5 mb-0">Offices</h2>
-            <button type="button" class="btn btn-primary btn-sm" id="addOfficeButton" data-bs-toggle="modal" data-bs-target="#officeModal">Add office</button>
+            <h2 class="h5 mb-0">Departments &amp; Offices</h2>
+            <button type="button" class="btn btn-primary btn-sm" id="addOfficeButton" data-bs-toggle="modal" data-bs-target="#officeModal">Add department</button>
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle data-table" id="officesTable" width="100%">
-                <thead><tr><th>Office</th><th>Responsibility Center Code</th><th>Department Head</th><th>Status</th><th>Accounts</th><th class="actions-column">Actions</th></tr></thead>
+                <thead><tr><th>Code</th><th>Abbr</th><th>Department / Office</th><th>Classification</th><th>Department Head</th><th>RC Code</th><th>Status</th><th>Accounts</th><th class="actions-column">Actions</th></tr></thead>
                 <tbody>
                     <?php foreach ($Offices as $office) : ?>
                         <tr>
-                            <td><?= esc($office['office_name']); ?></td>
-                            <td><?= esc(! empty($office['responsibility_center_code']) ? $office['responsibility_center_code'] : '—'); ?></td>
+                            <td><code><?= esc($office['department_code'] ?? '—'); ?></code></td>
+                            <td><span class="badge bg-light text-dark border"><?= esc($office['department_abbreviation'] ?? '—'); ?></span></td>
+                            <td>
+                                <strong><?= esc($office['office_name']); ?></strong>
+                                <?php if (! empty($office['parent_office_name'])) : ?><div class="small text-muted">Parent: <?= esc($office['parent_office_name']); ?></div><?php endif; ?>
+                            </td>
+                            <td><?= esc($office['office_classification'] ?? '—'); ?></td>
                             <td><?= esc(! empty($office['department_head_name']) ? $office['department_head_name'] : '—'); ?></td>
-                            <td><?= esc(ucfirst($office['status'])); ?></td>
-                            <td><?= esc($office['account_count'] ?? ''); ?></td>
+                            <td><?= esc(! empty($office['responsibility_center_code']) ? $office['responsibility_center_code'] : '—'); ?></td>
+                            <td><span class="badge bg-<?= $office['status'] === 'active' ? 'success' : 'secondary'; ?>"><?= esc(ucfirst($office['status'])); ?></span></td>
+                            <td><?= esc($office['account_count'] ?? '0'); ?></td>
                             <td class="text-nowrap">
-                                <button type="button" class="btn btn-outline-primary btn-sm edit-office" data-bs-toggle="modal" data-bs-target="#officeModal" data-id="<?= esc($office['id']); ?>" data-name="<?= esc($office['office_name'], 'attr'); ?>" data-responsibility-center-code="<?= esc($office['responsibility_center_code'] ?? '', 'attr'); ?>" data-department-head="<?= esc($office['department_head_emp_number'] ?? '', 'attr'); ?>" data-department-head-name="<?= esc($office['department_head_name'] ?? '', 'attr'); ?>" data-status="<?= esc($office['status'], 'attr'); ?>">Edit</button>
-                                <form action="<?= base_url('system-preferences/offices/delete/' . $office['id']); ?>" method="post" class="d-inline" data-confirm="Delete this office? Accounts assigned to it must be reassigned first.">
+                                <button type="button" class="btn btn-outline-secondary btn-sm view-office-details" data-id="<?= (int) $office['id']; ?>" data-name="<?= esc($office['office_name'], 'attr'); ?>">Manage</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm edit-office" data-bs-toggle="modal" data-bs-target="#officeModal"
+                                    data-id="<?= esc($office['id']); ?>"
+                                    data-name="<?= esc($office['office_name'], 'attr'); ?>"
+                                    data-code="<?= esc($office['department_code'] ?? '', 'attr'); ?>"
+                                    data-abbr="<?= esc($office['department_abbreviation'] ?? '', 'attr'); ?>"
+                                    data-parent-id="<?= esc($office['parent_office_id'] ?? '', 'attr'); ?>"
+                                    data-classification="<?= esc($office['office_classification'] ?? '', 'attr'); ?>"
+                                    data-contact="<?= esc($office['contact_number'] ?? '', 'attr'); ?>"
+                                    data-email="<?= esc($office['email_address'] ?? '', 'attr'); ?>"
+                                    data-location="<?= esc($office['physical_location'] ?? '', 'attr'); ?>"
+                                    data-txn-prefix="<?= esc($office['txn_number_prefix'] ?? '', 'attr'); ?>"
+                                    data-doc-prefix="<?= esc($office['doc_number_prefix'] ?? '', 'attr'); ?>"
+                                    data-responsibility-center-code="<?= esc($office['responsibility_center_code'] ?? '', 'attr'); ?>"
+                                    data-department-head="<?= esc($office['department_head_emp_number'] ?? '', 'attr'); ?>"
+                                    data-department-head-name="<?= esc($office['department_head_name'] ?? '', 'attr'); ?>"
+                                    data-status="<?= esc($office['status'], 'attr'); ?>">Edit</button>
+                                <form action="<?= base_url('system-preferences/offices/delete/' . $office['id']); ?>" method="post" class="d-inline" data-confirm="Delete this department? Accounts assigned to it must be reassigned first.">
                                     <?= csrf_field(); ?>
                                     <input type="hidden" name="_method" value="DELETE"><button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
                                 </form>
@@ -319,46 +396,160 @@
             </div>
         </div>
     </section>
+
+    <section class="tab-pane fade" id="maintenance-panel" role="tabpanel" aria-labelledby="maintenance-tab" tabindex="0">
+        <div class="row g-4 mt-2">
+            <div class="col-12 col-lg-6">
+                <div class="card border">
+                    <div class="card-body">
+                        <h2 class="h6 fw-bold mb-3">Maintenance Mode</h2>
+                        <form action="<?= base_url('system-preferences/maintenance/save'); ?>" method="post">
+                            <?= csrf_field(); ?>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="maintenanceModeToggle" name="maintenance_mode" value="1" <?= (int) ($SystemPreferences['maintenance_mode'] ?? 0) === 1 ? 'checked' : ''; ?>>
+                                <label class="form-check-label fw-semibold" for="maintenanceModeToggle">Enable Maintenance Mode (Administrators bypass)</label>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="maintenanceMessage">Maintenance Notice</label>
+                                <input class="form-control" type="text" id="maintenanceMessage" name="maintenance_message" value="<?= esc($SystemPreferences['maintenance_message'] ?? '', 'attr'); ?>">
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm">Save maintenance settings</button>
+                        </form>
+                        <hr>
+                        <h3 class="h6 fw-bold mb-2">Cache &amp; Session Cleanup</h3>
+                        <div class="d-flex flex-wrap gap-2">
+                            <form action="<?= base_url('system-preferences/maintenance/clear-cache'); ?>" method="post"><?= csrf_field(); ?><button class="btn btn-outline-secondary btn-sm" type="submit">Clear cache</button></form>
+                            <form action="<?= base_url('system-preferences/maintenance/clear-sessions'); ?>" method="post"><?= csrf_field(); ?><button class="btn btn-outline-secondary btn-sm" type="submit">Clear expired sessions</button></form>
+                            <form action="<?= base_url('system-preferences/maintenance/backup'); ?>" method="post"><?= csrf_field(); ?><button class="btn btn-outline-primary btn-sm" type="submit">Create SQL backup</button></form>
+                        </div>
+                    </div>
+                </div>
+                <div class="card border mt-3">
+                    <div class="card-body">
+                        <h2 class="h6 fw-bold mb-3">Database Backups</h2>
+                        <?php $backups = $maintenanceDiagnostics['backups'] ?? []; ?>
+                        <?php if ($backups === []) : ?>
+                            <p class="text-muted small mb-0">No backups recorded in <code>writable/backups/</code>.</p>
+                        <?php else : ?>
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead><tr><th>File</th><th>Size</th><th>Date</th><th>Action</th></tr></thead>
+                                    <tbody>
+                                        <?php foreach ($backups as $b) : ?>
+                                            <tr>
+                                                <td class="small"><code><?= esc($b['name']); ?></code></td>
+                                                <td class="small"><?= number_format(((int) $b['size']) / 1024, 1); ?> KB</td>
+                                                <td class="small"><?= esc($b['date']); ?></td>
+                                                <td>
+                                                    <form action="<?= base_url('system-preferences/maintenance/restore'); ?>" method="post" data-confirm="Restore database from this backup? Current data may be overwritten.">
+                                                        <?= csrf_field(); ?>
+                                                        <input type="hidden" name="backup_file" value="<?= esc($b['name'], 'attr'); ?>">
+                                                        <button type="submit" class="btn btn-outline-danger btn-sm">Restore</button>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-lg-6">
+                <div class="card border">
+                    <div class="card-body">
+                        <h2 class="h6 fw-bold mb-3">System Diagnostics &amp; Storage</h2>
+                        <dl class="row small mb-3">
+                            <dt class="col-sm-5">PHP / CI4</dt><dd class="col-sm-7"><?= esc($maintenanceDiagnostics['php_version'] ?? ''); ?> / <?= esc($maintenanceDiagnostics['ci_version'] ?? ''); ?></dd>
+                            <dt class="col-sm-5">Database</dt><dd class="col-sm-7"><?= esc(($maintenanceDiagnostics['db_driver'] ?? '') . ' ' . ($maintenanceDiagnostics['db_version'] ?? '') . ' (' . ($maintenanceDiagnostics['table_count'] ?? 0) . ' tables)'); ?></dd>
+                            <dt class="col-sm-5">Memory / Upload</dt><dd class="col-sm-7"><?= esc(($maintenanceDiagnostics['memory_limit'] ?? '') . ' / ' . ($maintenanceDiagnostics['upload_max'] ?? '')); ?></dd>
+                        </dl>
+                        <h3 class="h6 fw-bold mb-2">Storage Usage</h3>
+                        <div class="row g-2 mb-3">
+                            <?php foreach (($maintenanceDiagnostics['storage_usage'] ?? []) as $dir => $bytes) : ?>
+                                <div class="col-6"><div class="border rounded p-2 small"><strong><?= esc($dir); ?>:</strong> <?= number_format(((int) $bytes) / 1024 / 1024, 2); ?> MB</div></div>
+                            <?php endforeach; ?>
+                        </div>
+                        <h3 class="h6 fw-bold mb-2">Recent Application Logs <?= ! empty($maintenanceLogs['file']) ? '(' . esc($maintenanceLogs['file']) . ')' : ''; ?></h3>
+                        <pre class="bg-light border rounded p-2 small mb-0" style="max-height:220px;overflow:auto;"><?= esc(implode("\n", $maintenanceLogs['lines'] ?? ['No log entries found.'])); ?></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
 </div>
 
 <div class="modal fade" id="officeModal" tabindex="-1" aria-labelledby="officeModalTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
         <form action="<?= base_url('system-preferences/offices/create'); ?>" method="post" id="officeForm">
             <?= csrf_field(); ?>
-            <div class="modal-header"><h2 class="modal-title fs-5" id="officeModalTitle">Add office</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-header"><h2 class="modal-title fs-5" id="officeModalTitle">Add department</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
                 <input type="hidden" name="officeID" id="officeID">
-                <div class="mb-3"><label for="officeName" class="form-label">Office name</label><input class="form-control" type="text" id="officeName" name="officeName" maxlength="150" required></div>
-                <div class="mb-3"><label for="responsibilityCenterCode" class="form-label">Responsibility Center Code</label><input class="form-control" type="text" id="responsibilityCenterCode" name="responsibilityCenterCode" maxlength="50"></div>
-                <div class="mb-3">
-                    <label for="departmentHead" class="form-label">Department Head</label>
-                    <select class="form-select" id="departmentHead" name="departmentHead">
-                        <option value="">Select department head</option>
-                        <?php foreach (($HrEmployees ?? []) as $employee) : ?>
-                            <?php
-                            $empNumber = (string) ($employee['empNumber'] ?? '');
-                            $empLabel = trim(
-                                ($employee['surname'] ?? '') . ', '
-                                . ($employee['firstname'] ?? '') . ' '
-                                . ($employee['middleInitial'] ?? '') . ' '
-                                . ($employee['nameExtension'] ?? '')
-                            );
-                            $empLabel = (string) preg_replace('/\s+/', ' ', trim($empLabel, " \t\n\r\0\x0B,"));
-                            if (! empty($employee['positionDesc'])) {
-                                $empLabel .= ' — ' . $employee['positionDesc'];
-                            }
-                            ?>
-                            <option value="<?= esc($empNumber, 'attr'); ?>"><?= esc($empLabel); ?></option>
+                <div class="row g-3">
+                    <div class="col-md-6"><label for="officeName" class="form-label">Department / Office name</label><input class="form-control" type="text" id="officeName" name="officeName" maxlength="150" required></div>
+                    <div class="col-md-3"><label for="departmentCode" class="form-label">Department code</label><input class="form-control" type="text" id="departmentCode" name="departmentCode" maxlength="30" placeholder="DEPT-MO"></div>
+                    <div class="col-md-3"><label for="departmentAbbreviation" class="form-label">Abbreviation</label><input class="form-control" type="text" id="departmentAbbreviation" name="departmentAbbreviation" maxlength="20" placeholder="MO"></div>
+                    <div class="col-md-4"><label for="officeClassification" class="form-label">Classification</label><select class="form-select" id="officeClassification" name="officeClassification"><option value="">Select</option><option value="Executive">Executive</option><option value="Legislative">Legislative</option><option value="Administrative">Administrative</option><option value="Finance">Finance</option><option value="Technical">Technical</option><option value="Regulatory">Regulatory</option><option value="Social Services">Social Services</option><option value="Economic">Economic</option><option value="Operations">Operations</option></select></div>
+                    <div class="col-md-4"><label for="parentOfficeId" class="form-label">Parent office</label><select class="form-select" id="parentOfficeId" name="parentOfficeId"><option value="">None</option><?php foreach ($Offices as $optOffice) : ?><option value="<?= (int) $optOffice['id']; ?>"><?= esc($optOffice['office_name']); ?></option><?php endforeach; ?></select></div>
+                    <div class="col-md-4"><label for="responsibilityCenterCode" class="form-label">Responsibility Center Code</label><input class="form-control" type="text" id="responsibilityCenterCode" name="responsibilityCenterCode" maxlength="50"></div>
+                    <div class="col-md-6">
+                        <label for="departmentHead" class="form-label">Department Head</label>
+                        <select class="form-select" id="departmentHead" name="departmentHead">
+                            <option value="">Select department head</option>
+                            <?php foreach (($HrEmployees ?? []) as $employee) : ?>
+                                <?php
+                                $empNumber = (string) ($employee['empNumber'] ?? '');
+                                $empLabel = trim(($employee['surname'] ?? '') . ', ' . ($employee['firstname'] ?? '') . ' ' . ($employee['middleInitial'] ?? '') . ' ' . ($employee['nameExtension'] ?? ''));
+                                $empLabel = (string) preg_replace('/\s+/', ' ', trim($empLabel, " \t\n\r\0\x0B,"));
+                                if (! empty($employee['positionDesc'])) { $empLabel .= ' — ' . $employee['positionDesc']; }
+                                ?>
+                                <option value="<?= esc($empNumber, 'attr'); ?>"><?= esc($empLabel); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3"><label for="contactNumber" class="form-label">Contact number</label><input class="form-control" type="text" id="contactNumber" name="contactNumber" maxlength="50"></div>
+                    <div class="col-md-3"><label for="emailAddress" class="form-label">Email address</label><input class="form-control" type="email" id="emailAddress" name="emailAddress" maxlength="150"></div>
+                    <div class="col-md-4"><label for="physicalLocation" class="form-label">Physical location</label><input class="form-control" type="text" id="physicalLocation" name="physicalLocation" maxlength="180"></div>
+                    <div class="col-md-3"><label for="txnNumberPrefix" class="form-label">TXN number prefix</label><input class="form-control" type="text" id="txnNumberPrefix" name="txnNumberPrefix" maxlength="30" placeholder="TXN-YYYY-DEPT-"></div>
+                    <div class="col-md-3"><label for="docNumberPrefix" class="form-label">DOC number prefix</label><input class="form-control" type="text" id="docNumberPrefix" name="docNumberPrefix" maxlength="30" placeholder="DOC-YYYY-DEPT-"></div>
+                    <div class="col-md-2"><label for="officeStatus" class="form-label">Status</label><select class="form-select" id="officeStatus" name="officeStatus" required><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="officeSubmit">Create department</button></div>
+        </form>
+    </div></div>
+</div>
+
+<div class="modal fade" id="officeDetailsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="officeDetailsTitle">Manage Department</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <h3 class="h6 fw-bold">Department Services</h3>
+            <form action="<?= base_url('system-preferences/offices/services/save'); ?>" method="post" class="row g-2 mb-3">
+                <?= csrf_field(); ?>
+                <input type="hidden" name="office_id" id="serviceOfficeId">
+                <div class="col-md-5"><input class="form-control form-control-sm" type="text" name="service_name" placeholder="Service name" required></div>
+                <div class="col-md-3"><input class="form-control form-control-sm" type="text" name="service_code" placeholder="Code"></div>
+                <div class="col-md-2"><input class="form-control form-control-sm" type="number" name="default_sla_days" min="1" value="5" placeholder="SLA days" required></div>
+                <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">Add</button></div>
+            </form>
+            <ul class="list-group list-group-flush mb-4" id="officeServicesList"></ul>
+            <h3 class="h6 fw-bold">Assign Employees to Department</h3>
+            <form action="<?= base_url('system-preferences/offices/assign-users'); ?>" method="post" class="row g-2">
+                <?= csrf_field(); ?>
+                <input type="hidden" name="office_id" id="assignUsersOfficeId">
+                <div class="col-md-9">
+                    <select class="form-select form-select-sm" name="user_ids[]" id="assignUsersSelect" multiple size="4">
+                        <?php foreach (($AllUsers ?? []) as $u) : ?>
+                            <option value="<?= (int) $u['id']; ?>"><?= esc($u['fullname'] . ' (' . $u['username'] . ')'); ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <?php if (empty($HrSchemaReady)) : ?>
-                        <div class="form-text">HR System employee records are not available yet.</div>
-                    <?php endif; ?>
                 </div>
-                <div><label for="officeStatus" class="form-label">Status</label><select class="form-select" id="officeStatus" name="officeStatus" required><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
-            </div>
-            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="officeSubmit">Create office</button></div>
-        </form>
+                <div class="col-md-3 d-flex align-items-end"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Assign selected</button></div>
+            </form>
+        </div>
     </div></div>
 </div>
 
@@ -398,10 +589,19 @@ $(function () {
         const headEmpNumber = $button.attr('data-department-head') || '';
         const headName = $button.attr('data-department-head-name') || headEmpNumber;
         $('#officeForm').attr('action', '<?= base_url('system-preferences/offices/update'); ?>');
-        $('#officeModalTitle').text('Edit office');
+        $('#officeModalTitle').text('Edit department');
         $('#officeSubmit').text('Save changes');
         $('#officeID').val(office.id);
         $('#officeName').val(office.name);
+        $('#departmentCode').val($button.attr('data-code') || '');
+        $('#departmentAbbreviation').val($button.attr('data-abbr') || '');
+        $('#parentOfficeId').val($button.attr('data-parent-id') || '');
+        $('#officeClassification').val($button.attr('data-classification') || '');
+        $('#contactNumber').val($button.attr('data-contact') || '');
+        $('#emailAddress').val($button.attr('data-email') || '');
+        $('#physicalLocation').val($button.attr('data-location') || '');
+        $('#txnNumberPrefix').val($button.attr('data-txn-prefix') || '');
+        $('#docNumberPrefix').val($button.attr('data-doc-prefix') || '');
         $('#responsibilityCenterCode').val($button.attr('data-responsibility-center-code') || '');
         $('#departmentHead option.temp-department-head').remove();
         if (headEmpNumber !== '' && $('#departmentHead option').filter(function () { return this.value === headEmpNumber; }).length === 0) {
@@ -437,6 +637,28 @@ $(function () {
     if (window.location.hash === '#treasury-finance-panel') bootstrap.Tab.getOrCreateInstance(document.querySelector('#treasury-finance-tab')).show();
     if (window.location.hash === '#tdms-settings') bootstrap.Tab.getOrCreateInstance(document.querySelector('#tdms-settings-tab')).show();
     if (window.location.hash === '#sso-login') bootstrap.Tab.getOrCreateInstance(document.querySelector('#sso-login-tab')).show();
+    if (window.location.hash === '#maintenance') bootstrap.Tab.getOrCreateInstance(document.querySelector('#maintenance-tab')).show();
+    $('.view-office-details').on('click', function () {
+        const id = $(this).data('id');
+        const name = $(this).data('name');
+        $('#officeDetailsTitle').text('Manage: ' + name);
+        $('#serviceOfficeId').val(id);
+        $('#assignUsersOfficeId').val(id);
+        $('#officeServicesList').html('<li class="list-group-item text-muted small">Loading...</li>');
+        $.getJSON('<?= base_url('system-preferences/offices'); ?>/' + id + '/details', function (res) {
+            const list = $('#officeServicesList').empty();
+            if (!res.services || res.services.length === 0) {
+                list.append('<li class="list-group-item text-muted small">No department services configured yet.</li>');
+            } else {
+                res.services.forEach(function (svc) {
+                    list.append('<li class="list-group-item d-flex justify-content-between align-items-center small"><span><strong>' + $('<span>').text(svc.service_name).html() + '</strong> (' + svc.default_sla_days + 'd SLA)</span></li>');
+                });
+            }
+            const assignedIds = (res.users || []).map(function (u) { return String(u.id); });
+            $('#assignUsersSelect option').each(function () { $(this).prop('selected', assignedIds.includes(this.value)); });
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('officeDetailsModal')).show();
+        });
+    });
     document.getElementById('requestTypeModal')?.addEventListener('show.bs.modal', event => {
         const button = event.relatedTarget, form = document.getElementById('requestTypeForm'), editing = button?.dataset.mode === 'edit';
         form.reset(); form.elements.namedItem('id').value = editing ? button.dataset.id : '';

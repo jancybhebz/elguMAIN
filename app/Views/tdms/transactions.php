@@ -1,137 +1,252 @@
-<?= $this->extend('layouts/main'); ?><?= $this->section('content'); ?><?= $this->include('tdms/_nav'); ?>
-<main class="container-fluid px-3 px-md-4 py-3"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3 mb-0">Transactions</h1><?php if(in_array('transactions.manage',$tdmsPermissions,true)): ?><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newTransaction">Register request</button><?php endif; ?></div>
-<form class="row g-2 mb-3"><div class="col-sm-8 col-lg-5"><input class="form-control" name="q" value="<?= esc($query); ?>" placeholder="Search number, subject, citizen, or type" aria-label="Search transactions"></div><div class="col-auto"><button class="btn btn-outline-secondary">Search</button></div></form>
-<?php if(in_array('transactions.manage',$tdmsPermissions,true)): ?><form method="post" action="<?= base_url('transaction-documents/transactions/bulk-status'); ?>"><?= csrf_field(); ?><div class="d-flex gap-2 align-items-center mb-2"><select class="form-select form-select-sm" name="status" style="max-width:220px"><option value="in_review">Set in review</option><option value="pending_information">Set pending information</option><option value="approved">Set approved</option><option value="completed">Set completed</option><option value="rejected">Set rejected</option></select><button class="btn btn-sm btn-outline-primary">Apply to selected</button></div><?php endif; ?>
-<div class="table-responsive"><table class="table table-sm table-hover align-middle"><thead><tr><?php if(in_array('transactions.manage',$tdmsPermissions,true)): ?><th><input type="checkbox" class="form-check-input" aria-label="Select all transactions" onclick="document.querySelectorAll('.tdms-row-check').forEach(c=>c.checked=this.checked)"></th><?php endif; ?><th>Number</th><th>Request type</th><th>Subject</th><th>Citizen</th><th>Status</th><th>Office</th><th>Role</th><th>Priority</th><th>SLA due</th><th>Actions</th></tr></thead><tbody><?php foreach($transactions as $row): ?><tr data-transaction-id="<?= (int)$row['id']; ?>"><?php if(in_array('transactions.manage',$tdmsPermissions,true)): ?><td><input class="form-check-input tdms-row-check" type="checkbox" name="transaction_ids[]" value="<?= (int)$row['id']; ?>" aria-label="Select <?= esc($row['transaction_number'],'attr'); ?>"></td><?php endif; ?><td><a href="<?= base_url('transaction-documents/transactions/'.$row['id']); ?>" data-bs-toggle="modal" data-bs-target="#transactionViewModal" data-transaction-url="<?= base_url('transaction-documents/transactions/'.$row['id'].'/view'); ?>"><?= esc($row['transaction_number']); ?></a></td><td><?= esc($row['request_type']); ?></td><td><?= esc($row['subject']); ?></td><td><?= esc($row['citizen_name']); ?></td><td data-col="status"><?= esc(ucwords(str_replace('_',' ',$row['status']))); ?></td><td data-col="office"><?= esc($row['office_name']??'—'); ?></td><td data-col="role"><?= esc($row['role_name']??'—'); ?></td><td><?= esc(ucfirst($row['priority'])); ?></td><td><?= esc($row['due_at']); ?></td><td class="text-nowrap"><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#transactionViewModal" data-transaction-url="<?= base_url('transaction-documents/transactions/'.$row['id'].'/view'); ?>"><i class="fas fa-eye" aria-hidden="true"></i> View</button></td></tr><?php endforeach; ?></tbody></table></div><?php if(in_array('transactions.manage',$tdmsPermissions,true)): ?></form><?php endif; ?>
-<?php if(in_array('transactions.manage',$tdmsPermissions,true)): ?><div class="modal fade" id="newTransaction" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><form method="post" enctype="multipart/form-data" action="<?= base_url('transaction-documents/transactions'); ?>"><?= csrf_field(); ?><div class="modal-header"><h2 class="modal-title fs-5">Register transaction request</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div class="row g-3"><div class="col-md-6"><label class="form-label">Citizen name</label><input class="form-control" name="citizen_name" maxlength="180" required></div><div class="col-md-6"><label class="form-label">Request type</label><select class="form-select" name="request_type" id="tdmsRequestTypeSelect" required><?php foreach($requestTypes as $type): ?><option value="<?= esc($type['name'],'attr'); ?>"><?= esc($type['name']); ?></option><?php endforeach; ?></select><div class="alert alert-info py-2 px-3 mt-2 mb-0 small" id="tdmsImsRoutingNotice" hidden>This request type automatically routes a service ticket to the <strong>Information Management Systems (IMS)</strong> module.</div></div><div class="col-md-6"><label class="form-label">Email</label><input class="form-control" type="email" name="citizen_email"></div><div class="col-md-6"><label class="form-label">Mobile number</label><input class="form-control" type="tel" name="citizen_mobile" pattern="\+?[0-9]{7,18}"></div><div class="col-md-6"><label class="form-label">Responsible office</label><select class="form-select" name="office_id"><option value="">Unassigned</option><?php foreach($offices as $office): ?><option value="<?= (int)$office['id']; ?>"><?= esc($office['office_name']); ?></option><?php endforeach; ?></select></div><div class="col-md-6"><label class="form-label">Responsible role</label><select class="form-select" name="assigned_role_id"><option value="">Unassigned</option><?php foreach($roles as $role): ?><option value="<?= (int)$role['id']; ?>"><?= esc($role['role_name']); ?></option><?php endforeach; ?></select></div><div class="col-md-9"><label class="form-label">Subject</label><input class="form-control" name="subject" maxlength="240" required></div><div class="col-md-3"><label class="form-label">Priority</label><select class="form-select" name="priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option></select></div><div class="col-12"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="3"></textarea></div><div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="attach_documents" value="1" id="attachTransactionDocuments"><label class="form-check-label" for="attachTransactionDocuments">Attach Document</label></div><div class="mt-2" id="transactionAttachmentPicker" hidden><label class="form-label" for="transactionAttachments">Files (PDF, DOC/DOCX, XLSX, TXT, JPEG, PNG, TIFF)</label><input class="form-control" id="transactionAttachments" name="attachments[]" type="file" multiple accept=".pdf,.doc,.docx,.xlsx,.txt,.jpg,.jpeg,.png,.tif,.tiff,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,image/jpeg,image/png,image/tiff"><div class="form-text">Files are stored in the document archive and indexed for search. Each file must fit the configured upload limit.</div></div></div></div></div><div class="modal-footer"><button class="btn btn-primary">Create request</button></div></form></div></div></div>
-<?php endif; ?>
-<div class="modal fade tdms-modal" id="transactionViewModal" tabindex="-1" aria-labelledby="transactionViewTitle" aria-hidden="true" data-transactions-base="<?= base_url('transaction-documents/transactions'); ?>" data-documents-base="<?= base_url('transaction-documents/documents'); ?>">
-  <div class="modal-dialog modal-xl modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <div class="tdms-modal__header-main">
-          <p class="tdms-modal__eyebrow">Transaction record</p>
-          <div class="tdms-modal__title-row">
-            <h2 class="modal-title" id="transactionViewTitle">Transaction details</h2>
-            <span class="tdms-pill" id="transactionViewStatusBadge" hidden></span>
-            <span class="tdms-pill" id="transactionViewPriorityBadge" hidden></span>
-          </div>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-          <a class="btn btn-sm btn-outline-secondary" id="transactionViewFullLink" href="#" hidden>Open full page</a>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-      </div>
-      <div class="modal-body">
-        <div id="transactionViewLoading" class="text-secondary">Loading transaction details…</div>
-        <div id="transactionViewError" class="alert alert-danger" hidden></div>
-        <div id="transactionViewAlert" class="alert" hidden></div>
-        <div id="transactionViewBody" hidden>
-          <div class="tdms-tx-layout">
-            <div class="tdms-tx-main">
-              <section class="tdms-panel">
-                <h3 class="tdms-panel__title">Request overview</h3>
-                <p class="tdms-tx-subject" id="transactionViewSubject"></p>
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                  <span class="small text-secondary" id="transactionViewType"></span>
-                  <a class="badge bg-info text-dark text-decoration-none" id="transactionViewImsLink" href="<?= base_url('ims#requests'); ?>" hidden></a>
-                </div>
-                <p class="tdms-tx-description" id="transactionViewDescription"></p>
-              </section>
-              <section class="tdms-panel">
-                <h3 class="tdms-panel__title">Citizen &amp; routing details</h3>
-                <div class="tdms-meta-grid">
-                  <div><div class="tdms-meta-item__label">Citizen</div><div class="tdms-meta-item__value" id="transactionViewCitizen"></div></div>
-                  <div><div class="tdms-meta-item__label">Email</div><div class="tdms-meta-item__value" id="transactionViewEmail"></div></div>
-                  <div><div class="tdms-meta-item__label">Mobile</div><div class="tdms-meta-item__value" id="transactionViewMobile"></div></div>
-                  <div><div class="tdms-meta-item__label">SLA due</div><div class="tdms-meta-item__value" id="transactionViewDue"></div></div>
-                  <div><div class="tdms-meta-item__label">Assigned office</div><div class="tdms-meta-item__value" id="transactionViewOffice"></div></div>
-                  <div><div class="tdms-meta-item__label">Responsible role</div><div class="tdms-meta-item__value" id="transactionViewRole"></div></div>
-                  <div><div class="tdms-meta-item__label">Created</div><div class="tdms-meta-item__value" id="transactionViewCreated"></div></div>
-                </div>
-              </section>
-              <section class="tdms-panel">
-                <h3 class="tdms-panel__title">Attached documents</h3>
-                <div id="transactionViewDocuments"></div>
-              </section>
-            </div>
-            <aside class="tdms-tx-side">
-              <?php if(in_array('transactions.manage',$tdmsPermissions,true)): ?>
-              <section class="tdms-panel">
-                <h3 class="tdms-panel__title">Assignment</h3>
-                <form method="post" id="transactionViewAssignForm" action="#">
-                  <?= csrf_field(); ?>
-                  <div class="mb-2">
-                    <label class="form-label form-label-sm mb-1" for="transactionViewOfficeSelect">Office</label>
-                    <select class="form-select form-select-sm" id="transactionViewOfficeSelect" name="office_id">
-                      <option value="">Unassigned</option>
-                      <?php foreach($offices as $office): ?><option value="<?= (int)$office['id']; ?>"><?= esc($office['office_name']); ?></option><?php endforeach; ?>
-                    </select>
-                  </div>
-                  <div class="mb-3">
-                    <label class="form-label form-label-sm mb-1" for="transactionViewRoleSelect">Responsible role</label>
-                    <select class="form-select form-select-sm" id="transactionViewRoleSelect" name="assigned_role_id">
-                      <option value="">Unassigned</option>
-                      <?php foreach($roles as $role): ?><option value="<?= (int)$role['id']; ?>"><?= esc($role['role_name']); ?></option><?php endforeach; ?>
-                    </select>
-                  </div>
-                  <button class="btn btn-sm btn-outline-primary w-100" type="submit">Save assignment</button>
-                </form>
-              </section>
-              <section class="tdms-panel">
-                <h3 class="tdms-panel__title">Update status</h3>
-                <form method="post" id="transactionViewStatusForm" action="#">
-                  <?= csrf_field(); ?>
-                  <div class="mb-2">
-                    <label class="form-label form-label-sm mb-1" for="transactionViewStatusSelect">Status</label>
-                    <select class="form-select form-select-sm" id="transactionViewStatusSelect" name="status">
-                      <option value="received">Received</option>
-                      <option value="in_review">In review</option>
-                      <option value="pending_information">Pending information</option>
-                      <option value="approved">Approved</option>
-                      <option value="completed">Completed</option>
-                      <option value="rejected">Rejected</option>
-                    </select>
-                  </div>
-                  <div class="mb-3">
-                    <label class="form-label form-label-sm mb-1" for="transactionViewRemarks">Remarks</label>
-                    <input class="form-control form-control-sm" id="transactionViewRemarks" name="remarks" placeholder="Staff note or reason">
-                  </div>
-                  <button class="btn btn-sm btn-primary w-100" type="submit">Save status</button>
-                </form>
-              </section>
-              <?php endif; ?>
-              <section class="tdms-panel">
-                <h3 class="tdms-panel__title">Status history</h3>
-                <ol class="tdms-timeline" id="transactionViewHistory"></ol>
-              </section>
-            </aside>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button>
-      </div>
+<?= $this->extend('layouts/main'); ?>
+<?= $this->section('content'); ?>
+<?php
+$perms = $tdmsPermissions ?? [];
+$canManage = in_array('transactions.manage', $perms, true) || in_array('transactions.create', $perms, true);
+$canDelete = in_array('transactions.manage', $perms, true) || in_array('transactions.delete', $perms, true);
+$canExport = in_array('reports.view', $perms, true) || in_array('transactions.export', $perms, true);
+$totalCount = count($transactions);
+$overdueCount = count(array_filter($transactions, static fn ($r) => ($r['sla_status'] ?? '') === 'overdue'));
+$completedCount = count(array_filter($transactions, static fn ($r) => in_array($r['status'], ['completed', 'released', 'approved'], true)));
+$pendingCount = $totalCount - $completedCount;
+$categories = ['Citizen requests', 'Business transactions', 'Internal office requests', 'Interdepartmental referrals', 'Complaints', 'Inquiries', 'Applications', 'Certifications', 'Clearances', 'Endorsements', 'Service requests', 'Administrative requests', 'Document requests', 'ICT support requests', 'Executive referrals'];
+$sources = ['walk_in' => 'Walk-in', 'telephone' => 'Telephone', 'email' => 'Email', 'website' => 'Website', 'mobile' => 'Mobile', 'referral' => 'Referral', 'executive_endorsement' => 'Executive endorsement', 'department_endorsement' => 'Department endorsement', 'social_media' => 'Social media', 'external_agency' => 'External agency'];
+$statuses = ['draft', 'received', 'for_validation', 'for_assignment', 'assigned', 'in_progress', 'for_review', 'for_approval', 'approved', 'returned', 'on_hold', 'rejected', 'completed', 'released', 'cancelled', 'archived'];
+$stages = ['registration', 'initial_validation', 'department_assignment', 'employee_assignment', 'processing', 'review', 'approval', 'completion', 'release', 'archiving'];
+?>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h3 mb-1">Transaction Management</h1>
+        <nav aria-label="breadcrumb"><ol class="breadcrumb mb-0 small"><li class="breadcrumb-item"><a href="<?= base_url('dashboard'); ?>">Dashboard</a></li><li class="breadcrumb-item active">Transactions</li></ol></nav>
     </div>
-  </div>
+    <div class="d-flex flex-wrap gap-2">
+        <?php if ($canExport) : ?>
+            <div class="btn-group btn-group-sm">
+                <a href="<?= base_url('transaction-documents/reports/transactions.csv'); ?>" class="btn btn-outline-secondary">CSV</a>
+                <a href="<?= base_url('transaction-documents/reports/transactions.xlsx'); ?>" class="btn btn-outline-success">Excel</a>
+                <a href="<?= base_url('transaction-documents/reports/transactions.pdf'); ?>" target="_blank" class="btn btn-outline-danger">PDF</a>
+            </div>
+        <?php endif; ?>
+        <?php if ($canManage) : ?>
+            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addTransactionModal">+ New Transaction</button>
+        <?php endif; ?>
+    </div>
 </div>
-</main><?= $this->endSection(); ?>
-<?= $this->section('styles'); ?><link href="<?= base_url('assets/css/tdms-modals.css'); ?>?v=<?= is_file(FCPATH . 'assets/css/tdms-modals.css') ? (int) filemtime(FCPATH . 'assets/css/tdms-modals.css') : 1; ?>" rel="stylesheet"><?= $this->endSection(); ?>
-<?= $this->section('javascript'); ?><script src="<?= base_url('assets/js/tdms-transactions.js'); ?>?v=<?= is_file(FCPATH . 'assets/js/tdms-transactions.js') ? (int) filemtime(FCPATH . 'assets/js/tdms-transactions.js') : 1; ?>" defer></script><script <?= csp_script_nonce() ?>>
-const attachDocumentsToggle=document.getElementById('attachTransactionDocuments');
-const transactionAttachmentPicker=document.getElementById('transactionAttachmentPicker');
-const transactionAttachmentFiles=document.getElementById('transactionAttachments');
-if(attachDocumentsToggle&&transactionAttachmentPicker&&transactionAttachmentFiles){
-    attachDocumentsToggle.addEventListener('change',()=>{
-        transactionAttachmentPicker.hidden=!attachDocumentsToggle.checked;
-        transactionAttachmentFiles.required=attachDocumentsToggle.checked;
+
+<?= view('tdms/_nav'); ?>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-2 px-3"><div class="small text-muted">Total</div><div class="h4 fw-bold mb-0"><?= number_format($totalCount); ?></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-2 px-3"><div class="small text-muted">Active / Pending</div><div class="h4 fw-bold text-primary mb-0"><?= number_format($pendingCount); ?></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-2 px-3"><div class="small text-muted">Completed / Released</div><div class="h4 fw-bold text-success mb-0"><?= number_format($completedCount); ?></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-2 px-3"><div class="small text-muted">Overdue SLA</div><div class="h4 fw-bold text-danger mb-0"><?= number_format($overdueCount); ?></div></div></div></div>
+</div>
+
+<!-- Filter Bar -->
+<form method="get" action="<?= base_url('transaction-documents/transactions'); ?>" class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-2"><label class="form-label form-label-sm mb-1">Search</label><input class="form-control form-control-sm" type="text" name="q" value="<?= esc($filters['q'] ?? '', 'attr'); ?>" placeholder="TXN #, Subject, Client"></div>
+            <div class="col-md-2"><label class="form-label form-label-sm mb-1">Department</label><select class="form-select form-select-sm" name="office_id"><option value="">All Departments</option><?php foreach ($offices as $o) : ?><option value="<?= (int) $o['id']; ?>" <?= ($filters['office_id'] ?? '') == $o['id'] ? 'selected' : ''; ?>><?= esc($o['office_name']); ?></option><?php endforeach; ?></select></div>
+            <div class="col-md-2"><label class="form-label form-label-sm mb-1">Status</label><select class="form-select form-select-sm" name="status"><option value="">All Statuses</option><?php foreach ($statuses as $st) : ?><option value="<?= esc($st, 'attr'); ?>" <?= ($filters['status'] ?? '') === $st ? 'selected' : ''; ?>><?= esc(ucwords(str_replace('_', ' ', $st))); ?></option><?php endforeach; ?></select></div>
+            <div class="col-md-2"><label class="form-label form-label-sm mb-1">Priority</label><select class="form-select form-select-sm" name="priority"><option value="">All</option><option value="low" <?= ($filters['priority'] ?? '') === 'low' ? 'selected' : ''; ?>>Low</option><option value="normal" <?= ($filters['priority'] ?? '') === 'normal' ? 'selected' : ''; ?>>Normal</option><option value="high" <?= ($filters['priority'] ?? '') === 'high' ? 'selected' : ''; ?>>High</option><option value="urgent" <?= ($filters['priority'] ?? '') === 'urgent' ? 'selected' : ''; ?>>Urgent</option></select></div>
+            <div class="col-md-2"><label class="form-label form-label-sm mb-1">From</label><input class="form-control form-control-sm" type="date" name="date_from" value="<?= esc($filters['date_from'] ?? '', 'attr'); ?>"></div>
+            <div class="col-md-2 d-flex gap-1"><button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter</button><a href="<?= base_url('transaction-documents/transactions'); ?>" class="btn btn-outline-secondary btn-sm">Reset</a></div>
+        </div>
+    </div>
+</form>
+
+<!-- DataTables Listing -->
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <?php if ($canManage) : ?>
+            <form method="post" action="<?= base_url('transaction-documents/transactions/bulk-status'); ?>" id="bulkTxnForm" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                <?= csrf_field(); ?>
+                <select class="form-select form-select-sm" name="status" style="max-width:200px;" required>
+                    <option value="">Bulk action...</option>
+                    <option value="in_review">Mark In Review</option>
+                    <option value="approved">Mark Approved</option>
+                    <option value="completed">Mark Completed</option>
+                    <option value="rejected">Mark Rejected</option>
+                </select>
+                <button type="submit" class="btn btn-outline-primary btn-sm">Apply to Selected</button>
+            </form>
+        <?php endif; ?>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle data-table" id="transactionsTable" width="100%">
+                <thead>
+                    <tr>
+                        <th><input type="checkbox" id="selectAllTxns"></th>
+                        <th>TXN #</th>
+                        <th>Category / Type</th>
+                        <th>Subject</th>
+                        <th>Client</th>
+                        <th>Department / Assignee</th>
+                        <th>Status / SLA</th>
+                        <th>Priority</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($transactions as $t) : ?>
+                        <?php
+                        $slaClass = match ($t['sla_status'] ?? 'on_track') {
+                            'overdue' => 'danger',
+                            'warning' => 'warning',
+                            'met'     => 'success',
+                            default   => 'secondary',
+                        };
+                        ?>
+                        <tr>
+                            <td><input type="checkbox" class="txn-checkbox" name="transaction_ids[]" value="<?= (int) $t['id']; ?>" form="bulkTxnForm"></td>
+                            <td class="text-nowrap"><a href="<?= base_url('transaction-documents/transactions/' . (int) $t['id']); ?>" class="fw-semibold text-decoration-none"><?= esc($t['transaction_number']); ?></a><div class="small text-muted"><?= esc(substr((string) $t['created_at'], 0, 10)); ?></div></td>
+                            <td><div class="small fw-semibold"><?= esc($t['transaction_category'] ?? 'Citizen requests'); ?></div><div class="small text-muted"><?= esc($t['request_type']); ?></div></td>
+                            <td><?= esc($t['subject']); ?></td>
+                            <td><?= esc($t['citizen_name']); ?></td>
+                            <td><div><?= esc($t['office_name'] ?? 'Unassigned'); ?></div><div class="small text-muted"><?= esc($t['assigned_user_name'] ?? ($t['role_name'] ?? '')); ?></div></td>
+                            <td><span class="badge bg-light text-dark border"><?= esc(ucwords(str_replace('_', ' ', (string) $t['status']))); ?></span> <span class="badge bg-<?= $slaClass; ?>"><?= esc(strtoupper((string) ($t['sla_status'] ?? 'on_track'))); ?></span></td>
+                            <td><span class="badge bg-<?= $t['priority'] === 'urgent' ? 'danger' : ($t['priority'] === 'high' ? 'warning text-dark' : 'secondary'); ?>"><?= esc(ucfirst((string) $t['priority'])); ?></span></td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-outline-secondary btn-sm btn-view-txn" data-id="<?= (int) $t['id']; ?>">View</button>
+                                <?php if ($canManage) : ?>
+                                    <button type="button" class="btn btn-outline-primary btn-sm btn-transition-txn" data-id="<?= (int) $t['id']; ?>" data-num="<?= esc($t['transaction_number'], 'attr'); ?>" data-status="<?= esc($t['status'], 'attr'); ?>" data-stage="<?= esc($t['current_stage'] ?? 'registration', 'attr'); ?>">Route / Act</button>
+                                <?php endif; ?>
+                                <a href="<?= base_url('transaction-documents/transactions/' . (int) $t['id'] . '/print/slip'); ?>" target="_blank" class="btn btn-outline-dark btn-sm">Print</a>
+                                <?php if ($canDelete) : ?>
+                                    <button type="button" class="btn btn-outline-danger btn-sm btn-delete-txn" data-id="<?= (int) $t['id']; ?>" data-num="<?= esc($t['transaction_number'], 'attr'); ?>">Delete</button>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Transaction Modal -->
+<div class="modal fade" id="addTransactionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+        <form id="addTransactionForm" action="<?= base_url('transaction-documents/transactions'); ?>" method="post" enctype="multipart/form-data">
+            <?= csrf_field(); ?>
+            <div class="modal-header"><h2 class="modal-title fs-5">Register Transaction</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div id="duplicateWarning" class="alert alert-warning d-none small"></div>
+                <div class="row g-3">
+                    <div class="col-md-4"><label class="form-label">Transaction Category</label><select class="form-select" name="transaction_category" required><?php foreach ($categories as $c) : ?><option value="<?= esc($c, 'attr'); ?>"><?= esc($c); ?></option><?php endforeach; ?></select></div>
+                    <div class="col-md-4"><label class="form-label">Request / Service Type</label><select class="form-select" name="request_type" required><?php foreach ($requestTypes as $rt) : ?><option value="<?= esc($rt['name'], 'attr'); ?>"><?= esc($rt['name']); ?></option><?php endforeach; ?></select></div>
+                    <div class="col-md-4"><label class="form-label">Source / Channel</label><select class="form-select" name="source_channel"><?php foreach ($sources as $sk => $sv) : ?><option value="<?= esc($sk, 'attr'); ?>"><?= esc($sv); ?></option><?php endforeach; ?></select></div>
+                    <div class="col-md-8"><label class="form-label">Subject</label><input class="form-control" type="text" name="subject" id="txnSubjectInput" required maxlength="240"></div>
+                    <div class="col-md-4"><label class="form-label">Reference Number (Optional)</label><input class="form-control" type="text" name="reference_number" maxlength="80"></div>
+                    <div class="col-md-4"><label class="form-label">Client / Constituent Name</label><input class="form-control" type="text" name="citizen_name" id="txnClientInput" required maxlength="180"></div>
+                    <div class="col-md-3"><label class="form-label">Client Classification</label><input class="form-control" type="text" name="client_classification" placeholder="Resident / Business / LGU"></div>
+                    <div class="col-md-2"><label class="form-label">Mobile</label><input class="form-control" type="text" name="citizen_mobile"></div>
+                    <div class="col-md-3"><label class="form-label">Email</label><input class="form-control" type="email" name="citizen_email"></div>
+                    <div class="col-md-4"><label class="form-label">Receiving Department</label><select class="form-select" name="office_id"><option value="">Select department</option><?php foreach ($offices as $o) : ?><option value="<?= (int) $o['id']; ?>"><?= esc($o['office_name']); ?></option><?php endforeach; ?></select></div>
+                    <div class="col-md-4"><label class="form-label">Assign Employee</label><select class="form-select" name="assigned_user_id"><option value="">Unassigned</option><?php foreach ($users as $u) : ?><option value="<?= (int) $u['id']; ?>"><?= esc($u['fullname']); ?></option><?php endforeach; ?></select></div>
+                    <div class="col-md-2"><label class="form-label">Priority</label><select class="form-select" name="priority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
+                    <div class="col-md-2"><label class="form-label">Confidentiality</label><select class="form-select" name="confidentiality_level"><option value="public">Public</option><option value="internal" selected>Internal</option><option value="restricted">Restricted</option><option value="confidential">Confidential</option><option value="highly_confidential">Highly Confidential</option></select></div>
+                    <div class="col-md-12"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="2"></textarea></div>
+                    <div class="col-md-12"><label class="form-label">Attachments (up to 10 files)</label><input class="form-control" type="file" name="attachments[]" multiple></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Register Transaction</button></div>
+        </form>
+    </div></div>
+</div>
+
+<!-- View Transaction Modal -->
+<div class="modal fade" id="viewTxnModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="viewTxnTitle">Transaction Details</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="viewTxnBody"><p class="text-muted">Loading...</p></div>
+    </div></div>
+</div>
+
+<!-- Transition / Route Modal -->
+<div class="modal fade" id="transitionTxnModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <form id="transitionTxnForm" method="post">
+            <?= csrf_field(); ?>
+            <div class="modal-header"><h2 class="modal-title fs-5" id="transitionTxnTitle">Update / Route Transaction</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2"><label class="form-label">New Status</label><select class="form-select" name="status" id="transStatus"><?php foreach ($statuses as $st) : ?><option value="<?= esc($st, 'attr'); ?>"><?= esc(ucwords(str_replace('_', ' ', $st))); ?></option><?php endforeach; ?></select></div>
+                <div class="mb-2"><label class="form-label">Workflow Stage</label><select class="form-select" name="current_stage" id="transStage"><?php foreach ($stages as $stg) : ?><option value="<?= esc($stg, 'attr'); ?>"><?= esc(ucwords(str_replace('_', ' ', $stg))); ?></option><?php endforeach; ?></select></div>
+                <div class="mb-2"><label class="form-label">Route to Department (Optional)</label><select class="form-select" name="to_office_id"><option value="">Keep current</option><?php foreach ($offices as $o) : ?><option value="<?= (int) $o['id']; ?>"><?= esc($o['office_name']); ?></option><?php endforeach; ?></select></div>
+                <div class="mb-2"><label class="form-label">Assign Employee (Optional)</label><select class="form-select" name="assigned_user_id"><option value="">Keep current</option><?php foreach ($users as $u) : ?><option value="<?= (int) $u['id']; ?>"><?= esc($u['fullname']); ?></option><?php endforeach; ?></select></div>
+                <div class="mb-2"><label class="form-label">Remarks / Notes</label><textarea class="form-control" name="remarks" rows="2"></textarea></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="is_internal_remark" value="1" id="internalRemarkCheck"><label class="form-check-label" for="internalRemarkCheck">Internal remark (staff-only)</label></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save Update</button></div>
+        </form>
+    </div></div>
+</div>
+
+<!-- Delete Transaction Modal (Reason + Password Confirmation) -->
+<div class="modal fade" id="deleteTxnModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <form id="deleteTxnForm" method="post">
+            <?= csrf_field(); ?>
+            <div class="modal-header"><h2 class="modal-title fs-5 text-danger">Delete Transaction</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small">You are soft-deleting <strong id="deleteTxnNum"></strong>. This action is audited.</p>
+                <div class="mb-2"><label class="form-label">Deletion Reason</label><textarea class="form-control" name="reason" required rows="2"></textarea></div>
+                <div class="mb-2"><label class="form-label">Confirm Your Password</label><input class="form-control" type="password" name="password" required></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-danger">Confirm Delete</button></div>
+        </form>
+    </div></div>
+</div>
+<?= $this->endSection(); ?>
+
+<?= $this->section('javascript'); ?>
+<script <?= csp_script_nonce() ?>>
+$(function () {
+    $('#selectAllTxns').on('change', function () { $('.txn-checkbox').prop('checked', this.checked); });
+    let dupTimer;
+    $('#txnClientInput, #txnSubjectInput').on('input', function () {
+        clearTimeout(dupTimer);
+        dupTimer = setTimeout(function () {
+            const c = $('#txnClientInput').val(), s = $('#txnSubjectInput').val();
+            if (c.length < 3 && s.length < 4) return;
+            $.getJSON('<?= base_url('transaction-documents/transactions/duplicates'); ?>', { client_name: c, subject: s }, function (res) {
+                if (res.duplicates && res.duplicates.length > 0) {
+                    const list = res.duplicates.map(d => d.transaction_number + ' (' + d.subject + ')').join(', ');
+                    $('#duplicateWarning').removeClass('d-none').text('Possible duplicate(s): ' + list);
+                } else {
+                    $('#duplicateWarning').addClass('d-none');
+                }
+            });
+        }, 400);
     });
-}
-const tdmsRequestTypeSelect=document.getElementById('tdmsRequestTypeSelect');
-const tdmsImsRoutingNotice=document.getElementById('tdmsImsRoutingNotice');
-if(tdmsRequestTypeSelect&&tdmsImsRoutingNotice){
-    const toggleImsNotice=()=>{tdmsImsRoutingNotice.hidden=tdmsRequestTypeSelect.value!=='Repair and Maintenance - ITE';};
-    tdmsRequestTypeSelect.addEventListener('change',toggleImsNotice);
-    toggleImsNotice();
-}
-</script><?= $this->endSection(); ?>
+    $('.btn-view-txn').on('click', function () {
+        const id = $(this).data('id');
+        $('#viewTxnBody').html('<p class="text-muted">Loading...</p>');
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('viewTxnModal')).show();
+        $.getJSON('<?= base_url('transaction-documents/transactions'); ?>/' + id + '/view', function (r) {
+            $('#viewTxnTitle').text(r.transaction_number + ' — ' + r.subject);
+            let html = '<div class="row g-2 mb-3 small"><div class="col-md-4"><strong>Client:</strong> ' + $('<span>').text(r.citizen_name).html() + '</div><div class="col-md-4"><strong>Department:</strong> ' + $('<span>').text(r.office_name || 'Unassigned').html() + '</div><div class="col-md-4"><strong>Status:</strong> ' + r.status + ' (' + (r.sla_status || 'on_track') + ')</div></div>';
+            html += '<h6 class="fw-bold">Timeline</h6><ul class="list-group list-group-flush small mb-3">';
+            (r.history || []).forEach(h => { html += '<li class="list-group-item"><strong>' + h.created_at + '</strong> [' + h.status + '] ' + $('<span>').text(h.remarks || '').html() + '</li>'; });
+            html += '</ul>';
+            $('#viewTxnBody').html(html);
+        });
+    });
+    $('.btn-transition-txn').on('click', function () {
+        const id = $(this).data('id');
+        $('#transitionTxnForm').attr('action', '<?= base_url('transaction-documents/transactions'); ?>/' + id + '/transition');
+        $('#transitionTxnTitle').text('Update / Route ' + $(this).data('num'));
+        $('#transStatus').val($(this).data('status'));
+        $('#transStage').val($(this).data('stage'));
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('transitionTxnModal')).show();
+    });
+    $('.btn-delete-txn').on('click', function () {
+        const id = $(this).data('id');
+        $('#deleteTxnForm').attr('action', '<?= base_url('transaction-documents/transactions'); ?>/' + id + '/delete');
+        $('#deleteTxnNum').text($(this).data('num'));
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteTxnModal')).show();
+    });
+});
+</script>
+<?= $this->endSection(); ?>

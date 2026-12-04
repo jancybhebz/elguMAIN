@@ -8,6 +8,24 @@
         <span><?= esc($shellName); ?></span>
     </a>
     <div class="admin-topbar__spacer"></div>
+    <a href="<?= base_url('messages'); ?>" class="btn btn-sm btn-link text-secondary position-relative me-1" title="Internal Messages" aria-label="Internal Messages">
+        <i data-feather="mail" aria-hidden="true"></i>
+    </a>
+    <div class="dropdown me-1">
+        <button class="btn btn-sm btn-link text-secondary position-relative dropdown-toggle" type="button" id="notifBellBtn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications" title="Notifications">
+            <i data-feather="bell" aria-hidden="true"></i>
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" id="notifBellBadge">0</span>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end p-0" aria-labelledby="notifBellBtn" style="width:320px;max-width:90vw;">
+            <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+                <strong class="small">Notifications</strong>
+                <a href="<?= base_url('notifications'); ?>" class="small text-decoration-none">View all</a>
+            </div>
+            <div id="notifDropdownItems" class="list-group list-group-flush small" style="max-height:280px;overflow:auto;">
+                <div class="p-3 text-muted text-center">Loading...</div>
+            </div>
+        </div>
+    </div>
     <div class="dropdown admin-scale">
         <button class="admin-scale__toggle dropdown-toggle" type="button" id="layoutScaleMenu" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Layout scale" title="Scale entire layout (root rem)">
             <i data-feather="sliders" aria-hidden="true"></i>
