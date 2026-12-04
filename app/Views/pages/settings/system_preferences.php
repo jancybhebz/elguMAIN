@@ -12,6 +12,7 @@
     <li class="nav-item" role="presentation"><button class="nav-link" id="sms-settings-tab" data-bs-toggle="tab" data-bs-target="#sms-settings-panel" type="button" role="tab" aria-controls="sms-settings-panel" aria-selected="false">SMS Settings</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="treasury-finance-tab" data-bs-toggle="tab" data-bs-target="#treasury-finance-panel" type="button" role="tab" aria-controls="treasury-finance-panel" aria-selected="false">Treasury &amp; Finance</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="tdms-settings-tab" data-bs-toggle="tab" data-bs-target="#tdms-settings-panel" type="button" role="tab" aria-controls="tdms-settings-panel" aria-selected="false">Transactions &amp; Documents</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="sso-login-tab" data-bs-toggle="tab" data-bs-target="#sso-login-panel" type="button" role="tab" aria-controls="sso-login-panel" aria-selected="false">SSO Login</button></li>
 </ul>
 
 <div class="tab-content management-content">
@@ -227,6 +228,95 @@
         <div class="modal fade" id="requestTypeModal" tabindex="-1" aria-labelledby="requestTypeModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="<?= base_url('system-preferences/tdms/request-types/save'); ?>" id="requestTypeForm"><?= csrf_field(); ?><input type="hidden" name="id"><div class="modal-header"><h2 class="modal-title fs-5" id="requestTypeModalTitle">Add request type</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><label class="form-label" for="requestTypeName">Name</label><input class="form-control mb-3" id="requestTypeName" name="name" maxlength="100" required><label class="form-label" for="requestTypeActive">Status</label><select class="form-select" id="requestTypeActive" name="active"><option value="1">Active</option><option value="0">Inactive</option></select></div><div class="modal-footer"><button class="btn btn-primary">Save request type</button></div></form></div></div></div>
         <div class="modal fade" id="documentTypeModal" tabindex="-1" aria-labelledby="documentTypeModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="<?= base_url('system-preferences/tdms/document-types/save'); ?>" id="documentTypeForm"><?= csrf_field(); ?><input type="hidden" name="id"><div class="modal-header"><h2 class="modal-title fs-5" id="documentTypeModalTitle">Add document type</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><label class="form-label" for="documentTypeName">Name</label><input class="form-control mb-3" id="documentTypeName" name="name" maxlength="100" required><label class="form-label" for="documentTypeActive">Status</label><select class="form-select" id="documentTypeActive" name="active"><option value="1">Active</option><option value="0">Inactive</option></select></div><div class="modal-footer"><button class="btn btn-primary">Save document type</button></div></form></div></div></div>
     </section>
+    <section class="tab-pane fade" id="sso-login-panel" role="tabpanel" aria-labelledby="sso-login-tab" tabindex="0">
+        <?php
+        $sso = $ssoSettings ?? [];
+        $ssoEnabled = ! empty($sso['enabled']);
+        $ssoProvider = $sso['provider'] ?? 'entra_saml';
+        $spEntityId = trim((string) ($sso['sp_entity_id'] ?? '')) !== '' ? $sso['sp_entity_id'] : site_url('auth/sso/metadata');
+        ?>
+        <div class="row g-4 mt-2">
+            <div class="col-12 col-xl-7">
+                <form action="<?= base_url('system-preferences/sso/save'); ?>" method="post" style="max-width:760px">
+                    <?= csrf_field(); ?>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" id="ssoEnabled" name="enabled" value="1" <?= $ssoEnabled ? 'checked' : ''; ?>>
+                        <label class="form-check-label fw-semibold" for="ssoEnabled">Enable SSO Login</label>
+                        <div class="form-text">Show the Single Sign-On button on the login page and allow SAML 2.0 authentication.</div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label" for="ssoProvider">Identity Provider</label>
+                            <select class="form-select" id="ssoProvider" name="provider">
+                                <option value="entra_saml" <?= $ssoProvider === 'entra_saml' ? 'selected' : ''; ?>>Microsoft Entra ID (SAML 2.0)</option>
+                                <option value="saml2" <?= $ssoProvider === 'saml2' ? 'selected' : ''; ?>>Generic SAML 2.0</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label" for="ssoButtonLabel">Login button label</label>
+                            <input class="form-control" type="text" id="ssoButtonLabel" name="button_label" maxlength="80" value="<?= esc($sso['button_label'] ?? 'Sign in with Microsoft', 'attr'); ?>">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="ssoMetadataUrl">Federation Metadata URL</label>
+                        <div class="input-group">
+                            <input class="form-control" type="url" id="ssoMetadataUrl" name="metadata_url" value="<?= esc($sso['metadata_url'] ?? '', 'attr'); ?>" placeholder="https://login.microsoftonline.com/&lt;tenant-id&gt;/federationmetadata/2007-06/federationmetadata.xml?appid=...">
+                            <button class="btn btn-outline-secondary" type="submit" formaction="<?= base_url('system-preferences/sso/fetch-metadata'); ?>" formnovalidate>Fetch metadata</button>
+                        </div>
+                        <div class="form-text">Imports IdP Entity ID, SSO/SLO endpoints, and the X.509 signing certificate directly from Microsoft Entra ID.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="ssoIdpEntityId">IdP Entity ID (Issuer)</label>
+                        <input class="form-control" type="text" id="ssoIdpEntityId" name="idp_entity_id" value="<?= esc($sso['idp_entity_id'] ?? '', 'attr'); ?>" placeholder="https://sts.windows.net/...">
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label" for="ssoIdpSsoUrl">IdP Login URL (SSO)</label>
+                            <input class="form-control" type="url" id="ssoIdpSsoUrl" name="idp_sso_url" value="<?= esc($sso['idp_sso_url'] ?? '', 'attr'); ?>" placeholder="https://login.microsoftonline.com/.../saml2">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label" for="ssoIdpSloUrl">IdP Logout URL (SLO)</label>
+                            <input class="form-control" type="url" id="ssoIdpSloUrl" name="idp_slo_url" value="<?= esc($sso['idp_slo_url'] ?? '', 'attr'); ?>" placeholder="https://login.microsoftonline.com/.../saml2">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="ssoIdpCert">IdP X.509 Signing Certificate (Base64 / PEM)</label>
+                        <textarea class="form-control font-monospace" id="ssoIdpCert" name="idp_x509_cert" rows="4" placeholder="Paste X.509 certificate or click Fetch metadata above"><?= esc($sso['idp_x509_cert'] ?? ''); ?></textarea>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label" for="ssoSpEntityId">SP Entity ID (Optional override)</label>
+                        <input class="form-control" type="text" id="ssoSpEntityId" name="sp_entity_id" value="<?= esc($sso['sp_entity_id'] ?? '', 'attr'); ?>" placeholder="<?= esc(site_url('auth/sso/metadata'), 'attr'); ?>">
+                        <div class="form-text">Leave blank to use the default Service Provider Metadata URL.</div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Save SSO settings</button>
+                </form>
+            </div>
+            <div class="col-12 col-xl-5">
+                <div class="card border">
+                    <div class="card-body">
+                        <h2 class="h6 mb-3">Service Provider (SP) Configuration</h2>
+                        <p class="small text-muted">Register these values in your Microsoft Entra ID Enterprise Application &rarr; Single Sign-On (SAML):</p>
+                        <dl class="small mb-3">
+                            <dt>Identifier (Entity ID)</dt>
+                            <dd class="mb-2"><code><?= esc($spEntityId); ?></code></dd>
+                            <dt>Reply URL (Assertion Consumer Service URL)</dt>
+                            <dd class="mb-2"><code><?= esc(site_url('auth/sso/acs')); ?></code></dd>
+                            <dt>Logout URL (SLS)</dt>
+                            <dd class="mb-0"><code><?= esc(site_url('auth/sso/sls')); ?></code></dd>
+                        </dl>
+                        <a class="btn btn-sm btn-outline-primary" href="<?= base_url('auth/sso/metadata'); ?>" target="_blank" rel="noopener">Download SP Metadata XML</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
 </div>
 
 <div class="modal fade" id="officeModal" tabindex="-1" aria-labelledby="officeModalTitle" aria-hidden="true">
@@ -306,6 +396,7 @@ $(function () {
     if (window.location.hash === '#sms-settings') bootstrap.Tab.getOrCreateInstance(document.querySelector('#sms-settings-tab')).show();
     if (window.location.hash === '#treasury-finance-panel') bootstrap.Tab.getOrCreateInstance(document.querySelector('#treasury-finance-tab')).show();
     if (window.location.hash === '#tdms-settings') bootstrap.Tab.getOrCreateInstance(document.querySelector('#tdms-settings-tab')).show();
+    if (window.location.hash === '#sso-login') bootstrap.Tab.getOrCreateInstance(document.querySelector('#sso-login-tab')).show();
     document.getElementById('requestTypeModal')?.addEventListener('show.bs.modal', event => {
         const button = event.relatedTarget, form = document.getElementById('requestTypeForm'), editing = button?.dataset.mode === 'edit';
         form.reset(); form.elements.namedItem('id').value = editing ? button.dataset.id : '';

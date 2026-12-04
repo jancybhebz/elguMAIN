@@ -33,6 +33,7 @@ class Settings extends BaseController
             'tdmsSettings' => (new \App\Services\TransactionDocumentService())->settings(),
             'tdmsRequestTypes' => (new \App\Services\TransactionDocumentService())->requestTypes(),
             'tdmsDocumentTypes' => (new \App\Services\TransactionDocumentService())->documentTypes(),
+            'ssoSettings' => (new \App\Services\SsoSettingsService())->get(),
         ]));
     }
 
@@ -202,6 +203,43 @@ class Settings extends BaseController
         try { session()->setFlashdata('sms_inbox', (new \App\Services\HuaweiSmsGateway())->inbox((new \App\Services\SystemMessagingSettings())->get('sms'))); session()->setFlashdata('notif_success', 'Huawei inbox retrieved.'); }
         catch (\Throwable) { return $this->settingsError('Inbox retrieval failed. Verify the Huawei connection and modem inbox.', 'sms-settings'); }
         return redirect()->to(base_url('system-preferences') . '#sms-settings');
+    }
+
+    public function saveSsoSettings()
+    {
+        try {
+            (new \App\Services\SsoSettingsService())->save($this->request->getPost());
+            session()->setFlashdata('notif_success', 'SSO login settings saved.');
+        } catch (\Throwable $error) {
+            return $this->settingsError($error->getMessage(), 'sso-login');
+        }
+
+        return redirect()->to(base_url('system-preferences') . '#sso-login');
+    }
+
+    public function fetchSsoMetadata()
+    {
+        try {
+            $service = new \App\Services\SsoSettingsService();
+            $current = $service->get();
+            $url = trim((string) $this->request->getPost('metadata_url'));
+            $imported = $service->fetchMetadataFromUrl($url);
+
+            $merged = array_merge($current, $imported, [
+                'enabled'      => $this->request->getPost('enabled') !== null ? ! empty($this->request->getPost('enabled')) : ! empty($current['enabled']),
+                'provider'     => (string) ($this->request->getPost('provider') ?? $current['provider']),
+                'button_label' => (string) ($this->request->getPost('button_label') ?? $current['button_label']),
+                'sp_entity_id' => (string) ($this->request->getPost('sp_entity_id') ?? $current['sp_entity_id']),
+                'metadata_url' => $url,
+            ]);
+
+            $service->save($merged);
+            session()->setFlashdata('notif_success', 'Federation metadata imported from Identity Provider.');
+        } catch (\Throwable $error) {
+            return $this->settingsError($error->getMessage(), 'sso-login');
+        }
+
+        return redirect()->to(base_url('system-preferences') . '#sso-login');
     }
 
     private function settingsError(string $message, string $tab)

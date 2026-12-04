@@ -10,6 +10,10 @@ $routes->get('login', 'Auth::index');
 $routes->post('login', 'Auth::index');
 $routes->post('logout', 'Auth::logout');
 $routes->get('blocked', 'Auth::forbiddenPage');
+$routes->get('auth/sso/login', 'Auth::ssoLogin');
+$routes->post('auth/sso/acs', 'Auth::ssoAcs');
+$routes->get('auth/sso/metadata', 'Auth::ssoMetadata');
+$routes->match(['get', 'post'], 'auth/sso/sls', 'Auth::ssoSls');
 
 $routes->get('dashboard', 'Home::index');
 
@@ -361,6 +365,8 @@ $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($
     $routes->post('tdms/request-types/(:num)/delete', 'Settings::deleteTdmsType/request/$1');
     $routes->post('tdms/document-types/save', 'Settings::saveTdmsType/document');
     $routes->post('tdms/document-types/(:num)/delete', 'Settings::deleteTdmsType/document/$1');
+    $routes->post('sso/save', 'Settings::saveSsoSettings');
+    $routes->post('sso/fetch-metadata', 'Settings::fetchSsoMetadata');
 });
 $routes->group('template-designer', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->get('/', 'TemplateDesignerController::index');

@@ -48,6 +48,19 @@
                 </button>
             </form>
 
+            <?php if (! empty($ssoEnabled)) : ?>
+                <div class="auth-divider" role="separator"><span>or</span></div>
+                <a class="btn btn-outline-secondary auth-sso" href="<?= base_url('auth/sso/login'); ?>">
+                    <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true">
+                        <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
+                        <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
+                        <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
+                        <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+                    </svg>
+                    <span><?= esc($ssoButtonLabel ?? 'Sign in with Microsoft'); ?></span>
+                </a>
+            <?php endif; ?>
+
             <?php if (filter_var(env('CIMS_PUBLIC_PORTAL_ENABLED', false), FILTER_VALIDATE_BOOLEAN)) : ?>
                 <p class="auth-registration">Need a citizen account? <a href="<?= base_url('citizen-portal/register'); ?>">Create one</a></p>
             <?php endif; ?>
