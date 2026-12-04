@@ -54,6 +54,16 @@ class BusinessPermitService
         return $builder->limit(2000)->get()->getResultArray();
     }
 
+    public function establishmentOptions(int $limit = 500): array
+    {
+        return $this->db->table('business_establishments')
+            ->select('id, business_name, business_identification_number, permit_no')
+            ->orderBy('business_name', 'ASC')
+            ->limit($limit)
+            ->get()
+            ->getResultArray();
+    }
+
     public function establishmentsData(array $request): array
     {
         $draw = max(0, (int) ($request['draw'] ?? 0));

@@ -32,7 +32,7 @@ class BusinessComplianceNoticeService
     public function notices(?string $type = null, ?string $status = null): array
     {
         $builder = $this->db->table('business_compliance_notices n')
-            ->select('n.*, e.business_name, e.trade_name, e.business_identification_number, e.permit_no, e.compliance_status, e.permit_status, e.has_renewal_hold')
+            ->select('n.id, n.notice_control_no, n.establishment_id, n.inspection_order_id, n.notice_type, n.status, n.issue_date, n.cure_deadline_date, n.fine_amount, n.created_at, e.business_name, e.trade_name, e.business_identification_number, e.permit_no, e.compliance_status, e.permit_status, e.has_renewal_hold')
             ->join('business_establishments e', 'e.id = n.establishment_id')
             ->orderBy('n.created_at', 'DESC')
             ->limit(500);

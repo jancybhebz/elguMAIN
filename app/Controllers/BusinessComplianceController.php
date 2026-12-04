@@ -96,7 +96,7 @@ class BusinessComplianceController extends BaseController
         $status = trim((string) ($this->request->getGet('status') ?? ''));
         return $this->page('business_permits/inspections', 'Joint Field Inspections (JIT)', [
             'orders' => $this->inspections->orders($status !== '' ? $status : null),
-            'establishments' => $this->permits->establishments(),
+            'establishments' => $this->permits->establishmentOptions(),
             'offices' => BusinessInspectionService::OFFICES,
             'triggerTypes' => BusinessInspectionService::TRIGGER_TYPES,
             'selectedStatus' => $status,
@@ -180,7 +180,7 @@ class BusinessComplianceController extends BaseController
         $status = trim((string) ($this->request->getGet('status') ?? ''));
         return $this->page('business_permits/compliance_notices', 'Compliance Notices & Issuances', [
             'notices' => $this->notices->notices($type !== '' ? $type : null, $status !== '' ? $status : null),
-            'establishments' => $this->permits->establishments(),
+            'establishments' => $this->permits->establishmentOptions(),
             'noticeTypes' => BusinessComplianceNoticeService::NOTICE_TYPES,
             'selectedType' => $type,
             'selectedStatus' => $status,
