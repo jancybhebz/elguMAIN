@@ -68,7 +68,7 @@ class Settings extends BaseController
             'ssoSettings' => (new \App\Services\SsoSettingsService())->get(),
             'maintenanceDiagnostics' => (new \App\Services\SystemMaintenanceService())->getDiagnostics(),
             'maintenanceLogs' => (new \App\Services\SystemMaintenanceService())->readRecentLogs(100),
-            'AllUsers' => $this->ApplicationModel->getUsers(),
+            'AllUsers' => (new \App\Services\Tdms\OperationsPlatformService())->listUsers(),
         ]));
     }
 
