@@ -19,6 +19,7 @@ class Settings extends BaseController
         'ims' => ['label' => 'Information Management Systems', 'permissions' => 'ims_permissions', 'grants' => 'ims_role_permissions'],
         'procurement' => ['label' => 'Procurement (PPMP & APP)', 'permissions' => 'procurement_permissions', 'grants' => 'procurement_role_permissions'],
         'social_welfare' => ['label' => 'Social Welfare Assistance', 'permissions' => 'sw_permissions', 'grants' => 'sw_role_permissions'],
+        'legislative' => ['label' => 'Legislative Information System (SB)', 'permissions' => 'legis_permissions', 'grants' => 'legis_role_permissions'],
     ];
 
     public function systemPreferences()

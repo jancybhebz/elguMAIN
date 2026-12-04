@@ -502,5 +502,60 @@ $routes->group('social-welfare', static function ($routes) {
     $routes->get('verify/(:segment)/(:segment)', 'SocialWelfare\Verify::check/$1/$2');
 });
 
+// Legislative Information System (Sangguniang Bayan)
+$routes->get('legislative', 'Legislative\DashboardController::index', ['filter' => 'legisPermission:legis.dashboard.view']);
+$routes->group('legislative', static function ($routes) {
+    $routes->get('dashboard', 'Legislative\DashboardController::index', ['filter' => 'legisPermission:legis.dashboard.view']);
+
+    // Ordinances & Resolutions
+    $routes->get('measures', 'Legislative\MeasureController::index', ['filter' => 'legisPermission:legis.measures.view']);
+    $routes->get('measures/create', 'Legislative\MeasureController::create', ['filter' => 'legisPermission:legis.measures.manage']);
+    $routes->post('measures/store', 'Legislative\MeasureController::store', ['filter' => 'legisPermission:legis.measures.manage']);
+    $routes->get('measures/(:num)', 'Legislative\MeasureController::show/$1', ['filter' => 'legisPermission:legis.measures.view']);
+    $routes->get('measures/(:num)/edit', 'Legislative\MeasureController::edit/$1', ['filter' => 'legisPermission:legis.measures.manage']);
+    $routes->post('measures/(:num)/update', 'Legislative\MeasureController::update/$1', ['filter' => 'legisPermission:legis.measures.manage']);
+    $routes->post('measures/(:num)/transition', 'Legislative\MeasureController::transition/$1', ['filter' => 'legisPermission:legis.measures.calendar']);
+    $routes->post('measures/(:num)/executive-action', 'Legislative\MeasureController::executiveAction/$1', ['filter' => 'legisPermission:legis.executive.act']);
+    $routes->post('measures/(:num)/sp-action', 'Legislative\MeasureController::spAction/$1', ['filter' => 'legisPermission:legis.executive.act']);
+    $routes->get('measures/(:num)/attachment', 'Legislative\MeasureController::downloadAttachment/$1', ['filter' => 'legisPermission:legis.measures.view']);
+    $routes->get('measures/(:num)/pdf', 'Legislative\MeasureController::downloadEnactedPdf/$1', ['filter' => 'legisPermission:legis.measures.view']);
+
+    // Committees & Referrals
+    $routes->get('committees', 'Legislative\CommitteeController::index', ['filter' => 'legisPermission:legis.committees.view']);
+    $routes->post('committees/store', 'Legislative\CommitteeController::store', ['filter' => 'legisPermission:legis.committees.manage']);
+    $routes->get('committees/referrals', 'Legislative\CommitteeController::referrals', ['filter' => 'legisPermission:legis.committees.view']);
+    $routes->post('committees/refer', 'Legislative\CommitteeController::referMeasure', ['filter' => 'legisPermission:legis.committees.manage']);
+    $routes->post('committees/referrals/(:num)/report', 'Legislative\CommitteeController::submitReport/$1', ['filter' => 'legisPermission:legis.committees.manage']);
+    $routes->get('committees/referrals/(:num)/file/(:segment)', 'Legislative\CommitteeController::downloadFile/$1/$2', ['filter' => 'legisPermission:legis.committees.view']);
+
+    // SB Sessions & Order of Business
+    $routes->get('sessions', 'Legislative\SessionController::index', ['filter' => 'legisPermission:legis.sessions.view']);
+    $routes->post('sessions/store', 'Legislative\SessionController::store', ['filter' => 'legisPermission:legis.sessions.manage']);
+    $routes->get('sessions/(:num)', 'Legislative\SessionController::show/$1', ['filter' => 'legisPermission:legis.sessions.view']);
+    $routes->post('sessions/(:num)/attendance', 'Legislative\SessionController::saveAttendance/$1', ['filter' => 'legisPermission:legis.sessions.manage']);
+    $routes->post('sessions/(:num)/agenda', 'Legislative\SessionController::addAgendaItem/$1', ['filter' => 'legisPermission:legis.sessions.manage']);
+    $routes->post('sessions/(:num)/agenda/(:num)/note', 'Legislative\SessionController::updateAgendaNote/$1/$2', ['filter' => 'legisPermission:legis.sessions.manage']);
+    $routes->post('sessions/(:num)/agenda/(:num)/delete', 'Legislative\SessionController::removeAgendaItem/$1/$2', ['filter' => 'legisPermission:legis.sessions.manage']);
+    $routes->post('sessions/(:num)/status', 'Legislative\SessionController::changeStatus/$1', ['filter' => 'legisPermission:legis.sessions.manage']);
+    $routes->get('sessions/(:num)/minutes-pdf', 'Legislative\SessionController::minutesPdf/$1', ['filter' => 'legisPermission:legis.sessions.view']);
+
+    // Live Roll-Call Voting & 3-Second Polling
+    $routes->get('sessions/(:num)/roll-call', 'Legislative\VotingController::rollCall/$1', ['filter' => 'legisPermission:legis.sessions.view']);
+    $routes->get('sessions/(:num)/live-state', 'Legislative\VotingController::liveState/$1', ['filter' => 'legisPermission:legis.sessions.view']);
+    $routes->post('sessions/(:num)/set-active-vote', 'Legislative\VotingController::setActiveMeasure/$1', ['filter' => 'legisPermission:legis.voting.manage']);
+    $routes->post('sessions/(:num)/cast-vote', 'Legislative\VotingController::castVote/$1', ['filter' => 'legisPermission:legis.voting.cast']);
+    $routes->post('sessions/(:num)/lock-vote', 'Legislative\VotingController::lockVote/$1', ['filter' => 'legisPermission:legis.voting.manage']);
+
+    // Preferences & Permissions
+    $routes->get('preferences', 'Legislative\SettingsController::index', ['filter' => 'legisPermission:legis.settings.manage']);
+    $routes->post('preferences/save', 'Legislative\SettingsController::savePreferences', ['filter' => 'legisPermission:legis.settings.manage']);
+    $routes->get('permissions', 'Legislative\SettingsController::permissions', ['filter' => 'legisPermission:legis.permissions.manage']);
+    $routes->post('permissions/save', 'Legislative\SettingsController::savePermissions', ['filter' => 'legisPermission:legis.permissions.manage']);
+
+    // Public QR Document Verification (no login required)
+    $routes->get('verify/(:alphanum)', 'Legislative\VerifyController::index/$1');
+    $routes->get('verify/(:alphanum)/pdf', 'Legislative\VerifyController::pdf/$1');
+});
+
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

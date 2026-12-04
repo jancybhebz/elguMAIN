@@ -20,6 +20,7 @@ use App\Filters\TdmsPermission;
 use App\Filters\ImsPermission;
 use App\Filters\RoleFilter;
 use App\Filters\SocialWelfarePermission;
+use App\Filters\LegislativePermission;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -66,6 +67,7 @@ class Filters extends BaseFilters
         'imsPermission' => ImsPermission::class,
         'roleFilter'    => RoleFilter::class,
         'swPermission'  => SocialWelfarePermission::class,
+        'legisPermission' => LegislativePermission::class,
     ];
 
     /**
@@ -101,8 +103,8 @@ class Filters extends BaseFilters
      */
     public array $globals = [
         'before' => [
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*']],
             'csrf'       => ['except' => ['auth/sso/acs', 'auth/sso/sls']],
             // 'invalidchars',
         ],
