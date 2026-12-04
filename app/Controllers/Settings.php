@@ -17,6 +17,7 @@ class Settings extends BaseController
         'tdms' => ['label' => 'Transaction and Document Management', 'permissions' => 'tdms_permissions', 'grants' => 'tdms_role_permissions'],
         'waterworks' => ['label' => 'Waterworks', 'permissions' => 'waterworks_permissions', 'grants' => 'waterworks_role_permissions'],
         'ims' => ['label' => 'Information Management Systems', 'permissions' => 'ims_permissions', 'grants' => 'ims_role_permissions'],
+        'social_welfare' => ['label' => 'Social Welfare Assistance', 'permissions' => 'sw_permissions', 'grants' => 'sw_role_permissions'],
     ];
 
     public function systemPreferences()
