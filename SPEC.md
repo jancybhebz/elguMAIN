@@ -147,6 +147,7 @@ This baseline was assembled by static inspection of source and repository docume
 
 ## 9. Change Log
 
+- 2026-12-04: Updated System Preferences SMTP Email settings (`Settings::saveEmailSettings()`, `Settings::connectEmailOAuth()`, `SmtpDeliveryService::send()`, and `pages/settings/system_preferences`) to configure mail host, port, SSL/TLS encryption (`tls`, `ssl`, `none`), authentication mode (`authlogin` / `xoauth2`), and **SMTP Secret Password** independently of provider presets, and removed OAuth client ID and client secret fields from the SMTP Email form.
 - 2026-12-04: Added **Send as Email** on the Business Permits Add Notice modal (`POST /business-permits/notices/send-email`, gated by `notices.manage`) to render Notice Contents into an A4 PDF via Dompdf and send both the HTML body and PDF attachment to the business owner's email via `SmtpDeliveryService`.
 - 2026-12-04: Updated Business Permits Case and Notice modals (in both Establishment profile and Cases/Notices pages): Cases auto-generate `C00000000` Case Numbers, use the selected business owner as recipient, and support multiple file attachments (`business_record_attachments`, `GET /business-permits/attachments/{id}/download`); Notices auto-generate `N00000000` Notice Numbers, use the selected business owner as recipient, replace Findings and notes with rich-text Notice Contents, and generate Notice Contents from a selected Business Templates Notice Type (`template_id` via migration `AddBusinessRecordAttachmentsAndTemplate`).
 

@@ -70,26 +70,34 @@ class Settings extends BaseController
     public function saveEmailSettings()
     {
         $data = $this->request->getPost();
-        $provider = (string) ($data['provider'] ?? '');
+        $provider = (string) ($data['provider'] ?? 'custom');
         if (! in_array($provider, ['gmail', 'office365', 'custom'], true)) return $this->settingsError('Select a supported email provider.', 'smtp-email');
-        $preset = match ($provider) {
-            'gmail' => ['host' => 'smtp.gmail.com', 'port' => 587, 'encryption' => 'tls'],
-            'office365' => ['host' => 'smtp.office365.com', 'port' => 587, 'encryption' => 'tls'],
-            default => ['host' => trim((string) ($data['host'] ?? '')), 'port' => (int) ($data['port'] ?? 0), 'encryption' => (string) ($data['encryption'] ?? '')],
-        };
-        $auth = $provider === 'custom' ? 'password' : 'oauth';
-        $settings = $preset + [
-            'auth' => $auth, 'username' => trim((string) ($data['username'] ?? '')),
-            'from_email' => trim((string) ($data['from_email'] ?? '')), 'from_name' => trim((string) ($data['from_name'] ?? '')),
-            'password' => (string) ($data['password'] ?? ''), 'client_id' => trim((string) ($data['client_id'] ?? '')),
-            'client_secret' => (string) ($data['client_secret'] ?? ''), 'redirect_uri' => site_url('system-preferences/email/oauth-callback'),
-        ];
-        if (filter_var($settings['from_email'], FILTER_VALIDATE_EMAIL) === false || filter_var($settings['username'], FILTER_VALIDATE_EMAIL) === false
-            || $settings['host'] === '' || $settings['port'] < 1 || $settings['port'] > 65535
-            || ! in_array($settings['encryption'], ['tls', 'ssl', 'none'], true)) return $this->settingsError('Check the SMTP host, port, encryption, sender, and mailbox address.', 'smtp-email');
+        $auth = (string) ($data['auth'] ?? 'authlogin');
+        if (! in_array($auth, ['authlogin', 'xoauth2'], true)) return $this->settingsError('Select a supported SMTP authentication method.', 'smtp-email');
+        if ($auth === 'xoauth2' && ! in_array($provider, ['gmail', 'office365'], true)) return $this->settingsError('XOAUTH2 requires Gmail or Office 365 as the OAuth provider.', 'smtp-email');
         $savedEmail = (new \App\Services\SystemMessagingSettings())->get('email');
-        if ($provider === 'custom' && $settings['password'] === '' && (empty($savedEmail['password']) || ($savedEmail['provider'] ?? '') !== 'custom')) return $this->settingsError('Enter the SMTP password.', 'smtp-email');
-        if ($provider !== 'custom' && ($settings['client_id'] === '' || ($settings['client_secret'] === '' && (empty($savedEmail['client_secret']) || ($savedEmail['provider'] ?? '') !== $provider)))) return $this->settingsError('Enter the OAuth client ID and client secret.', 'smtp-email');
+        $settings = [
+            'host' => trim((string) ($data['host'] ?? '')),
+            'port' => (int) ($data['port'] ?? 0),
+            'encryption' => (string) ($data['encryption'] ?? ''),
+            'auth' => $auth,
+            'username' => trim((string) ($data['username'] ?? '')),
+            'from_email' => trim((string) ($data['from_email'] ?? '')),
+            'from_name' => trim((string) ($data['from_name'] ?? '')),
+            'password' => (string) ($data['password'] ?? ''),
+            'redirect_uri' => site_url('system-preferences/email/oauth-callback'),
+        ];
+        if (filter_var($settings['from_email'], FILTER_VALIDATE_EMAIL) === false
+            || $settings['username'] === ''
+            || ($auth === 'xoauth2' && filter_var($settings['username'], FILTER_VALIDATE_EMAIL) === false)
+            || $settings['from_name'] === ''
+            || $settings['host'] === '' || $settings['port'] < 1 || $settings['port'] > 65535
+            || ! in_array($settings['encryption'], ['tls', 'ssl', 'none'], true)) {
+            return $this->settingsError('Check the mail host, port, encryption, sender, and mailbox credentials.', 'smtp-email');
+        }
+        if ($auth === 'authlogin' && $settings['password'] === '' && (empty($savedEmail['password']) || ($savedEmail['provider'] ?? '') !== $provider)) {
+            return $this->settingsError('Enter the SMTP Secret Password.', 'smtp-email');
+        }
         (new \App\Services\SystemMessagingSettings())->save('email', $provider, $settings);
         session()->setFlashdata('notif_success', 'Email provider settings saved.');
         return redirect()->to(base_url('system-preferences') . '#smtp-email');
@@ -99,10 +107,17 @@ class Settings extends BaseController
     {
         try {
             $settings = (new \App\Services\SystemMessagingSettings())->get('email');
-            if (! in_array($settings['provider'] ?? '', ['gmail', 'office365'], true)) throw new \RuntimeException('Save Gmail or Office 365 settings first.');
+            if (! in_array($settings['provider'] ?? '', ['gmail', 'office365'], true) || ! in_array($settings['auth'] ?? '', ['xoauth2', 'oauth'], true)) {
+                throw new \RuntimeException('Save Gmail or Office 365 settings with XOAUTH2 authentication first.');
+            }
+            $clientId = (string) ($settings['client_id'] ?? env('EMAIL_OAUTH_CLIENT_ID', ''));
+            $clientSecret = (string) ($settings['client_secret'] ?? env('EMAIL_OAUTH_CLIENT_SECRET', ''));
+            if ($clientId === '' || $clientSecret === '') {
+                throw new \RuntimeException('OAuth client credentials are not configured.');
+            }
             $state = bin2hex(random_bytes(32));
             session()->set('email_oauth_state', $state);
-            $url = (new \App\Services\SmtpDeliveryService())->authorizationUrl($settings['provider'], $settings['client_id'], $settings['client_secret'], $settings['redirect_uri'], $state);
+            $url = (new \App\Services\SmtpDeliveryService())->authorizationUrl($settings['provider'], $clientId, $clientSecret, $settings['redirect_uri'], $state);
             return redirect()->to($url);
         } catch (\Throwable $error) { return $this->settingsError($error->getMessage(), 'smtp-email'); }
     }
@@ -116,7 +131,9 @@ class Settings extends BaseController
             $store = new \App\Services\SystemMessagingSettings();
             $settings = $store->get('email');
             if ($this->request->getGet('error')) throw new \RuntimeException('Email provider authorization was declined.');
-            $tokens = (new \App\Services\SmtpDeliveryService())->exchangeCode($settings['provider'], $settings['client_id'], $settings['client_secret'], $settings['redirect_uri'], (string) $this->request->getGet('code'));
+            $clientId = (string) ($settings['client_id'] ?? env('EMAIL_OAUTH_CLIENT_ID', ''));
+            $clientSecret = (string) ($settings['client_secret'] ?? env('EMAIL_OAUTH_CLIENT_SECRET', ''));
+            $tokens = (new \App\Services\SmtpDeliveryService())->exchangeCode($settings['provider'], $clientId, $clientSecret, $settings['redirect_uri'], (string) $this->request->getGet('code'));
             $store->save('email', $settings['provider'], array_merge($settings, $tokens));
             session()->setFlashdata('notif_success', 'Email account connected.');
             return redirect()->to(base_url('system-preferences') . '#smtp-email');

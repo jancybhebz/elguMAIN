@@ -99,26 +99,38 @@
     <section class="tab-pane fade" id="smtp-email-panel" role="tabpanel" aria-labelledby="smtp-email-tab" tabindex="0">
         <form action="<?= base_url('system-preferences/email/save'); ?>" method="post" class="mt-4" style="max-width:760px">
             <?= csrf_field(); ?>
-            <?php $emailProvider = $emailSettings['provider'] ?? ''; ?>
-            <div class="mb-3"><label class="form-label" for="emailProvider">Provider</label><select class="form-select" id="emailProvider" name="provider"><option value="gmail" <?= $emailProvider === 'gmail' ? 'selected' : ''; ?>>Gmail SMTP</option><option value="office365" <?= $emailProvider === 'office365' ? 'selected' : ''; ?>>Office 365</option><option value="custom" <?= $emailProvider === 'custom' ? 'selected' : ''; ?>>Custom SMTP</option></select></div>
-            <div class="mb-3"><label class="form-label" for="smtpUsername">Mailbox email</label><input class="form-control" type="email" id="smtpUsername" name="username" value="<?= esc($emailSettings['username'] ?? '', 'attr'); ?>" required></div>
+            <?php
+            $emailProvider = $emailSettings['provider'] ?? '';
+            $rawAuth = $emailSettings['auth'] ?? ($emailProvider === 'custom' ? 'authlogin' : ($emailProvider !== '' ? 'xoauth2' : 'authlogin'));
+            $emailAuth = match ($rawAuth) {
+                'oauth', 'xoauth2' => 'xoauth2',
+                default => 'authlogin',
+            };
+            $smtpHostValue = $emailSettings['host'] ?? ($emailProvider === 'gmail' ? 'smtp.gmail.com' : ($emailProvider === 'office365' ? 'smtp.office365.com' : ''));
+            $smtpPortValue = $emailSettings['port'] ?? 587;
+            $smtpEncryptionValue = $emailSettings['encryption'] ?? 'tls';
+            ?>
+            <div class="row">
+                <div class="col-md-6 mb-3"><label class="form-label" for="emailProvider">Provider</label><select class="form-select" id="emailProvider" name="provider"><option value="custom" <?= $emailProvider === 'custom' || $emailProvider === '' ? 'selected' : ''; ?>>Custom SMTP</option><option value="gmail" <?= $emailProvider === 'gmail' ? 'selected' : ''; ?>>Gmail SMTP</option><option value="office365" <?= $emailProvider === 'office365' ? 'selected' : ''; ?>>Office 365</option></select></div>
+                <div class="col-md-6 mb-3"><label class="form-label" for="smtpAuth">Authentication</label><select class="form-select" id="smtpAuth" name="auth"><option value="authlogin" <?= $emailAuth === 'authlogin' ? 'selected' : ''; ?>>Auth Login</option><option value="xoauth2" <?= $emailAuth === 'xoauth2' ? 'selected' : ''; ?>>XOAUTH2</option></select></div>
+            </div>
+            <div class="mb-3"><label class="form-label" for="smtpHost">Mail host</label><input class="form-control" type="text" id="smtpHost" name="host" value="<?= esc($smtpHostValue, 'attr'); ?>" maxlength="255" required></div>
+            <div class="row">
+                <div class="col-md-4 mb-3"><label class="form-label" for="smtpPort">Port</label><input class="form-control" type="number" id="smtpPort" name="port" value="<?= esc($smtpPortValue, 'attr'); ?>" min="1" max="65535" required></div>
+                <div class="col-md-8 mb-3"><label class="form-label" for="smtpEncryption">Encryption (SSL / TLS)</label><select class="form-select" id="smtpEncryption" name="encryption"><option value="tls" <?= $smtpEncryptionValue === 'tls' ? 'selected' : ''; ?>>TLS (STARTTLS)</option><option value="ssl" <?= $smtpEncryptionValue === 'ssl' ? 'selected' : ''; ?>>SSL (SMTPS)</option><option value="none" <?= $smtpEncryptionValue === 'none' ? 'selected' : ''; ?>>None</option></select></div>
+            </div>
+            <div class="mb-3"><label class="form-label" for="smtpUsername">SMTP username / Mailbox email</label><input class="form-control" type="text" id="smtpUsername" name="username" value="<?= esc($emailSettings['username'] ?? '', 'attr'); ?>" required></div>
             <div class="mb-3"><label class="form-label" for="smtpFromEmail">Sender email</label><input class="form-control" type="email" id="smtpFromEmail" name="from_email" value="<?= esc($emailSettings['from_email'] ?? '', 'attr'); ?>" required></div>
             <div class="mb-3"><label class="form-label" for="smtpFromName">Sender name</label><input class="form-control" type="text" id="smtpFromName" name="from_name" value="<?= esc($emailSettings['from_name'] ?? ''); ?>" maxlength="150" required></div>
-            <div id="customSmtpFields" class="<?= $emailProvider === 'custom' ? '' : 'd-none'; ?>">
-                <div class="mb-3"><label class="form-label" for="smtpHost">SMTP host</label><input class="form-control" type="text" id="smtpHost" name="host" value="<?= esc($emailSettings['host'] ?? ''); ?>" maxlength="255"></div>
-                <div class="row"><div class="col-md-4 mb-3"><label class="form-label" for="smtpPort">Port</label><input class="form-control" type="number" id="smtpPort" name="port" value="<?= esc($emailSettings['port'] ?? 587); ?>" min="1" max="65535"></div><div class="col-md-8 mb-3"><label class="form-label" for="smtpEncryption">Encryption</label><select class="form-select" id="smtpEncryption" name="encryption"><option value="tls" <?= ($emailSettings['encryption'] ?? 'tls') === 'tls' ? 'selected' : ''; ?>>STARTTLS</option><option value="ssl" <?= ($emailSettings['encryption'] ?? '') === 'ssl' ? 'selected' : ''; ?>>SSL/TLS</option><option value="none" <?= ($emailSettings['encryption'] ?? '') === 'none' ? 'selected' : ''; ?>>None</option></select></div></div>
-                <div class="mb-3"><label class="form-label" for="smtpPassword">SMTP password</label><input class="form-control" type="password" id="smtpPassword" name="password" autocomplete="new-password" placeholder="Leave blank to keep saved password"></div>
-            </div>
-            <div id="oauthFields" class="<?= $emailProvider === 'custom' ? 'd-none' : ''; ?>">
-                <div class="mb-3"><label class="form-label" for="oauthClientId">OAuth client ID</label><input class="form-control" type="text" id="oauthClientId" name="client_id" value="<?= esc($emailSettings['client_id'] ?? '', 'attr'); ?>" maxlength="255"></div>
-                <div class="mb-3"><label class="form-label" for="oauthClientSecret">OAuth client secret</label><input class="form-control" type="password" id="oauthClientSecret" name="client_secret" autocomplete="new-password" placeholder="Leave blank to keep saved secret"></div>
-                <p class="form-text">Register this callback URL with the provider: <code><?= esc(site_url('system-preferences/email/oauth-callback')); ?></code></p>
+            <div class="mb-3"><label class="form-label" for="smtpPassword">SMTP Secret Password</label><input class="form-control" type="password" id="smtpPassword" name="password" autocomplete="new-password" placeholder="Leave blank to keep saved password"></div>
+            <div id="oauthFields" class="<?= $emailAuth === 'xoauth2' ? '' : 'd-none'; ?>">
+                <p class="form-text">XOAUTH2 requires Gmail or Office 365 as the provider. Register this callback URL with the provider: <code><?= esc(site_url('system-preferences/email/oauth-callback')); ?></code></p>
                 <p><?= ! empty($emailSettings['refresh_token']) ? 'Mailbox connected.' : 'Mailbox not connected.'; ?></p>
             </div>
             <button type="submit" class="btn btn-primary">Save email settings</button>
         </form>
-        <?php if (in_array($emailProvider, ['gmail', 'office365'], true)) : ?><form action="<?= base_url('system-preferences/email/connect'); ?>" method="get" class="mt-3"><button class="btn btn-outline-primary" type="submit">Connect mailbox with OAuth</button></form><?php endif; ?>
-        <?php if ($emailProvider !== '') : ?><form action="<?= base_url('system-preferences/email/test'); ?>" method="post" class="mt-3" style="max-width:760px"><?= csrf_field(); ?><div class="input-group"><input class="form-control" type="email" name="recipient" placeholder="Test recipient email" required><button class="btn btn-outline-secondary" type="submit">Test email</button></div></form><?php endif; ?>
+        <?php if ($emailAuth === 'xoauth2' && in_array($emailProvider, ['gmail', 'office365'], true)) : ?><form action="<?= base_url('system-preferences/email/connect'); ?>" method="get" class="mt-3"><button class="btn btn-outline-primary" type="submit">Connect mailbox with OAuth</button></form><?php endif; ?>
+        <form action="<?= base_url('system-preferences/email/test'); ?>" method="post" class="mt-3" style="max-width:760px"><?= csrf_field(); ?><div class="input-group"><input class="form-control" type="email" name="recipient" placeholder="Test recipient email" required><button class="btn btn-outline-secondary" type="submit">Test email</button></div></form>
     </section>
     <section class="tab-pane fade" id="sms-settings-panel" role="tabpanel" aria-labelledby="sms-settings-tab" tabindex="0">
         <?php $smsProvider = $smsSettings['provider'] ?? ''; ?>
@@ -308,10 +320,21 @@ $(function () {
         form.elements.namedItem('active').value = editing ? button.dataset.active : '1';
         document.getElementById('documentTypeModalTitle').textContent = editing ? 'Edit document type' : 'Add document type';
     });
+    $('#smtpAuth').on('change', function () {
+        const xoauth2 = this.value === 'xoauth2';
+        $('#oauthFields').toggleClass('d-none', !xoauth2);
+    });
     $('#emailProvider').on('change', function () {
-        const custom = this.value === 'custom';
-        $('#customSmtpFields').toggleClass('d-none', !custom);
-        $('#oauthFields').toggleClass('d-none', custom);
+        const presets = {
+            gmail: { host: 'smtp.gmail.com', port: 587, encryption: 'tls' },
+            office365: { host: 'smtp.office365.com', port: 587, encryption: 'tls' },
+        };
+        const preset = presets[this.value];
+        if (preset) {
+            $('#smtpHost').val(preset.host);
+            $('#smtpPort').val(preset.port);
+            $('#smtpEncryption').val(preset.encryption);
+        }
     });
 });
 </script>

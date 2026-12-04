@@ -219,7 +219,7 @@ $cardMarkup = view('cims/citizen_card', [
     'qrCredential' => $qrCredential ?? null,
     'systemName' => $SystemPreferences['application_name'] ?? 'Municipal Government',
 ]);
-$cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>@media print{@page{margin:8mm}}</style></head><body style="margin:0;padding:12px;background:#fff;">' . $cardMarkup . '</body></html>';
+$cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>body{margin:0;padding:16px;background:#f8fafc;display:flex;justify-content:center;align-items:flex-start}@media print{@page{margin:8mm}body{padding:0;background:#fff;display:block}}</style></head><body>' . $cardMarkup . '</body></html>';
 ?>
 <div class="modal fade" id="citizenCardModal" tabindex="-1" aria-labelledby="citizenCardModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
