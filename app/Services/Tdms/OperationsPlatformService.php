@@ -48,7 +48,6 @@ class OperationsPlatformService
     {
         return $this->db->table('users')
             ->select('id, fullname, username, office_id, role')
-            ->where('is_active', 1)
             ->orderBy('fullname', 'ASC')
             ->get()
             ->getResultArray();

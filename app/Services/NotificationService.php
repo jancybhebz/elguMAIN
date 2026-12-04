@@ -80,13 +80,13 @@ class NotificationService
         if ($officeIds === []) {
             return 0;
         }
-        $users = $this->db->table('users')->select('id')->where('is_active', 1)->whereIn('office_id', $officeIds)->get()->getResultArray();
+        $users = $this->db->table('users')->select('id')->whereIn('office_id', $officeIds)->get()->getResultArray();
         return $this->dispatch($typeKey, array_column($users, 'id'), $tokens, $options);
     }
 
     public function sendSystemWide(string $typeKey, array $tokens = [], array $options = []): int
     {
-        $users = $this->db->table('users')->select('id')->where('is_active', 1)->get()->getResultArray();
+        $users = $this->db->table('users')->select('id')->get()->getResultArray();
         return $this->dispatch($typeKey, array_column($users, 'id'), $tokens, $options);
     }
 

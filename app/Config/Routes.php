@@ -141,6 +141,26 @@ $routes->group('business-permits', static function ($routes) {
     $routes->post('templates/(:num)/delete', 'BusinessPermitController::deleteTemplate/$1', ['filter' => 'businessPermitPermission:templates.manage']);
     $routes->get('permissions', 'BusinessPermitController::permissions', ['filter' => 'isAdmin']);
     $routes->post('permissions', 'BusinessPermitController::savePermissions', ['filter' => 'isAdmin']);
+
+    // Post-Issuance Inspection, Compliance Monitoring & Notices Workflow
+    $routes->get('verify/(:segment)', 'BusinessComplianceController::verifyQr/$1');
+    $routes->get('compliance-monitoring', 'BusinessComplianceController::dashboard', ['filter' => 'businessPermitPermission:compliance.view']);
+    $routes->post('compliance-monitoring/queue/(:segment)', 'BusinessComplianceController::runQueue/$1', ['filter' => 'businessPermitPermission:inspections.manage']);
+    $routes->post('compliance-monitoring/run-alerts', 'BusinessComplianceController::runAlerts', ['filter' => 'businessPermitPermission:notices.approve']);
+
+    $routes->get('inspections', 'BusinessComplianceController::inspections', ['filter' => 'businessPermitPermission:inspections.view']);
+    $routes->post('inspections', 'BusinessComplianceController::createOrder', ['filter' => 'businessPermitPermission:inspections.manage']);
+    $routes->get('inspections/(:num)', 'BusinessComplianceController::inspectionDetail/$1', ['filter' => 'businessPermitPermission:inspections.view']);
+    $routes->match(['GET', 'POST'], 'inspections/department/(:num)/execute', 'BusinessComplianceController::fieldExecute/$1', ['filter' => 'businessPermitPermission:inspections.manage']);
+    $routes->post('inspections/department/(:num)/verify', 'BusinessComplianceController::verifyDepartment/$1', ['filter' => 'businessPermitPermission:inspections.verify']);
+
+    $routes->get('compliance-notices', 'BusinessComplianceController::notices', ['filter' => 'businessPermitPermission:notices.view']);
+    $routes->post('compliance-notices/issue', 'BusinessComplianceController::issueNotice', ['filter' => 'businessPermitPermission:notices.approve']);
+    $routes->get('compliance-notices/(:num)/print', 'BusinessComplianceController::printNotice/$1', ['filter' => 'businessPermitPermission:notices.view']);
+    $routes->get('compliance-notices/(:num)/pdf', 'BusinessComplianceController::downloadNoticePdf/$1', ['filter' => 'businessPermitPermission:notices.view']);
+    $routes->post('compliance-notices/(:num)/email', 'BusinessComplianceController::emailNotice/$1', ['filter' => 'businessPermitPermission:notices.approve']);
+    $routes->post('compliance-notices/(:num)/service', 'BusinessComplianceController::logService/$1', ['filter' => 'businessPermitPermission:enforcement.execute']);
+    $routes->post('compliance-notices/(:num)/submit-proof', 'BusinessComplianceController::submitProof/$1', ['filter' => 'businessPermitPermission:compliance.manage']);
 });
 
 $routes->get('waterworks', 'WaterworksController::dashboard', ['filter' => 'waterworksPermission:dashboard.view']);

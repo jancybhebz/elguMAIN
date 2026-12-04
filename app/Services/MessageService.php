@@ -95,7 +95,7 @@ class MessageService
         $recipientUserIds = array_map('intval', (array) ($data['recipient_user_ids'] ?? []));
         $recipientOfficeIds = array_map('intval', (array) ($data['recipient_office_ids'] ?? []));
         if ($recipientOfficeIds !== []) {
-            $deptUsers = $this->db->table('users')->select('id')->where('is_active', 1)->whereIn('office_id', $recipientOfficeIds)->get()->getResultArray();
+            $deptUsers = $this->db->table('users')->select('id')->whereIn('office_id', $recipientOfficeIds)->get()->getResultArray();
             $recipientUserIds = array_merge($recipientUserIds, array_column($deptUsers, 'id'));
         }
         $recipientUserIds = array_values(array_unique(array_filter($recipientUserIds, static fn (int $id): bool => $id > 0 && $id !== $senderId)));

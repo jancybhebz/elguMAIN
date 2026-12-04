@@ -106,8 +106,8 @@ class Filters extends BaseFilters
     public array $globals = [
         'before' => [
             'maintenanceMode',
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*']],
             'csrf'       => ['except' => ['auth/sso/acs', 'auth/sso/sls']],
             // 'invalidchars',
         ],
