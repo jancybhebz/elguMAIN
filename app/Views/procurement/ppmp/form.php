@@ -93,9 +93,14 @@ $actionUrl          = $isEdit ? base_url('procurement/ppmp/' . (int) $ppmp['id']
         </div>
 
         <div class="card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span class="fw-semibold">12-Column NGPA PPMP Line Items</span>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="addItemRowBtn">+ Add Line Item</button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#importExcelItemsModal">
+                        Import Items (Excel)
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addItemRowBtn">+ Add Line Item</button>
+                </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -286,6 +291,90 @@ $actionUrl          = $isEdit ? base_url('procurement/ppmp/' . (int) $ppmp['id']
         </div>
     </div>
 </div>
+
+<!-- Import Items from Excel Modal -->
+<div class="modal fade" id="importExcelItemsModal" tabindex="-1" aria-labelledby="importExcelItemsLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="importExcelItemsLabel">Import 12-Column NGPA PPMP Items from Excel</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="importExcelAlert" class="alert alert-danger d-none"></div>
+
+                <form id="importExcelUploadForm" enctype="multipart/form-data" class="row g-3 align-items-end mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="import_excel_file">Excel / CSV File (.xlsx, .xls, .csv) <span class="text-danger">*</span></label>
+                        <input type="file" class="form-control form-control-sm" id="import_excel_file" name="excel_file" accept=".xlsx,.xls,.csv" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="import_sheet_index">Worksheet</label>
+                        <select class="form-select form-select-sm" id="import_sheet_index" name="sheet_index" disabled>
+                            <option value="">Auto-detect</option>
+                        </select>
+                    </div>
+                    <div class="col-md-1">
+                        <label class="form-label" for="import_def_start">Start</label>
+                        <input type="text" class="form-control form-control-sm" id="import_def_start" name="default_start" value="01/<?= esc((string) ($ppmp['fiscal_year'] ?? date('Y')), 'attr'); ?>" placeholder="MM/YYYY">
+                    </div>
+                    <div class="col-md-1">
+                        <label class="form-label" for="import_def_end">End</label>
+                        <input type="text" class="form-control form-control-sm" id="import_def_end" name="default_end" value="03/<?= esc((string) ($ppmp['fiscal_year'] ?? date('Y')), 'attr'); ?>" placeholder="MM/YYYY">
+                    </div>
+                    <div class="col-md-1">
+                        <label class="form-label" for="import_def_delivery">Delivery</label>
+                        <input type="text" class="form-control form-control-sm" id="import_def_delivery" name="default_delivery" value="04/<?= esc((string) ($ppmp['fiscal_year'] ?? date('Y')), 'attr'); ?>" placeholder="MM/YYYY">
+                    </div>
+                    <div class="col-md-3 d-flex gap-2">
+                        <button type="submit" class="btn btn-sm btn-primary w-100" id="parseExcelBtn">Parse &amp; Map Columns</button>
+                    </div>
+                </form>
+
+                <div id="importPreviewSection" class="d-none">
+                    <div class="alert alert-info py-2 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div class="small" id="importMetaSummary"></div>
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="form-check form-check-inline mb-0 small">
+                                <input class="form-check-input" type="checkbox" id="importApplyMeta" checked>
+                                <label class="form-check-label" for="importApplyMeta">Fill empty header fields</label>
+                            </div>
+                            <select class="form-select form-select-sm w-auto" id="importInsertMode">
+                                <option value="replace">Replace current rows</option>
+                                <option value="append">Append to current rows</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-bordered table-sm align-middle mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th class="text-center" style="width:34px;"><input type="checkbox" id="importSelectAll" checked></th>
+                                    <th>1. Description</th>
+                                    <th>2. Type</th>
+                                    <th>3. Qty &amp; Size</th>
+                                    <th>4. Mode</th>
+                                    <th>6-8. Timeline</th>
+                                    <th>9. Source of Funds</th>
+                                    <th class="text-end">10. Budget (PhP)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="importPreviewBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <div class="small fw-semibold" id="importSelectionSummary">Upload a file to preview mapped items.</div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-success d-none" id="confirmImportItemsBtn">Import Selected Items into Form</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 <?= $this->endSection(); ?>
 
 <?= $this->section('javascript'); ?>
@@ -439,6 +528,205 @@ $actionUrl          = $isEdit ? base_url('procurement/ppmp/' . (int) $ppmp['id']
         .finally(function () {
             btn.disabled = false;
         });
+    });
+
+    // Import Items from Excel Modal Logic
+    const importForm = document.getElementById('importExcelUploadForm');
+    const importAlert = document.getElementById('importExcelAlert');
+    const sheetSelect = document.getElementById('import_sheet_index');
+    const previewSection = document.getElementById('importPreviewSection');
+    const previewBody = document.getElementById('importPreviewBody');
+    const metaSummary = document.getElementById('importMetaSummary');
+    const selectionSummary = document.getElementById('importSelectionSummary');
+    const confirmImportBtn = document.getElementById('confirmImportItemsBtn');
+    const selectAllChk = document.getElementById('importSelectAll');
+    let parsedImportData = null;
+
+    function ensureSelectOption(selectEl, value) {
+        if (!selectEl || !value) return;
+        const exists = Array.from(selectEl.options).some(function (opt) { return opt.value === value; });
+        if (!exists) {
+            const opt = document.createElement('option');
+            opt.value = value;
+            opt.textContent = value;
+            selectEl.appendChild(opt);
+        }
+        selectEl.value = value;
+    }
+
+    function updateImportSelectionSummary() {
+        if (!parsedImportData) return;
+        let count = 0;
+        let sum = 0;
+        previewBody.querySelectorAll('.import-row-chk:checked').forEach(function (chk) {
+            const idx = parseInt(chk.value, 10);
+            const item = parsedImportData.items[idx];
+            if (item) {
+                count++;
+                sum += Number(item.estimated_budget || 0);
+            }
+        });
+        selectionSummary.textContent = count + ' item(s) selected — Total: ' + formatPeso(sum);
+        confirmImportBtn.classList.toggle('d-none', count === 0);
+    }
+
+    function runExcelParse(useSelectedSheet) {
+        importAlert.classList.add('d-none');
+        const fileInput = document.getElementById('import_excel_file');
+        if (!fileInput.files || !fileInput.files.length) {
+            importAlert.textContent = 'Please select an Excel or CSV file first.';
+            importAlert.classList.remove('d-none');
+            return;
+        }
+
+        const parseBtn = document.getElementById('parseExcelBtn');
+        parseBtn.disabled = true;
+
+        const formData = new FormData(importForm);
+        if (!useSelectedSheet) {
+            formData.set('sheet_index', '');
+        }
+        formData.append('fiscal_year', document.getElementById('fiscal_year').value || '');
+        const mainCsrf = document.querySelector('#ppmpForm input[name="<?= csrf_token(); ?>"]');
+        if (mainCsrf) {
+            formData.append(mainCsrf.name, mainCsrf.value);
+        }
+
+        fetch('<?= base_url('procurement/ppmp/import-preview'); ?>', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function (res) { return res.json(); })
+        .then(function (json) {
+            if (json.csrf_token && json.csrf_hash) {
+                document.querySelectorAll('input[name="' + json.csrf_token + '"]').forEach(function (el) {
+                    el.value = json.csrf_hash;
+                });
+            }
+            if (!json.success) {
+                importAlert.textContent = json.message || 'Failed to parse Excel file.';
+                importAlert.classList.remove('d-none');
+                return;
+            }
+
+            parsedImportData = json.data;
+            sheetSelect.innerHTML = '';
+            (parsedImportData.sheets || []).forEach(function (s) {
+                const opt = document.createElement('option');
+                opt.value = s.index;
+                opt.textContent = s.title + (s.score > 50 ? ' (NGPA 12-Col)' : '');
+                if (s.index === parsedImportData.selected_sheet) opt.selected = true;
+                sheetSelect.appendChild(opt);
+            });
+            sheetSelect.disabled = false;
+
+            const meta = parsedImportData.metadata || {};
+            metaSummary.textContent = 'Detected FY: ' + (meta.fiscal_year || '—')
+                + ' | Unit: ' + (meta.end_user_unit || '—')
+                + ' | Prepared By: ' + (meta.prepared_by_name || '—');
+
+            previewBody.innerHTML = '';
+            if (!parsedImportData.items || !parsedImportData.items.length) {
+                previewBody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No 12-column PPMP line items found on this worksheet. Try switching worksheets above.</td></tr>';
+            } else {
+                parsedImportData.items.forEach(function (item, idx) {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = '<td class="text-center"><input type="checkbox" class="import-row-chk" value="' + idx + '" checked></td>'
+                        + '<td class="small"></td><td class="small"></td><td class="small"></td><td class="small"></td><td class="small text-nowrap"></td><td class="small"></td><td class="small text-end fw-semibold"></td>';
+                    const cells = tr.querySelectorAll('td');
+                    cells[1].textContent = item.project_description;
+                    cells[2].textContent = item.project_type;
+                    cells[3].textContent = item.quantity_size;
+                    cells[4].textContent = item.procurement_mode;
+                    cells[5].textContent = item.start_procurement + ' → ' + item.end_procurement + ' (' + item.delivery_period + ')';
+                    cells[6].textContent = item.source_of_funds;
+                    cells[7].textContent = formatPeso(item.estimated_budget);
+                    previewBody.appendChild(tr);
+                });
+            }
+
+            selectAllChk.checked = true;
+            previewSection.classList.remove('d-none');
+            updateImportSelectionSummary();
+        })
+        .catch(function () {
+            importAlert.textContent = 'Network or server error while parsing Excel file.';
+            importAlert.classList.remove('d-none');
+        })
+        .finally(function () {
+            parseBtn.disabled = false;
+        });
+    }
+
+    importForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        runExcelParse(false);
+    });
+
+    sheetSelect.addEventListener('change', function () {
+        if (parsedImportData) {
+            runExcelParse(true);
+        }
+    });
+
+    selectAllChk.addEventListener('change', function () {
+        previewBody.querySelectorAll('.import-row-chk').forEach(function (chk) {
+            chk.checked = selectAllChk.checked;
+        });
+        updateImportSelectionSummary();
+    });
+
+    previewBody.addEventListener('change', function (e) {
+        if (e.target.classList.contains('import-row-chk')) {
+            updateImportSelectionSummary();
+        }
+    });
+
+    confirmImportBtn.addEventListener('click', function () {
+        if (!parsedImportData) return;
+        const selectedItems = [];
+        previewBody.querySelectorAll('.import-row-chk:checked').forEach(function (chk) {
+            const item = parsedImportData.items[parseInt(chk.value, 10)];
+            if (item) selectedItems.push(item);
+        });
+        if (!selectedItems.length) return;
+
+        const templateRow = tbody.querySelector('.ppmp-item-row').cloneNode(true);
+        if (document.getElementById('importInsertMode').value === 'replace') {
+            tbody.innerHTML = '';
+        }
+
+        selectedItems.forEach(function (item) {
+            const row = templateRow.cloneNode(true);
+            row.querySelector('textarea[name*="[project_description]"]').value = item.project_description || '';
+            ensureSelectOption(row.querySelector('select[name*="[project_type]"]'), item.project_type || 'Goods');
+            row.querySelector('input[name*="[quantity_size]"]').value = item.quantity_size || '';
+            ensureSelectOption(row.querySelector('select[name*="[procurement_mode]"]'), item.procurement_mode || 'Competitive Bidding');
+            row.querySelector('input[name*="[pre_proc_conference]"]').checked = !!item.pre_proc_conference;
+            row.querySelector('input[name*="[start_procurement]"]').value = item.start_procurement || '';
+            row.querySelector('input[name*="[end_procurement]"]').value = item.end_procurement || '';
+            row.querySelector('input[name*="[delivery_period]"]').value = item.delivery_period || '';
+            ensureSelectOption(row.querySelector('select[name*="[source_of_funds]"]'), item.source_of_funds || 'General Fund');
+            row.querySelector('.budget-input').value = Number(item.estimated_budget || 0).toFixed(2);
+            row.querySelector('.scoping-id-input').value = '';
+            row.querySelector('.supporting-docs-input').value = item.supporting_docs || '';
+            row.querySelector('.scoping-label').textContent = item.supporting_docs || 'No Market Scoping attached';
+            row.querySelector('input[name*="[remarks]"]').value = item.remarks || '';
+            tbody.appendChild(row);
+        });
+
+        if (document.getElementById('importApplyMeta').checked && parsedImportData.metadata) {
+            const meta = parsedImportData.metadata;
+            const fyEl = document.getElementById('fiscal_year');
+            const prepEl = document.getElementById('prepared_by_name');
+            if (meta.fiscal_year && fyEl) fyEl.value = meta.fiscal_year;
+            if (meta.prepared_by_name && prepEl && !prepEl.value.trim()) prepEl.value = meta.prepared_by_name;
+        }
+
+        reindexRows();
+        recalcTotal();
+        bootstrap.Modal.getInstance(document.getElementById('importExcelItemsModal')).hide();
     });
 })();
 </script>

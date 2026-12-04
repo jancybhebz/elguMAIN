@@ -236,7 +236,7 @@ $cardMarkup = view('cims/citizen_card', [
     'qrCredential' => $qrCredential ?? null,
     'systemName' => $SystemPreferences['application_name'] ?? 'Municipal Government',
 ]);
-$cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>body{margin:0;padding:16px;background:#f8fafc;display:flex;justify-content:center;align-items:flex-start}@media print{@page{margin:8mm}body{padding:0;background:#fff;display:block}}</style></head><body>' . $cardMarkup . '</body></html>';
+$cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>html,body{margin:0;padding:0;background:#f1f5f9}body{padding:16px;text-align:center}.card-preview-stage{display:inline-block;width:85.6mm;height:54mm;text-align:left;transform:scale(1.35);transform-origin:top center;margin-bottom:19mm;box-shadow:0 8px 24px rgba(15,23,42,0.12);border-radius:2.5mm}@media print{@page{margin:8mm}html,body{background:#fff;padding:0;text-align:left}.card-preview-stage{display:block;width:auto;height:auto;margin-bottom:0;transform:none;box-shadow:none}}</style></head><body><div class="card-preview-stage">' . $cardMarkup . '</div></body></html>';
 ?>
 <div class="modal fade" id="citizenCardModal" tabindex="-1" aria-labelledby="citizenCardModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -366,9 +366,11 @@ $cardSrcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv
     const frame = document.getElementById('citizen-card-frame');
     const resizeFrame = function () {
         if (!frame || !frame.contentDocument || !frame.contentDocument.body) return;
-        const height = frame.contentDocument.documentElement.scrollHeight || frame.contentDocument.body.scrollHeight;
-        if (height > 0) {
-            frame.style.height = (height + 8) + 'px';
+        const stage = frame.contentDocument.querySelector('.card-preview-stage');
+        const rect = stage ? stage.getBoundingClientRect() : null;
+        const contentHeight = rect && rect.height > 0 ? Math.ceil(rect.height) + 36 : (frame.contentDocument.documentElement.scrollHeight || frame.contentDocument.body.scrollHeight);
+        if (contentHeight > 0) {
+            frame.style.height = contentHeight + 'px';
         }
     };
     frame?.addEventListener('load', resizeFrame);

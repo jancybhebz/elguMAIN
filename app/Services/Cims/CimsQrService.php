@@ -135,14 +135,14 @@ class CimsQrService
         $expiry = empty($credential['expires_at']) ? 'No expiration set' : 'Valid through ' . esc(date('F j, Y', strtotime($credential['expires_at'])));
         $tokens=['citizen_name'=>trim(implode(' ',array_filter([$citizen['first_name'],$citizen['middle_name'],$citizen['last_name'],$citizen['suffix']]))),'cid'=>$citizen['cid'],'birth_date'=>$citizen['birth_date']??'—','barangay'=>$citizen['barangay']??'—','verification_status'=>ucfirst((string)($citizen['verification_status']??'registered')),'issued_date'=>date('F j, Y',strtotime($credential['issued_at'])),'expiry_date'=>empty($credential['expires_at'])?'No expiration set':'Valid through '.date('F j, Y',strtotime($credential['expires_at'])),'qr_data_uri'=>$qr,'photo_data_uri'=>!empty($citizen['photo_id'])?'data:image/jpeg;base64,'.base64_encode($citizen['photo_id']):'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=','notice'=>'Municipal CIMS credential. Not a PhilSys National ID.','system_name'=>'Municipal Government of Paete'];
         $rendered=(new \App\Services\TemplateDesignerService())->render('cims.citizen-id',$tokens);
-        $html = '<!doctype html><html><meta charset="utf-8"><style>@page{margin:0}body{font-family:DejaVu Sans,sans-serif;margin:0;padding:0;color:#183b36}</style><style>'.$rendered['css'].'</style><body>'.$rendered['html'].'</body></html>';
+        $html = '<!doctype html><html><meta charset="utf-8"><style>@page{margin:0;size:85.6mm 54mm}body{font-family:DejaVu Sans,sans-serif;margin:0;padding:0;color:#183b36}</style><style>'.$rendered['css'].'</style><body>'.$rendered['html'].'</body></html>';
         $options = new \Dompdf\Options();
         $options->setIsRemoteEnabled(false);
         $options->setIsPhpEnabled(false);
         $options->setChroot(WRITEPATH);
         $dompdf = new \Dompdf\Dompdf($options);
         $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper([0, 0, 241, 153], 'landscape');
+        $dompdf->setPaper([0, 0, 242.65, 153.07], 'landscape');
         $dompdf->render();
         return $dompdf->output();
     }

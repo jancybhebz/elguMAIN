@@ -449,9 +449,42 @@
         loadTemplate(null);
     });
 
-    function openPreview(title, html, css) {
+    const samplePhotoUri = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="#e2e8f0"/><circle cx="60" cy="52" r="24" fill="#94a3b8"/><path d="M20 142c4-28 24-42 40-42s36 14 40 42" fill="#94a3b8"/></svg>');
+    const sampleQrUri = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#fff"/><rect x="4" y="4" width="18" height="18" fill="none" stroke="#183b36" stroke-width="4"/><rect x="10" y="10" width="6" height="6" fill="#183b36"/><rect x="42" y="4" width="18" height="18" fill="none" stroke="#183b36" stroke-width="4"/><rect x="48" y="10" width="6" height="6" fill="#183b36"/><rect x="4" y="42" width="18" height="18" fill="none" stroke="#183b36" stroke-width="4"/><rect x="10" y="48" width="6" height="6" fill="#183b36"/><rect x="28" y="8" width="6" height="6" fill="#183b36"/><rect x="28" y="20" width="8" height="8" fill="#183b36"/><rect x="38" y="28" width="10" height="6" fill="#183b36"/><rect x="28" y="38" width="8" height="8" fill="#183b36"/><rect x="44" y="42" width="14" height="14" fill="#183b36"/></svg>');
+    const previewSamples = {
+        '{{system_name}}': 'Municipal Government of Paete',
+        '{{citizen_name}}': 'Juan Carlos Dela Cruz',
+        '{{cid}}': 'PAE-2026-000142',
+        '{{birth_date}}': '1990-06-15',
+        '{{barangay}}': 'Ermita (Poblacion)',
+        '{{verification_status}}': 'Verified',
+        '{{issued_date}}': 'December 4, 2026',
+        '{{expiry_date}}': 'Valid through December 4, 2027',
+        '{{photo_data_uri}}': samplePhotoUri,
+        '{{qr_data_uri}}': sampleQrUri,
+        '{{notice}}': 'This is not a PhilSys National ID. Validate through authorized municipal channels.'
+    };
+
+    function applyPreviewSamples(html, templateCode) {
+        let out = String(html || '').replace(/^\s*<body[^>]*>|<\/body>\s*$/gi, '');
+        if (templateCode !== 'cims.citizen-id' && !out.includes('{{photo_data_uri}}') && !out.includes('{{qr_data_uri}}')) {
+            return out;
+        }
+        for (const [token, sample] of Object.entries(previewSamples)) {
+            out = out.split(token).join(sample);
+        }
+        return out;
+    }
+
+    function openPreview(title, html, css, templateCode = '') {
         document.getElementById('viewTemplateTitle').textContent = title;
-        document.getElementById('template-preview-frame').srcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style <?= csp_style_nonce(); ?>>' + css + '</style></head><body>' + html + '</body></html>';
+        const renderedHtml = applyPreviewSamples(html, templateCode);
+        const isCitizenCard = templateCode === 'cims.citizen-id' || renderedHtml.includes('citizen-id-card-v2');
+        const previewBodyStyle = isCitizenCard
+            ? 'html,body{margin:0;padding:0;background:#f1f5f9}body{padding:20px 16px;text-align:center}.preview-stage{display:inline-block;width:85.6mm;height:54mm;text-align:left;transform:scale(1.35);transform-origin:top center;margin-bottom:19mm;box-shadow:0 8px 24px rgba(15,23,42,0.12);border-radius:2.5mm}'
+            : '';
+        const wrappedHtml = isCitizenCard ? '<div class="preview-stage">' + renderedHtml + '</div>' : renderedHtml;
+        document.getElementById('template-preview-frame').srcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>' + css + previewBodyStyle + '</style></head><body>' + wrappedHtml + '</body></html>';
         previewModal.show();
     }
 
@@ -461,7 +494,7 @@
         const row = rows.find(item => Number(item.id) === Number(button.dataset.templateId));
         if (!row) return;
         if (button.classList.contains('js-edit')) loadTemplate(row);
-        else if (button.classList.contains('js-view')) openPreview(row.template_name, row.content_html, row.content_css || '');
+        else if (button.classList.contains('js-view')) openPreview(row.template_name, row.content_html, row.content_css || '', row.template_code || '');
         else {
             document.getElementById('delete-template-form').action = '<?= base_url('template-designer/delete'); ?>/' + row.id;
             deleteModal.show();
@@ -471,7 +504,7 @@
     document.getElementById('preview-template').addEventListener('click', () => {
         if (activeMode === 'visual') syncFromVisual();
         else if (activeMode === 'rich') syncFromRich();
-        openPreview(document.getElementById('template-name').value || 'Template preview', htmlSource.value, cssSource.value);
+        openPreview(document.getElementById('template-name').value || 'Template preview', htmlSource.value, cssSource.value, code.value || '');
     });
 
     document.getElementById('template-form').addEventListener('submit', () => {

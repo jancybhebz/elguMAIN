@@ -7,6 +7,7 @@ use App\Filters\RoleFilter;
 use App\Models\Procurement\MarketScopingModel;
 use App\Models\Procurement\PpmpModel;
 use App\Models\Procurement\ProcurementSettingsModel;
+use App\Services\Procurement\PpmpExcelImportService;
 use CodeIgniter\HTTP\Files\UploadedFile;
 use Throwable;
 
@@ -343,6 +344,66 @@ class PpmpController extends BaseController
         } catch (Throwable $e) {
             $this->session->setFlashdata('notif_error', $e->getMessage());
             return redirect()->to(base_url('procurement/ppmp/' . $id));
+        }
+    }
+
+    public function importPreview()
+    {
+        try {
+            $file = $this->request->getFile('excel_file');
+            if ($file === null || ! $file->isValid()) {
+                throw new \RuntimeException('Please select a valid .xlsx, .xls, or .csv file.');
+            }
+
+            $ext = strtolower($file->getClientExtension());
+            if (! in_array($ext, ['xlsx', 'xls', 'csv'], true)) {
+                throw new \RuntimeException('Only .xlsx, .xls, and .csv files are supported.');
+            }
+
+            if ($file->getSizeByUnit('mb') > 10) {
+                throw new \RuntimeException('Import file must not exceed 10 MB.');
+            }
+
+            $tmpDir = rtrim(WRITEPATH, '/\\') . DIRECTORY_SEPARATOR . 'uploads';
+            if (! is_dir($tmpDir)) {
+                mkdir($tmpDir, 0755, true);
+            }
+
+            $tmpName = $file->getRandomName();
+            $file->move($tmpDir, $tmpName);
+            $tmpPath = $tmpDir . DIRECTORY_SEPARATOR . $tmpName;
+
+            try {
+                $sheetIndexRaw = $this->request->getPost('sheet_index');
+                $sheetIndex    = ($sheetIndexRaw !== null && $sheetIndexRaw !== '') ? (int) $sheetIndexRaw : null;
+
+                $defaults = [
+                    'fiscal_year'       => (int) ($this->request->getPost('fiscal_year') ?: date('Y')),
+                    'start_procurement' => trim((string) $this->request->getPost('default_start')),
+                    'end_procurement'   => trim((string) $this->request->getPost('default_end')),
+                    'delivery_period'   => trim((string) $this->request->getPost('default_delivery')),
+                ];
+
+                $parsed = (new PpmpExcelImportService())->parseWorkbook($tmpPath, $sheetIndex, $defaults);
+            } finally {
+                if (is_file($tmpPath)) {
+                    @unlink($tmpPath);
+                }
+            }
+
+            return $this->response->setJSON([
+                'success'    => true,
+                'data'       => $parsed,
+                'csrf_token' => csrf_token(),
+                'csrf_hash'  => csrf_hash(),
+            ]);
+        } catch (Throwable $e) {
+            return $this->response->setStatusCode(400)->setJSON([
+                'success'    => false,
+                'message'    => $e->getMessage(),
+                'csrf_token' => csrf_token(),
+                'csrf_hash'  => csrf_hash(),
+            ]);
         }
     }
 

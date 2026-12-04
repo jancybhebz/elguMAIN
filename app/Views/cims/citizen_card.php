@@ -6,10 +6,11 @@ $fullName = trim(implode(' ', array_filter([
     $citizen['suffix'] ?? '',
 ])));
 $blankGif = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+$noQrSvg = 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#f8fafc"/><rect x="3" y="3" width="58" height="58" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 3"/><text x="32" y="30" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" fill="#64748b">NO QR</text><text x="32" y="40" text-anchor="middle" font-family="Arial,sans-serif" font-size="7" fill="#94a3b8">ISSUED</text></svg>');
 $photo = ! empty($citizen['photo_id'])
     ? 'data:image/jpeg;base64,' . base64_encode($citizen['photo_id'])
     : $blankGif;
-$qrDataUri = $blankGif;
+$qrDataUri = $noQrSvg;
 $issuedDate = date('F j, Y');
 $expiryDate = 'Municipal registry credential';
 
@@ -32,7 +33,7 @@ if (is_array($credential)) {
         try {
             $qrDataUri = (new \App\Services\Cims\CimsQrService())->dataUriForCredential($credential);
         } catch (\Throwable $e) {
-            $qrDataUri = $blankGif;
+            $qrDataUri = $noQrSvg;
         }
     }
 }
