@@ -80,6 +80,12 @@ document.addEventListener('DOMContentLoaded', function () {
             }}
         ]
     });
+    $(document).on('click', '.miso-catalog-req', function () {
+        var f = $('#misoCreateTicketForm');
+        if ($(this).data('cat')) f.find('[name="category_id"]').val($(this).data('cat'));
+        if ($(this).data('prio')) f.find('[name="priority_id"]').val($(this).data('prio'));
+        if ($(this).data('subject')) f.find('[name="subject"]').val($(this).data('subject') + ': ');
+    });
 });
 </script>
 <?= $this->endSection(); ?>

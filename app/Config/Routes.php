@@ -212,6 +212,14 @@ $routes->group('waterworks', static function ($routes) {
     $routes->post('permissions', 'WaterworksController::savePermissions', ['filter' => 'waterworksPermission:permissions.manage']);
 });
 
+$routes->group('api/waterworks/v1', static function ($routes) {
+    $routes->post('auth/login', 'WaterworksApiController::login');
+    $routes->post('auth/logout', 'WaterworksApiController::logout', ['filter' => 'waterworksApiAuth']);
+    $routes->get('bootstrap', 'WaterworksApiController::bootstrap', ['filter' => 'waterworksApiAuth:billing.view']);
+    $routes->get('accounts', 'WaterworksApiController::accounts', ['filter' => 'waterworksApiAuth:billing.view']);
+    $routes->post('readings/sync', 'WaterworksApiController::syncReadings', ['filter' => 'waterworksApiAuth:billing.manage']);
+});
+
 $routes->get('fleet/verify_vehicle/(:segment)', 'FleetController::verifyVehicle/$1');
 $routes->get('fleet/verify_trip/(:segment)', 'FleetController::verifyTrip/$1');
 $routes->get('fleet/verify_fuel/(:segment)', 'FleetController::verifyFuel/$1');
@@ -645,9 +653,13 @@ $routes->group('miso', static function ($routes) {
     // Operational Pages
     $routes->get('approvals', 'Miso\OperationsController::approvals', ['filter' => 'misoPermission:miso.approval.review']);
     $routes->get('assets', 'Miso\OperationsController::assets', ['filter' => 'misoPermission:miso.asset.manage,miso.parts.manage']);
+    $routes->get('assets/(:num)', 'Miso\OperationsController::assetShow/$1', ['filter' => 'misoPermission:miso.asset.manage,miso.ticket.view_all']);
+    $routes->get('assets/(:num)/qr', 'Miso\OperationsController::assetQr/$1', ['filter' => 'misoPermission:miso.asset.manage,miso.ticket.view_all']);
+    $routes->post('api/assets/(:num)/components', 'Miso\OperationsController::apiAddComponent/$1', ['filter' => 'misoPermission:miso.asset.manage']);
     $routes->get('maintenance', 'Miso\OperationsController::maintenance', ['filter' => 'misoPermission:miso.maintenance.manage,miso.network.manage']);
     $routes->get('reports', 'Miso\OperationsController::reports', ['filter' => 'misoPermission:miso.reports.view_all']);
     $routes->get('reports/export', 'Miso\OperationsController::exportXlsx', ['filter' => 'misoPermission:miso.reports.view_all']);
+    $routes->get('reports/pdf', 'Miso\OperationsController::exportPdfReport', ['filter' => 'misoPermission:miso.reports.view_all']);
     $routes->get('knowledge', 'Miso\PortalController::knowledge', ['filter' => 'misoPermission:miso.portal.view,miso.dashboard.view']);
     $routes->post('knowledge/save', 'Miso\PortalController::saveArticle', ['filter' => 'misoPermission:miso.knowledge.manage']);
     $routes->get('settings', 'Miso\OperationsController::settings', ['filter' => 'misoPermission:miso.settings.manage']);
@@ -658,6 +670,10 @@ $routes->group('miso', static function ($routes) {
         $routes->get('tickets', 'Miso\TicketController::apiList', ['filter' => 'misoPermission:miso.ticket.view_all,miso.ticket.view_office,miso.ticket.view_own']);
         $routes->post('tickets', 'Miso\TicketController::apiCreate', ['filter' => 'misoPermission:miso.ticket.create']);
         $routes->get('tickets/(:num)', 'Miso\TicketController::apiShow/$1', ['filter' => 'misoPermission:miso.ticket.view_all,miso.ticket.view_office,miso.ticket.view_own']);
+        $routes->patch('tickets/(:num)', 'Miso\TicketController::apiUpdate/$1', ['filter' => 'misoPermission:miso.ticket.edit']);
+        $routes->post('tickets/(:num)/update', 'Miso\TicketController::apiUpdate/$1', ['filter' => 'misoPermission:miso.ticket.edit']);
+        $routes->post('tickets/(:num)/priority', 'Miso\TicketController::apiPriority/$1', ['filter' => 'misoPermission:miso.ticket.change_priority']);
+        $routes->post('tickets/(:num)/escalate', 'Miso\TicketController::apiEscalate/$1', ['filter' => 'misoPermission:miso.ticket.escalate,miso.ticket.resolve']);
         $routes->post('tickets/(:num)/assign', 'Miso\TicketController::apiAssign/$1', ['filter' => 'misoPermission:miso.ticket.assign']);
         $routes->post('tickets/(:num)/status', 'Miso\TicketController::apiStatus/$1', ['filter' => 'misoPermission:miso.ticket.edit,miso.ticket.resolve,miso.ticket.close,miso.ticket.cancel']);
         $routes->post('tickets/(:num)/diagnosis', 'Miso\TicketController::apiDiagnosis/$1', ['filter' => 'misoPermission:miso.ticket.resolve']);
@@ -675,61 +691,10 @@ $routes->group('miso', static function ($routes) {
         $routes->post('maintenance-plans', 'Miso\OperationsController::apiCreateMaintenancePlan', ['filter' => 'misoPermission:miso.maintenance.manage']);
         $routes->post('work-orders/(:num)/complete', 'Miso\OperationsController::apiCompleteWorkOrder/$1', ['filter' => 'misoPermission:miso.maintenance.manage']);
         $routes->post('network-incidents', 'Miso\OperationsController::apiCreateNetworkIncident', ['filter' => 'misoPermission:miso.network.manage']);
+        $routes->post('network-incidents/(:num)/resolve', 'Miso\OperationsController::apiResolveNetworkIncident/$1', ['filter' => 'misoPermission:miso.network.manage']);
         $routes->post('remote-sessions', 'Miso\OperationsController::apiCreateRemoteSession', ['filter' => 'misoPermission:miso.network.manage']);
         $routes->get('reports/performance', 'Miso\OperationsController::apiPerformance', ['filter' => 'misoPermission:miso.reports.view_all']);
     });
-});
-
-$routes->get('auth/entra/login', 'Miso\PortalController::entraLogin');
-$routes->get('auth/entra/callback', 'Miso\PortalController::entraCallback');
-
-$routes->group('miso', static function ($routes) {
-    $routes->get('track/(:alphanum)', 'Miso\PortalController::trackPublic/$1');
-
-    $routes->get('dashboard', 'Miso\DashboardController::index', ['filter' => 'misoPermission:miso.dashboard.view']);
-    $routes->get('my-dashboard', 'Miso\DashboardController::myDashboard', ['filter' => 'misoPermission:miso.portal.view,miso.ticket.view_own']);
-
-    $routes->get('tickets', 'Miso\TicketController::index', ['filter' => 'misoPermission:miso.ticket.view_own,miso.ticket.view_office,miso.ticket.view_all']);
-    $routes->get('tickets/(:num)', 'Miso\TicketController::show/$1', ['filter' => 'misoPermission:miso.ticket.view_own,miso.ticket.view_office,miso.ticket.view_all']);
-    $routes->get('tickets/(:num)/print', 'Miso\TicketController::printSlip/$1', ['filter' => 'misoPermission:miso.ticket.view_own,miso.ticket.view_office,miso.ticket.view_all']);
-    $routes->get('attachments/(:num)/download', 'Miso\TicketController::downloadAttachment/$1', ['filter' => 'misoPermission:miso.ticket.view_own,miso.ticket.view_office,miso.ticket.view_all']);
-
-    $routes->get('api/tickets', 'Miso\TicketController::apiList', ['filter' => 'misoPermission:miso.ticket.view_own,miso.ticket.view_office,miso.ticket.view_all']);
-    $routes->post('api/tickets', 'Miso\TicketController::apiCreate', ['filter' => 'misoPermission:miso.ticket.create']);
-    $routes->get('api/tickets/(:num)', 'Miso\TicketController::apiShow/$1', ['filter' => 'misoPermission:miso.ticket.view_own,miso.ticket.view_office,miso.ticket.view_all']);
-    $routes->post('api/tickets/(:num)/assign', 'Miso\TicketController::apiAssign/$1', ['filter' => 'misoPermission:miso.ticket.assign']);
-    $routes->post('api/tickets/(:num)/status', 'Miso\TicketController::apiStatus/$1', ['filter' => 'misoPermission:miso.ticket.resolve,miso.ticket.edit,miso.ticket.close,miso.ticket.cancel']);
-    $routes->post('api/tickets/(:num)/diagnosis', 'Miso\TicketController::apiDiagnosis/$1', ['filter' => 'misoPermission:miso.ticket.resolve']);
-    $routes->post('api/tickets/(:num)/resolve', 'Miso\TicketController::apiResolve/$1', ['filter' => 'misoPermission:miso.ticket.resolve']);
-    $routes->post('api/tickets/(:num)/acknowledge', 'Miso\TicketController::apiAcknowledge/$1', ['filter' => 'misoPermission:miso.ticket.acknowledge,miso.ticket.close']);
-    $routes->post('api/tickets/(:num)/reopen', 'Miso\TicketController::apiReopen/$1', ['filter' => 'misoPermission:miso.ticket.reopen']);
-    $routes->post('api/tickets/(:num)/comments', 'Miso\TicketController::apiComment/$1', ['filter' => 'misoPermission:miso.ticket.view_own,miso.ticket.view_office,miso.ticket.view_all']);
-    $routes->post('api/tickets/(:num)/attachments', 'Miso\TicketController::apiAttachment/$1', ['filter' => 'misoPermission:miso.ticket.create,miso.ticket.edit,miso.ticket.resolve']);
-    $routes->post('api/tickets/(:num)/approvals', 'Miso\TicketController::apiRequestApproval/$1', ['filter' => 'misoPermission:miso.ticket.resolve,miso.parts.manage']);
-
-    $routes->get('approvals', 'Miso\OperationsController::approvals', ['filter' => 'misoPermission:miso.approval.review']);
-    $routes->post('api/approvals/(:num)/decision', 'Miso\OperationsController::apiApprovalDecision/$1', ['filter' => 'misoPermission:miso.approval.review']);
-
-    $routes->get('assets', 'Miso\OperationsController::assets', ['filter' => 'misoPermission:miso.asset.manage,miso.parts.manage']);
-    $routes->get('api/assets', 'Miso\OperationsController::apiAssets', ['filter' => 'misoPermission:miso.asset.manage,miso.ticket.view_all']);
-    $routes->post('api/tickets/(:num)/parts', 'Miso\OperationsController::apiIssuePart/$1', ['filter' => 'misoPermission:miso.parts.manage']);
-    $routes->post('api/tickets/(:num)/costs', 'Miso\OperationsController::apiRecordCost/$1', ['filter' => 'misoPermission:miso.parts.manage,miso.ticket.resolve']);
-
-    $routes->get('maintenance', 'Miso\OperationsController::maintenance', ['filter' => 'misoPermission:miso.maintenance.manage,miso.network.manage']);
-    $routes->post('api/maintenance-plans', 'Miso\OperationsController::apiCreateMaintenancePlan', ['filter' => 'misoPermission:miso.maintenance.manage']);
-    $routes->post('api/work-orders/(:num)/complete', 'Miso\OperationsController::apiCompleteWorkOrder/$1', ['filter' => 'misoPermission:miso.maintenance.manage']);
-    $routes->post('api/network-incidents', 'Miso\OperationsController::apiCreateNetworkIncident', ['filter' => 'misoPermission:miso.network.manage']);
-    $routes->post('api/remote-sessions', 'Miso\OperationsController::apiCreateRemoteSession', ['filter' => 'misoPermission:miso.network.manage']);
-
-    $routes->get('reports', 'Miso\OperationsController::reports', ['filter' => 'misoPermission:miso.reports.view_all']);
-    $routes->get('reports/export', 'Miso\OperationsController::exportXlsx', ['filter' => 'misoPermission:miso.reports.view_all']);
-    $routes->get('api/reports/performance', 'Miso\OperationsController::apiPerformance', ['filter' => 'misoPermission:miso.reports.view_all']);
-
-    $routes->get('knowledge', 'Miso\PortalController::knowledge', ['filter' => 'misoPermission:miso.portal.view,miso.ticket.view_own,miso.knowledge.manage']);
-    $routes->post('knowledge/save', 'Miso\PortalController::saveArticle', ['filter' => 'misoPermission:miso.knowledge.manage']);
-
-    $routes->get('settings', 'Miso\OperationsController::settings', ['filter' => 'misoPermission:miso.settings.manage,miso.sla.manage,miso.audit.view']);
-    $routes->post('settings/save', 'Miso\OperationsController::saveSettings', ['filter' => 'misoPermission:miso.settings.manage']);
 });
 
 $routes->get('(:segment)', 'MenuPage::index/$1');

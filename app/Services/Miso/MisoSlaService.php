@@ -205,7 +205,78 @@ class MisoSlaService
             $this->db->table('miso_sla_instances')->where('id', $instanceId)->update(['last_evaluated_at' => $now]);
         }
 
+        // Prolonged breach (150%+) check on already-breached open tickets
+        $prolongedRows = $this->db->table('miso_sla_instances si')
+            ->select('si.*, t.ticket_number, t.subject, t.escalation_status, t.submitted_at')
+            ->join('miso_tickets t', 't.id = si.ticket_id')
+            ->whereIn('t.status', ['submitted', 'under_review', 'assigned', 'in_progress', 'pending_approval', 'reopened'])
+            ->where('si.paused_at', null)
+            ->where('si.breached_at IS NOT NULL', null, false)
+            ->where('t.escalation_status !=', 'prolonged')
+            ->where('t.deleted_at', null)
+            ->get()
+            ->getResultArray();
+
+        foreach ($prolongedRows as $prow) {
+            $pStart = strtotime((string) $prow['submitted_at']);
+            $pDue = strtotime((string) $prow['resolution_due_at']);
+            $pSpan = max(60, $pDue - $pStart);
+            $pPct = (max(0, $nowTs - $pStart) / $pSpan) * 100;
+            if ($pPct >= 150) {
+                $tid = (int) $prow['ticket_id'];
+                $this->db->table('miso_tickets')->where('id', $tid)->update(['escalation_status' => 'prolonged']);
+                $this->logEvent((int) $prow['id'], $tid, 'prolonged_breach', ['percent' => round($pPct, 1)]);
+                $this->triggerEscalation($tid, 'prolonged_breach', $prow);
+                $summary['prolonged'] = ($summary['prolonged'] ?? 0) + 1;
+            }
+        }
+
         return $summary;
+    }
+
+    /**
+     * Recalculate SLA deadlines when priority changes while preserving original_resolution_due_at.
+     */
+    public function recalculateForPriorityChange(int $ticketId, int $newPriorityId, ?int $categoryId, int $actorId): void
+    {
+        $instance = $this->db->table('miso_sla_instances')->where('ticket_id', $ticketId)->get()->getRowArray();
+        $ticket = $this->db->table('miso_tickets')->where('id', $ticketId)->get()->getRowArray();
+        if ($instance === null || $ticket === null) {
+            return;
+        }
+
+        $policy = null;
+        if ($categoryId) {
+            $policy = $this->db->table('miso_sla_policies')->where(['priority_id' => $newPriorityId, 'category_id' => $categoryId, 'active' => 1])->get()->getRowArray();
+        }
+        if ($policy === null) {
+            $policy = $this->db->table('miso_sla_policies')->where(['priority_id' => $newPriorityId, 'category_id' => null, 'active' => 1])->get()->getRowArray();
+        }
+        if ($policy === null) {
+            return;
+        }
+
+        $calendar = $this->getCalendar((int) $policy['calendar_id']);
+        $start = new DateTimeImmutable((string) $ticket['submitted_at'], new DateTimeZone('UTC'));
+        $newResp = $this->addBusinessMinutes($start, (int) $policy['response_minutes'], $calendar);
+        $newRes = $this->addBusinessMinutes($start, (int) $policy['resolution_minutes'], $calendar);
+        $pausedSec = ((int) $instance['total_paused_minutes']) * 60;
+        $newResTs = $newRes->getTimestamp() + $pausedSec;
+        $newResStr = gmdate('Y-m-d H:i:s', $newResTs);
+
+        $this->db->table('miso_sla_instances')->where('id', (int) $instance['id'])->update([
+            'sla_policy_id' => (int) $policy['id'],
+            'response_due_at' => $newResp->format('Y-m-d H:i:s'),
+            'resolution_due_at' => $newResStr,
+            'last_evaluated_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+
+        $slaStatus = (! empty($instance['paused_at'])) ? 'paused' : (time() > $newResTs ? 'breached' : 'on_track');
+        $this->db->table('miso_tickets')->where('id', $ticketId)->update(['sla_status' => $slaStatus]);
+        $this->logEvent((int) $instance['id'], $ticketId, 'recalculated', [
+            'new_priority_id' => $newPriorityId,
+            'new_resolution_due_at' => $newResStr,
+        ], $actorId);
     }
 
     /**

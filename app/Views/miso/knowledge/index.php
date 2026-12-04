@@ -9,10 +9,11 @@
         <?php endif; ?>
     </header>
     <?= $this->include('miso/partials/nav'); ?>
+    <div class="mb-3"><input type="search" id="misoKbSearch" class="form-control" placeholder="Search troubleshooting guides, FAQs, or tags..."></div>
 
-    <div class="row g-3">
+    <div class="row g-3" id="misoKbList">
         <?php foreach (($articles ?? []) as $a): ?>
-            <div class="col-md-6"><div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <div class="col-md-6 miso-kb-card"><div class="card border-0 shadow-sm h-100"><div class="card-body">
                 <div class="d-flex justify-content-between"><h5 class="card-title mb-1"><?= esc($a['title']); ?></h5><span class="badge bg-light text-dark"><?= esc($a['audience']); ?></span></div>
                 <div class="small text-muted mb-2"><?= esc($a['category_name'] ?? 'General'); ?></div>
                 <div><?= $a['content_html']; ?></div>
@@ -36,4 +37,14 @@
     <div class="modal-footer"><button type="submit" class="btn btn-primary">Publish</button></div>
 </form></div></div>
 <?php endif; ?>
+<?= $this->endSection(); ?>
+<?= $this->section('scripts'); ?>
+<script <?= csp_script_nonce(); ?>>
+$('#misoKbSearch').on('input', function () {
+    var q = $(this).val().toLowerCase();
+    $('.miso-kb-card').each(function () {
+        $(this).toggle($(this).text().toLowerCase().indexOf(q) !== -1);
+    });
+});
+</script>
 <?= $this->endSection(); ?>

@@ -60,6 +60,7 @@ class Filters extends BaseFilters
         'cimsPermission' => CimsPermission::class,
         'cimsEnabled' => CimsEnabled::class,
         'waterworksPermission' => WaterworksPermission::class,
+        'waterworksApiAuth' => \App\Filters\WaterworksApiAuth::class,
         'publicMarketPermission' => PublicMarketPermission::class,
         'fleetPermission' => FleetPermission::class,
         'businessPermitPermission' => BusinessPermitPermission::class,
@@ -108,9 +109,9 @@ class Filters extends BaseFilters
     public array $globals = [
         'before' => [
             'maintenanceMode',
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*']],
-            'csrf'       => ['except' => ['auth/sso/acs', 'auth/sso/sls']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*', 'api/waterworks/v1/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*', 'api/waterworks/v1/*']],
+            'csrf'       => ['except' => ['auth/sso/acs', 'auth/sso/sls', 'api/waterworks/v1/*']],
             // 'invalidchars',
         ],
         'after' => [

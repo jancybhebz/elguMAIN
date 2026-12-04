@@ -120,7 +120,15 @@
         <table>
             <tr>
                 <td style="width:28%; text-align:center;">
-                    <div class="sig-box"></div>
+                    <div class="sig-box">
+                        <?php
+                        $sigRel = (string) ($ack['requestor_signature_path'] ?? '');
+                        $sigAbs = $sigRel !== '' ? rtrim(WRITEPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $sigRel) : '';
+                        if ($sigAbs !== '' && is_file($sigAbs)) {
+                            echo '<img src="data:image/png;base64,' . base64_encode((string) file_get_contents($sigAbs)) . '" style="max-height:38px;" alt="Signature">';
+                        }
+                        ?>
+                    </div>
                     <strong><?= esc($ticket['requester_name']); ?></strong><br>
                     Requestor Signature &amp; Date
                 </td>

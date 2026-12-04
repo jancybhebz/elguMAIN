@@ -318,8 +318,92 @@ class MisoTicketService
             ->get()
             ->getResultArray();
         $ticket['costs'] = $this->db->table('miso_ticket_costs')->where('ticket_id', $ticketId)->orderBy('created_at', 'DESC')->get()->getResultArray();
+        $ticket['sla_events'] = $this->db->table('miso_sla_events')->where('ticket_id', $ticketId)->orderBy('created_at', 'DESC')->get()->getResultArray();
+        $ticket['escalations'] = $this->db->table('miso_escalation_events')->where('ticket_id', $ticketId)->orderBy('created_at', 'DESC')->get()->getResultArray();
 
         return $ticket;
+    }
+
+    public function updateTicket(int $ticketId, array $input, int $actorId, ?string $ip = null): array
+    {
+        $ticket = $this->findTicketRow($ticketId);
+        if ($ticket === null) {
+            throw new InvalidArgumentException('Ticket not found.');
+        }
+
+        $update = ['updated_by' => $actorId > 0 ? $actorId : null, 'updated_at' => gmdate('Y-m-d H:i:s')];
+        if (isset($input['subject']) && trim((string) $input['subject']) !== '') {
+            $update['subject'] = mb_substr(trim((string) $input['subject']), 0, 255);
+        }
+        if (isset($input['description']) && trim((string) $input['description']) !== '') {
+            $update['description'] = trim((string) $input['description']);
+        }
+        if (isset($input['service_type']) && in_array($input['service_type'], ['Maintenance', 'Repair', 'Technical Support', 'Inspection'], true)) {
+            $update['service_type'] = $input['service_type'];
+        }
+        if (array_key_exists('category_id', $input)) {
+            $update['category_id'] = ! empty($input['category_id']) ? (int) $input['category_id'] : null;
+        }
+        if (array_key_exists('equipment_id', $input)) {
+            $update['equipment_id'] = ! empty($input['equipment_id']) ? (int) $input['equipment_id'] : null;
+        }
+        if (array_key_exists('location', $input)) {
+            $update['location'] = $this->nullStr($input['location'], 255);
+        }
+
+        $this->db->table('miso_tickets')->where('id', $ticketId)->update($update);
+        $this->audit->log($actorId, 'ticket.updated', 'miso_ticket', $ticketId, ['subject' => $ticket['subject'], 'category_id' => $ticket['category_id']], $update, $ip);
+
+        return $this->findTicketRow($ticketId);
+    }
+
+    public function changePriority(int $ticketId, int $priorityId, string $reason, int $actorId, ?string $ip = null): array
+    {
+        $ticket = $this->findTicketRow($ticketId);
+        if ($ticket === null) {
+            throw new InvalidArgumentException('Ticket not found.');
+        }
+        $prio = $this->db->table('miso_priorities')->where('id', $priorityId)->get()->getRowArray();
+        if ($prio === null) {
+            throw new InvalidArgumentException('Invalid priority selected.');
+        }
+
+        $this->db->transException(true)->transStart();
+        $this->db->table('miso_tickets')->where('id', $ticketId)->update([
+            'priority_id' => $priorityId,
+            'updated_by' => $actorId > 0 ? $actorId : null,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+        $this->sla->recalculateForPriorityChange($ticketId, $priorityId, $ticket['category_id'] ? (int) $ticket['category_id'] : null, $actorId);
+        $this->audit->log($actorId, 'ticket.priority_changed', 'miso_ticket', $ticketId, ['priority_id' => $ticket['priority_id']], ['priority_id' => $priorityId, 'reason' => $reason], $ip);
+        $this->db->transComplete();
+
+        return $this->findTicketRow($ticketId);
+    }
+
+    public function escalateTicket(int $ticketId, string $reason, int $actorId, ?string $ip = null): array
+    {
+        $ticket = $this->findTicketRow($ticketId);
+        if ($ticket === null) {
+            throw new InvalidArgumentException('Ticket not found.');
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->table('miso_tickets')->where('id', $ticketId)->update([
+            'escalation_status' => 'escalated',
+            'updated_by' => $actorId > 0 ? $actorId : null,
+            'updated_at' => $now,
+        ]);
+        $this->db->table('miso_escalation_events')->insert([
+            'ticket_id' => $ticketId,
+            'rule_id' => null,
+            'escalation_level' => 1,
+            'notified_user_id' => null,
+            'notes' => trim($reason) !== '' ? $reason : 'Manual escalation',
+            'created_at' => $now,
+        ]);
+        $this->audit->log($actorId, 'ticket.escalated', 'miso_ticket', $ticketId, ['escalation_status' => $ticket['escalation_status']], ['escalation_status' => 'escalated', 'reason' => $reason], $ip);
+
+        return $this->findTicketRow($ticketId);
     }
 
     public function assignTechnician(int $ticketId, int $technicianId, int $actorId, string $notes = '', ?string $ip = null): array
@@ -552,12 +636,28 @@ class MisoTicketService
 
         $this->db->transException(true)->transStart();
 
+        $sigPath = null;
+        if (! empty($input['requestor_signature_data']) && str_starts_with((string) $input['requestor_signature_data'], 'data:image/png;base64,')) {
+            $raw = base64_decode(substr((string) $input['requestor_signature_data'], 22), true);
+            if ($raw !== false && strlen($raw) > 100 && strlen($raw) < 512000) {
+                $sigDir = rtrim(WRITEPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'miso-signatures';
+                if (! is_dir($sigDir)) {
+                    @mkdir($sigDir, 0750, true);
+                }
+                $sigFile = 'ack_' . $ticketId . '_' . bin2hex(random_bytes(6)) . '.png';
+                if (file_put_contents($sigDir . DIRECTORY_SEPARATOR . $sigFile, $raw) !== false) {
+                    $sigPath = 'miso-signatures/' . $sigFile;
+                }
+            }
+        }
+
         $this->db->table('miso_ticket_acknowledgments')->insert([
             'ticket_id' => $ticketId,
             'acknowledged_by' => $actorId > 0 ? $actorId : null,
             'acknowledger_name' => (string) ($u['fullname'] ?? $ticket['requester_name']),
             'decision' => $decision,
             'remarks' => $this->nullStr($input['remarks'] ?? null),
+            'requestor_signature_path' => $sigPath,
             'acknowledged_at' => $now,
         ]);
 

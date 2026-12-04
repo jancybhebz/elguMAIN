@@ -6,6 +6,7 @@ use App\Services\Miso\MisoApprovalService;
 use App\Services\Miso\MisoAuditService;
 use App\Services\Miso\MisoInventoryService;
 use App\Services\Miso\MisoMaintenanceService;
+use App\Services\Miso\MisoQrService;
 use App\Services\Miso\MisoReportService;
 use App\Services\Miso\MisoTicketService;
 use DomainException;
@@ -50,6 +51,41 @@ class OperationsController extends BaseMisoController
     public function apiAssets()
     {
         return $this->jsonSuccess((new MisoInventoryService())->listEquipment());
+    }
+
+    public function assetShow(int $id)
+    {
+        $eq = (new MisoInventoryService())->getEquipmentDetail($id);
+        if ($eq === null) {
+            return $this->response->setStatusCode(404)->setBody('Equipment not found.');
+        }
+        return $this->renderMiso('miso/assets/show', 'Asset ' . $eq['asset_code'], [
+            'equipment' => $eq,
+            'qrDataUri' => (new MisoQrService())->buildQrDataUri(base_url('miso/assets/' . $id), 130),
+        ]);
+    }
+
+    public function assetQr(int $id)
+    {
+        $uri = (new MisoQrService())->buildQrDataUri(base_url('miso/assets/' . $id), 220);
+        if ($uri === '' || ! str_contains($uri, 'base64,')) {
+            return $this->response->setStatusCode(500)->setBody('Unable to render QR.');
+        }
+        $png = base64_decode(explode('base64,', $uri, 2)[1]);
+        return $this->response->setHeader('Content-Type', 'image/png')->setBody($png);
+    }
+
+    public function apiAddComponent(int $id)
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            $row = (new MisoInventoryService())->addComponent($id, $payload, $this->actorId());
+            return $this->jsonSuccess($row, 'Component recorded.', 201);
+        } catch (InvalidArgumentException $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 500);
+        }
     }
 
     public function apiIssuePart(int $ticketId)
@@ -131,6 +167,21 @@ class OperationsController extends BaseMisoController
         }
     }
 
+    public function apiResolveNetworkIncident(int $id)
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            db_connect()->table('miso_network_incidents')->where('id', $id)->update([
+                'status' => 'resolved',
+                'resolved_at' => gmdate('Y-m-d H:i:s'),
+                'root_cause' => trim((string) ($payload['root_cause'] ?? '')) ?: null,
+            ]);
+            return $this->jsonSuccess([], 'Network incident marked resolved.');
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        }
+    }
+
     public function apiCreateRemoteSession()
     {
         try {
@@ -163,6 +214,27 @@ class OperationsController extends BaseMisoController
             ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             ->setHeader('Content-Disposition', 'attachment; filename="miso-tickets-' . gmdate('Ymd') . '.xlsx"')
             ->setBody($bytes);
+    }
+
+    public function exportPdfReport()
+    {
+        $reports = new MisoReportService();
+        $html = view('miso/pdf/management_report', [
+            'summary' => (new MisoTicketService())->adminDashboard(),
+            'performance' => $reports->performanceSummary(),
+        ]);
+        $options = new \Dompdf\Options();
+        $options->set('isRemoteEnabled', false);
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('defaultFont', 'DejaVu Sans');
+        $dompdf = new \Dompdf\Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+        return $this->response
+            ->setHeader('Content-Type', 'application/pdf')
+            ->setHeader('Content-Disposition', 'inline; filename="miso-management-report-' . gmdate('Ymd') . '.pdf"')
+            ->setBody($dompdf->output());
     }
 
     public function settings()

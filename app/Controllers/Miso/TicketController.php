@@ -56,6 +56,49 @@ class TicketController extends BaseMisoController
         return $this->jsonSuccess($ticket);
     }
 
+    public function apiUpdate(int $id)
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            $ticket = $this->tickets->updateTicket($id, $payload, $this->actorId(), $this->request->getIPAddress());
+            return $this->jsonSuccess($ticket, 'Ticket updated.');
+        } catch (InvalidArgumentException $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 500);
+        }
+    }
+
+    public function apiPriority(int $id)
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            $prioId = (int) ($payload['priority_id'] ?? 0);
+            if ($prioId < 1) {
+                return $this->jsonError('Valid priority_id is required.', 422);
+            }
+            $ticket = $this->tickets->changePriority($id, $prioId, (string) ($payload['reason'] ?? ''), $this->actorId(), $this->request->getIPAddress());
+            return $this->jsonSuccess($ticket, 'Priority updated and SLA recalculated.');
+        } catch (InvalidArgumentException $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 500);
+        }
+    }
+
+    public function apiEscalate(int $id)
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            $ticket = $this->tickets->escalateTicket($id, (string) ($payload['reason'] ?? ''), $this->actorId(), $this->request->getIPAddress());
+            return $this->jsonSuccess($ticket, 'Ticket escalated to MISO Supervisor.');
+        } catch (InvalidArgumentException $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 500);
+        }
+    }
+
     public function apiCreate()
     {
         try {

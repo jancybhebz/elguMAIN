@@ -61,6 +61,14 @@
                 </a>
             <?php endif; ?>
 
+            <?php if (! empty($entraOidcEnabled)) : ?>
+                <div class="mt-2">
+                    <a class="btn btn-outline-primary auth-sso w-100" href="<?= base_url('auth/entra/login'); ?>">
+                        <span>Sign in with Microsoft 365 (Entra ID)</span>
+                    </a>
+                </div>
+            <?php endif; ?>
+
             <?php if (filter_var(env('CIMS_PUBLIC_PORTAL_ENABLED', false), FILTER_VALIDATE_BOOLEAN)) : ?>
                 <p class="auth-registration">Need a citizen account? <a href="<?= base_url('citizen-portal/register'); ?>">Create one</a></p>
             <?php endif; ?>

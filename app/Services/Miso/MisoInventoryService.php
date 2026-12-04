@@ -189,4 +189,26 @@ class MisoInventoryService
         }
         return $this->db->table('ims_supplies')->where('status', 'active')->orderBy('item_name', 'ASC')->get()->getResultArray();
     }
+
+    public function addComponent(int $equipmentId, array $input, int $actorId): array
+    {
+        $name = trim((string) ($input['component_name'] ?? ''));
+        if ($name === '') {
+            throw new InvalidArgumentException('Component name is required.');
+        }
+        $record = [
+            'equipment_id' => $equipmentId,
+            'ticket_id' => ! empty($input['ticket_id']) ? (int) $input['ticket_id'] : null,
+            'component_name' => mb_substr($name, 0, 160),
+            'serial_number' => trim((string) ($input['serial_number'] ?? '')) ?: null,
+            'action_type' => in_array($input['action_type'] ?? 'installed', ['installed', 'replaced', 'removed'], true) ? $input['action_type'] : 'installed',
+            'cost' => (float) ($input['cost'] ?? 0),
+            'installed_at' => gmdate('Y-m-d H:i:s'),
+            'notes' => trim((string) ($input['notes'] ?? '')) ?: null,
+            'created_by' => $actorId > 0 ? $actorId : null,
+        ];
+        $this->db->table('miso_asset_components')->insert($record);
+        $record['id'] = (int) $this->db->insertID();
+        return $record;
+    }
 }

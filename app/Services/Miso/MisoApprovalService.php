@@ -101,6 +101,54 @@ class MisoApprovalService
             'updated_at' => $now,
         ]);
 
+        // Auto-issue reserved spare parts when a parts_issuance approval is approved
+        if ($decision === 'approved' && $req['request_type'] === 'parts_issuance') {
+            $reserved = $this->db->table('miso_parts_reservations')
+                ->where(['approval_request_id' => $approvalId, 'status' => 'reserved'])
+                ->get()
+                ->getResultArray();
+            foreach ($reserved as $res) {
+                $supply = $this->db->query(
+                    'SELECT id, item_code, item_name, current_stock, unit_cost FROM ims_supplies WHERE id = ? FOR UPDATE',
+                    [(int) $res['supply_id']]
+                )->getRowArray();
+                if ($supply === null || (int) $supply['current_stock'] < (int) $res['quantity']) {
+                    throw new DomainException('Insufficient stock to fulfill approved spare parts reservation.');
+                }
+                $newBal = ((int) $supply['current_stock']) - ((int) $res['quantity']);
+                $this->db->table('ims_supplies')->where('id', (int) $supply['id'])->update([
+                    'current_stock' => $newBal,
+                    'updated_at' => $now,
+                ]);
+                $this->db->table('ims_supply_movements')->insert([
+                    'supply_id' => (int) $supply['id'],
+                    'movement_type' => 'stock_out',
+                    'quantity' => (int) $res['quantity'],
+                    'unit_cost' => (float) $res['unit_cost'],
+                    'balance_after' => $newBal,
+                    'reference_note' => "Approved MISO Ticket #{$req['ticket_id']}",
+                    'actor_id' => $actorId > 0 ? $actorId : null,
+                    'created_at' => $now,
+                ]);
+                $this->db->table('miso_parts_reservations')->where('id', (int) $res['id'])->update([
+                    'status' => 'issued',
+                    'issued_by' => $actorId > 0 ? $actorId : null,
+                    'issued_at' => $now,
+                ]);
+                $this->db->table('miso_ticket_costs')->insert([
+                    'ticket_id' => (int) $req['ticket_id'],
+                    'cost_type' => 'material',
+                    'description' => "{$supply['item_code']} - {$supply['item_name']}",
+                    'quantity' => (int) $res['quantity'],
+                    'unit_cost' => (float) $res['unit_cost'],
+                    'total_cost' => round(((float) $res['unit_cost']) * ((int) $res['quantity']), 2),
+                    'is_estimated' => 0,
+                    'recorded_by' => $actorId > 0 ? $actorId : null,
+                    'created_at' => $now,
+                ]);
+            }
+        }
+
         $this->audit->log($actorId, 'approval.' . $decision, 'miso_approval_request', $approvalId, ['status' => 'pending'], ['status' => $decision, 'remarks' => $remarks], $ip);
         $this->db->transComplete();
 

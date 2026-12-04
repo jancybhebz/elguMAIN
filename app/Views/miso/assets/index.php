@@ -11,7 +11,7 @@
         <div class="col-lg-7"><div class="card border-0 shadow-sm"><div class="card-header bg-transparent fw-semibold">Registered IT Equipment (IMS)</div><div class="card-body">
             <table class="table table-sm data-table"><thead><tr><th>Asset Code</th><th>Name</th><th>Category</th><th>Office</th><th>Status</th></tr></thead><tbody>
             <?php foreach (($equipment ?? []) as $e): ?>
-                <tr><td><?= esc($e['asset_code']); ?></td><td><?= esc($e['equipment_name']); ?></td><td><?= esc($e['category']); ?></td><td><?= esc($e['office_name'] ?? '—'); ?></td><td><span class="badge bg-secondary"><?= esc($e['status']); ?></span></td></tr>
+                <tr><td><a href="<?= base_url('miso/assets/' . (int) $e['id']); ?>"><?= esc($e['asset_code']); ?></a></td><td><?= esc($e['equipment_name']); ?></td><td><?= esc($e['category']); ?></td><td><?= esc($e['office_name'] ?? '—'); ?></td><td><span class="badge bg-secondary"><?= esc($e['status']); ?></span></td></tr>
             <?php endforeach; ?>
             </tbody></table>
         </div></div></div>

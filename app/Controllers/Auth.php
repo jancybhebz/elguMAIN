@@ -15,9 +15,10 @@ class Auth extends BaseController
             $ssoSettings = $ssoService->get();
 
             return view('pages/commons/login', array_merge($this->data, [
-                'title'          => 'Sign in',
-                'ssoEnabled'     => $ssoService->isEnabled(),
-                'ssoButtonLabel' => $ssoSettings['button_label'] ?? 'Sign in with Microsoft',
+                'title'            => 'Sign in',
+                'ssoEnabled'       => $ssoService->isEnabled(),
+                'ssoButtonLabel'   => $ssoSettings['button_label'] ?? 'Sign in with Microsoft',
+                'entraOidcEnabled' => (new \App\Services\Miso\EntraOidcService())->isEnabled(),
             ]));
         }
 

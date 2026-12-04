@@ -14,6 +14,14 @@
             <?php if (in_array('miso.ticket.assign', $perms, true)): ?>
                 <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#misoAssignModal">Assign Technician</button>
             <?php endif; ?>
+            <?php if (in_array('miso.ticket.change_priority', $perms, true)): ?>
+                <button class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#misoPriorityModal">Priority</button>
+            <?php endif; ?>
+            <?php if (in_array('miso.ticket.resolve', $perms, true) || in_array('miso.ticket.edit', $perms, true)): ?>
+                <button class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#misoStatusModal">Status / Hold</button>
+                <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#misoEscalateModal">Escalate</button>
+                <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#misoReqApprovalModal">Request Approval</button>
+            <?php endif; ?>
             <?php if (in_array('miso.ticket.resolve', $perms, true)): ?>
                 <button class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#misoDiagnosisModal">Add Diagnosis</button>
                 <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#misoResolveModal">Resolve Ticket</button>
@@ -50,6 +58,7 @@
         <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabOverview" type="button">Overview</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTech" type="button">Technical Assessment</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabParts" type="button">Parts &amp; Costs</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSla" type="button">SLA &amp; Approvals</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTimeline" type="button">Timeline &amp; Comments</button></li>
     </ul>
 
@@ -102,6 +111,23 @@
                 <?php endif; ?>
                 <h6>Parts Issued / Reserved</h6>
                 <ul><?php foreach (($t['parts'] ?? []) as $p): ?><li><?= esc($p['item_code'] . ' - ' . $p['item_name']); ?> x<?= (int) $p['quantity']; ?> (<?= esc($p['status']); ?>)</li><?php endforeach; ?></ul>
+                <hr>
+                <h6>Recorded Repair Costs</h6>
+                <table class="table table-sm"><thead><tr><th>Type</th><th>Description</th><th>Qty</th><th>Total</th></tr></thead><tbody>
+                <?php foreach (($t['costs'] ?? []) as $c): ?>
+                    <tr><td><?= esc($c['cost_type']); ?></td><td><?= esc($c['description']); ?></td><td><?= esc($c['quantity']); ?></td><td>PHP <?= number_format((float) $c['total_cost'], 2); ?></td></tr>
+                <?php endforeach; ?>
+                </tbody></table>
+            </div></div>
+        </div>
+
+        <div class="tab-pane fade" id="tabSla">
+            <div class="card border-0 shadow-sm"><div class="card-body">
+                <p><strong>Response Due:</strong> <?= esc($t['response_due_at'] ?? '—'); ?> | <strong>Resolution Due:</strong> <?= esc($t['resolution_due_at'] ?? '—'); ?> | <strong>Original Due:</strong> <?= esc($t['original_resolution_due_at'] ?? '—'); ?> | <strong>Paused:</strong> <?= (int) ($t['total_paused_minutes'] ?? 0); ?> min</p>
+                <h6>Approvals</h6>
+                <ul><?php foreach (($t['approvals'] ?? []) as $ap): ?><li><?= esc($ap['title']); ?> (<?= esc($ap['request_type']); ?>) — <strong><?= esc($ap['status']); ?></strong> (PHP <?= number_format((float) $ap['estimated_amount'], 2); ?>)</li><?php endforeach; ?></ul>
+                <h6>SLA Events</h6>
+                <ul><?php foreach (($t['sla_events'] ?? []) as $se): ?><li><?= esc($se['created_at']); ?> — <?= esc($se['event_type']); ?></li><?php endforeach; ?></ul>
             </div></div>
         </div>
 
@@ -160,15 +186,62 @@
     <div class="modal-footer"><button type="submit" class="btn btn-success">Mark Resolved</button></div>
 </form></div></div>
 
-<!-- Acknowledge Modal -->
+<!-- Acknowledge Modal with Signature Pad -->
 <div class="modal fade" id="misoAckModal" tabindex="-1"><div class="modal-dialog"><form id="misoAckForm" class="modal-content">
     <div class="modal-header"><h5 class="modal-title">Acknowledge &amp; Rate Service</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
         <select name="decision" class="form-select mb-2"><option value="accepted">Accept &amp; Close</option><option value="disputed">Dispute &amp; Reopen</option></select>
         <select name="overall_rating" class="form-select mb-2"><option value="5">5 - Excellent</option><option value="4">4 - Good</option><option value="3">3 - Satisfactory</option><option value="2">2 - Fair</option><option value="1">1 - Poor</option></select>
-        <textarea name="remarks" class="form-control" rows="2" placeholder="Remarks"></textarea>
+        <textarea name="remarks" class="form-control mb-2" rows="2" placeholder="Remarks"></textarea>
+        <label class="form-label small">Requestor Signature (Optional)</label>
+        <canvas id="misoSigPad" width="440" height="110" class="border rounded w-100 bg-white"></canvas>
+        <input type="hidden" name="requestor_signature_data" id="misoSigInput">
+        <button type="button" class="btn btn-sm btn-link px-0" id="misoSigClear">Clear Signature</button>
     </div>
     <div class="modal-footer"><button type="submit" class="btn btn-primary">Submit</button></div>
+</form></div></div>
+
+<!-- Status / Hold Modal -->
+<div class="modal fade" id="misoStatusModal" tabindex="-1"><div class="modal-dialog"><form id="misoStatusForm" class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Update Ticket Status</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <select name="status" class="form-select mb-2">
+            <option value="under_review">Under Review</option><option value="in_progress">In Progress</option>
+            <option value="on_hold">On Hold (Pauses SLA)</option><option value="awaiting_parts">Awaiting Parts (Pauses SLA)</option>
+            <option value="cancelled">Cancelled</option>
+        </select>
+        <textarea name="reason" class="form-control" rows="2" placeholder="Reason / remarks"></textarea>
+    </div>
+    <div class="modal-footer"><button type="submit" class="btn btn-primary">Update Status</button></div>
+</form></div></div>
+
+<!-- Priority Modal -->
+<div class="modal fade" id="misoPriorityModal" tabindex="-1"><div class="modal-dialog"><form id="misoPriorityForm" class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Change Priority</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <select name="priority_id" class="form-select mb-2"><?php foreach (($lk['priorities'] ?? []) as $p): ?><option value="<?= (int) $p['id']; ?>"><?= esc($p['name']); ?></option><?php endforeach; ?></select>
+        <input type="text" name="reason" class="form-control" placeholder="Reason for priority change">
+    </div>
+    <div class="modal-footer"><button type="submit" class="btn btn-warning">Update Priority</button></div>
+</form></div></div>
+
+<!-- Escalate Modal -->
+<div class="modal fade" id="misoEscalateModal" tabindex="-1"><div class="modal-dialog"><form id="misoEscalateForm" class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Escalate Ticket</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><textarea name="reason" class="form-control" rows="2" placeholder="Escalation reason" required></textarea></div>
+    <div class="modal-footer"><button type="submit" class="btn btn-danger">Escalate</button></div>
+</form></div></div>
+
+<!-- Request Approval Modal -->
+<div class="modal fade" id="misoReqApprovalModal" tabindex="-1"><div class="modal-dialog"><form id="misoReqApprovalForm" class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Request Supervisory Approval</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <select name="request_type" class="form-select mb-2"><option value="major_repair">Major Repair</option><option value="replacement">Equipment Replacement</option><option value="procurement">Procurement Recommendation</option></select>
+        <input type="text" name="title" class="form-control mb-2" placeholder="Approval title" required>
+        <input type="number" step="0.01" name="estimated_amount" class="form-control mb-2" placeholder="Estimated amount (PHP)">
+        <textarea name="justification" class="form-control" rows="2" placeholder="Technical justification" required></textarea>
+    </div>
+    <div class="modal-footer"><button type="submit" class="btn btn-primary">Submit Request</button></div>
 </form></div></div>
 
 <?= $this->endSection(); ?>
@@ -183,7 +256,34 @@ $(function () {
     $('#misoAssignForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/assign', this); });
     $('#misoDiagnosisForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/diagnosis', this); });
     $('#misoResolveForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/resolve', this); });
-    $('#misoAckForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/acknowledge', this); });
+    $('#misoAckForm').on('submit', function (e) {
+        e.preventDefault();
+        var canvas = document.getElementById('misoSigPad');
+        if (canvas && window.misoSigDrawn) {
+            $('#misoSigInput').val(canvas.toDataURL('image/png'));
+        }
+        MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/acknowledge', this);
+    });
+    $('#misoStatusForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/status', this); });
+    $('#misoPriorityForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/priority', this); });
+    $('#misoEscalateForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/escalate', this); });
+    $('#misoReqApprovalForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/approvals', this); });
+    var sigCanvas = document.getElementById('misoSigPad');
+    if (sigCanvas) {
+        var ctx = sigCanvas.getContext('2d'), drawing = false;
+        window.misoSigDrawn = false;
+        $(sigCanvas).on('mousedown pointerdown', function (ev) {
+            drawing = true; window.misoSigDrawn = true;
+            var rect = sigCanvas.getBoundingClientRect();
+            ctx.beginPath(); ctx.moveTo((ev.clientX - rect.left) * (sigCanvas.width / rect.width), (ev.clientY - rect.top) * (sigCanvas.height / rect.height));
+        }).on('mousemove pointermove', function (ev) {
+            if (!drawing) return;
+            var rect = sigCanvas.getBoundingClientRect();
+            ctx.lineTo((ev.clientX - rect.left) * (sigCanvas.width / rect.width), (ev.clientY - rect.top) * (sigCanvas.height / rect.height));
+            ctx.stroke();
+        }).on('mouseup pointerup mouseleave', function () { drawing = false; });
+        $('#misoSigClear').on('click', function () { ctx.clearRect(0, 0, sigCanvas.width, sigCanvas.height); window.misoSigDrawn = false; $('#misoSigInput').val(''); });
+    }
     $('#misoCommentForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/comments', this); });
     $('#misoIssuePartForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/parts', this); });
 });
