@@ -274,7 +274,8 @@ $(function () {
         subtitleEl.textContent = '';
         const overviewTab = document.getElementById('hh-modal-overview-tab');
         if (overviewTab && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
-            bootstrap.Tab.getOrCreateInstance(overviewTab).show();
+            const tab = bootstrap.Tab.getInstance(overviewTab) || new bootstrap.Tab(overviewTab);
+            tab.show();
         }
         modal.show();
 
