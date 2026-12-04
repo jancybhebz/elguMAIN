@@ -209,7 +209,7 @@ class CimsRegistryModel
     private function householdQuery()
     {
         $members = $this->tableName('cims_household_members');
-        return $this->db->table('cims_households h')->select("h.id, h.household_no, h.reference_label, h.head_citizen_id, h.version, h.verification_status, h.status, h.updated_at, a.purok, a.street, a.barangay_id, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province, h.household_type, h.housing_tenure, h.structure_type, h.water_source, h.electricity_access, h.sanitation_facility, h.internet_access, h.cooking_fuel, h.income_bracket, h.livelihood, c.first_name AS head_first_name, c.last_name AS head_last_name, (SELECT COUNT(*) FROM {$members} hm WHERE hm.household_id = h.id AND hm.left_at IS NULL AND hm.is_primary = 1) AS member_count", false)
+        return $this->db->table('cims_households h')->select("h.id, h.household_no, h.reference_label, h.head_citizen_id, h.version, h.verification_status, h.status, h.updated_at, a.purok, a.street, a.barangay_id, b.name AS barangay, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province, h.household_type, h.housing_tenure, h.structure_type, h.water_source, h.electricity_access, h.sanitation_facility, h.internet_access, h.cooking_fuel, h.income_bracket, h.livelihood, c.first_name AS head_first_name, c.last_name AS head_last_name, (SELECT COUNT(*) FROM {$members} hm WHERE hm.household_id = h.id AND hm.left_at IS NULL AND hm.is_primary = 1) AS member_count", false)
             ->join('cims_addresses a', 'a.id = h.dwelling_address_id', 'left')
             ->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
             ->join('cims_citizens c', 'c.id = h.head_citizen_id', 'left')
