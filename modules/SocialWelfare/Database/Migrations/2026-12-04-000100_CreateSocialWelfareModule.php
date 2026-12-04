@@ -273,15 +273,6 @@ class CreateSocialWelfareModule extends Migration
 
         $menu = $this->db->table('user_menu')->where('url', 'social-welfare')->get()->getRowArray();
         if ($menu !== null) {
-            if ($this->db->tableExists('user_submenu')) {
-                $submenus = $this->db->table('user_submenu')->where('menu_id', $menu['id'])->get()->getResultArray();
-                foreach ($submenus as $sub) {
-                    if ($this->db->tableExists('user_subaccess')) {
-                        $this->db->table('user_subaccess')->where('submenu_id', $sub['id'])->delete();
-                    }
-                }
-                $this->db->table('user_submenu')->where('menu_id', $menu['id'])->delete();
-            }
             $this->db->table('user_access')->where('menu_id', $menu['id'])->delete();
             $this->db->table('user_menu')->where('id', $menu['id'])->delete();
         }
@@ -360,38 +351,11 @@ class CreateSocialWelfareModule extends Migration
                 'title' => 'Social Welfare',
                 'url' => 'social-welfare',
                 'icon' => 'heart',
-                'parent' => 1,
+                'parent' => 0,
             ]);
             $menuId = (int) $this->db->insertID();
         } else {
             $menuId = (int) $menu['id'];
-        }
-
-        $submenus = [
-            ['Dashboard', ''],
-            ['Beneficiaries', 'beneficiaries'],
-            ['Assistance Requests', 'assistance'],
-            ['Case Management', 'cases'],
-            ['Reports & Forms', 'reports'],
-            ['Signatories', 'signatories'],
-            ['Permissions', 'permissions'],
-        ];
-
-        $submenuIds = [];
-        if ($this->db->tableExists('user_submenu')) {
-            foreach ($submenus as [$title, $url]) {
-                $existingSub = $this->db->table('user_submenu')->where(['menu_id' => $menuId, 'url' => $url])->get()->getRowArray();
-                if ($existingSub === null) {
-                    $this->db->table('user_submenu')->insert([
-                        'menu_id' => $menuId,
-                        'title' => $title,
-                        'url' => $url,
-                    ]);
-                    $submenuIds[] = (int) $this->db->insertID();
-                } else {
-                    $submenuIds[] = (int) $existingSub['id'];
-                }
-            }
         }
 
         if ($this->db->table('user_role')->where('id', 1)->countAllResults() === 1) {
@@ -400,13 +364,6 @@ class CreateSocialWelfareModule extends Migration
             }
             if ($this->db->table('user_access')->where(['role_id' => 1, 'menu_id' => $menuId])->countAllResults() === 0) {
                 $this->db->table('user_access')->insert(['role_id' => 1, 'menu_id' => $menuId]);
-            }
-            if ($this->db->tableExists('user_subaccess')) {
-                foreach ($submenuIds as $subId) {
-                    if ($this->db->table('user_subaccess')->where(['role_id' => 1, 'submenu_id' => $subId])->countAllResults() === 0) {
-                        $this->db->table('user_subaccess')->insert(['role_id' => 1, 'submenu_id' => $subId]);
-                    }
-                }
             }
         }
     }
