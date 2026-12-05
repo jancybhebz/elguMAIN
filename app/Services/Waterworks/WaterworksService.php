@@ -847,7 +847,7 @@ class WaterworksService
         $surchargeRow = $this->db->table('waterworks_surcharges')->orderBy('id', 'DESC')->get()->getRowArray();
         $barangays = $this->db->table('cims_barangays')
             ->select('id, name')
-            ->where('is_active', 1)
+            ->where('active', 1)
             ->orderBy('name')
             ->get()->getResultArray();
         $areas = $this->db->table('waterworks_areas')

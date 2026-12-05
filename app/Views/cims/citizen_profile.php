@@ -24,6 +24,9 @@ $canSeeClassificationsTab = $canViewClassifications || $canClassify;
                             <span class="citizen-profile__cid"><?= esc($citizen['cid']); ?></span>
                             <span class="badge text-bg-light border"><?= esc(ucfirst($citizen['verification_status'])); ?></span>
                             <span class="badge text-bg-light border"><?= esc(ucfirst($citizen['record_status'])); ?></span>
+                            <?php if (($citizen['record_source'] ?? '') === 'cbms') : ?>
+                                <span class="badge text-bg-info">CBMS</span>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -74,7 +77,7 @@ $canSeeClassificationsTab = $canViewClassifications || $canClassify;
                             <section class="citizen-profile__section">
                                 <h2 class="h5">Personal information</h2>
                                 <dl class="row mb-0 citizen-profile__details">
-                                    <?php foreach (['Birth date'=>'birth_date','Sex'=>'sex','Civil status'=>'civil_status','Nationality'=>'nationality','Residency'=>'residency_status','Occupation'=>'occupation','Education'=>'educational_attainment'] as $label => $key) : ?>
+                                    <?php foreach (['Birth date'=>'birth_date','Sex'=>'sex','Civil status'=>'civil_status','Nationality'=>'nationality','Residency'=>'residency_status','Record source'=>'record_source','Occupation'=>'occupation','Education'=>'educational_attainment'] as $label => $key) : ?>
                                         <dt class="col-sm-4 text-secondary fw-normal"><?= esc($label); ?></dt><dd class="col-sm-8"><?= esc($citizen[$key] ?: '—'); ?></dd>
                                     <?php endforeach; ?>
                                 </dl>

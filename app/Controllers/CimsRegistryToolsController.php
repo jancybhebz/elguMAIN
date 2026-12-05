@@ -3,6 +3,8 @@
 namespace App\Controllers;
 
 use App\Models\CimsRegistryModel;
+use App\Models\CimsSettingsModel;
+use App\Services\Cims\CimsCbmsImportService;
 use App\Services\Cims\CimsCbmsService;
 use App\Services\Cims\CimsCitizenImportService;
 use App\Services\Cims\CimsDataToolsService;
@@ -28,12 +30,22 @@ class CimsRegistryToolsController extends BaseController
 
     public function imports()
     {
+        $cbmsConfig = (new CimsSettingsModel())->getCbmsApiConfig();
         return view('cims/imports', array_merge($this->data, [
             'title' => 'Citizen imports',
             'batches' => db_connect()->table('cims_import_batches')->orderBy('created_at', 'DESC')->limit(30)->get()->getResultArray(),
             'canImport' => $this->hasPermission('cims.imports.manage'),
             'moduleSyncResults' => $this->session->getFlashdata('module_sync_results'),
             'moduleSyncProgress' => $this->session->getFlashdata('module_sync_progress'),
+            'cbmsImportResults' => $this->session->getFlashdata('cbms_import_results'),
+            'cbmsApiConfig' => [
+                'base_url' => $cbmsConfig['base_url'],
+                'has_api_key' => $cbmsConfig['has_api_key'],
+                'municipality_code' => $cbmsConfig['municipality_code'],
+                'barangay_code' => $cbmsConfig['barangay_code'],
+                'last_synced_at' => $cbmsConfig['last_synced_at'],
+            ],
+            'cbmsApiConfigured' => $cbmsConfig['base_url'] !== '' && $cbmsConfig['has_api_key'],
             'canPurge' => (int) $this->session->get('role') === 1,
             'purgePreview' => (int) $this->session->get('role') === 1 ? $this->dataTools->preview() : null,
             'purgeResult' => $this->session->getFlashdata('cims_purge_result'),
@@ -64,21 +76,167 @@ class CimsRegistryToolsController extends BaseController
 
     public function syncModules()
     {
+        $wantsJson = $this->request->isAJAX() || str_contains($this->request->getHeaderLine('Accept'), 'application/json');
         try {
+            if ($this->request->getPost('reset') === '1') {
+                $this->session->remove('module_sync_state');
+            }
             $state = $this->session->get('module_sync_state');
             if (! is_array($state)) $state = $this->moduleSync->newSyncState();
             $chunk = $this->moduleSync->syncChunk($state, (int) $this->session->get('userID'), 50);
             if ($chunk['complete']) {
                 $this->session->remove('module_sync_state');
-                $this->session->setFlashdata('module_sync_results', $chunk['state']['results']);
-                $this->session->setFlashdata('notif_success', 'Citizen source synchronization finished. Review the per-module results.');
+                if (! $wantsJson) {
+                    $this->session->setFlashdata('module_sync_results', $chunk['state']['results']);
+                    $this->session->setFlashdata('notif_success', 'Citizen source synchronization finished. Review the per-module results.');
+                }
             } else {
                 $this->session->set('module_sync_state', $chunk['state']);
-                $this->session->setFlashdata('module_sync_progress', [
-                    'scanned' => $chunk['state']['scanned'],
-                    'source' => $chunk['state']['results'][$chunk['source']]['label'] ?? 'Citizen sources',
+                if (! $wantsJson) {
+                    $this->session->setFlashdata('module_sync_progress', [
+                        'scanned' => $chunk['state']['scanned'],
+                        'source' => $chunk['state']['results'][$chunk['source']]['label'] ?? 'Citizen sources',
+                    ]);
+                }
+            }
+
+            if ($wantsJson) {
+                $sourceKey = $chunk['source'];
+                $sourceLabel = $sourceKey !== null
+                    ? ($chunk['state']['results'][$sourceKey]['label'] ?? 'Citizen sources')
+                    : 'Synchronization complete';
+                return $this->response->setJSON([
+                    'success' => true,
+                    'complete' => (bool) $chunk['complete'],
+                    'source' => $sourceKey,
+                    'source_label' => $sourceLabel,
+                    'scanned' => (int) ($chunk['state']['scanned'] ?? 0),
+                    'total' => (int) ($chunk['state']['total'] ?? 0),
+                    'percent' => (int) ($chunk['percent'] ?? ($chunk['complete'] ? 100 : 0)),
+                    'results' => array_values($chunk['state']['results'] ?? []),
+                    'csrf_hash' => csrf_hash(),
                 ]);
             }
+        } catch (Throwable $exception) {
+            if ($wantsJson) {
+                return $this->response->setStatusCode(500)->setJSON([
+                    'success' => false,
+                    'message' => $exception->getMessage(),
+                    'csrf_hash' => csrf_hash(),
+                ]);
+            }
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/imports'));
+    }
+
+    public function importCbmsCsv()
+    {
+        try {
+            @set_time_limit(0);
+            $householdsFile = $this->request->getFile('households_csv');
+            $residentsFile = $this->request->getFile('residents_csv');
+            $maxBytes = max(1, (int) env('CIMS_IMPORT_MAX_MB', 25)) * 1024 * 1024;
+            foreach (['households' => $householdsFile, 'residents' => $residentsFile] as $label => $file) {
+                if ($file === null || ! $file->isValid() || strtolower($file->getClientExtension()) !== 'csv' || $file->getSize() > $maxBytes) {
+                    throw new \InvalidArgumentException('Choose a valid CBMS ' . $label . ' CSV file.');
+                }
+            }
+            $results = (new CimsCbmsImportService())->importFromCsvFiles(
+                $householdsFile->getTempName(),
+                $residentsFile->getTempName(),
+                (int) $this->session->get('userID')
+            );
+            $this->session->setFlashdata('cbms_import_results', $results);
+            $this->session->setFlashdata('notif_success', sprintf(
+                'CBMS import complete: %d households created, %d updated; %d citizens created, %d updated; %d relationships linked.',
+                $results['households_created'],
+                $results['households_updated'],
+                $results['citizens_created'],
+                $results['citizens_updated'],
+                $results['memberships_linked']
+            ));
+        } catch (Throwable $exception) {
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/imports'));
+    }
+
+    public function saveCbmsApiSettings()
+    {
+        try {
+            (new CimsSettingsModel())->saveCbmsApiConfig($this->request->getPost(), (int) $this->session->get('userID'));
+            $this->session->setFlashdata('notif_success', 'CBMS API settings saved.');
+        } catch (Throwable $exception) {
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/imports'));
+    }
+
+    public function testCbmsApi()
+    {
+        try {
+            $saved = (new CimsSettingsModel())->getCbmsApiConfig();
+            $baseUrl = trim((string) $this->request->getPost('cbms_api_base_url')) ?: $saved['base_url'];
+            $apiKey = trim((string) $this->request->getPost('cbms_api_key')) ?: $saved['api_key'];
+            $municipality = trim((string) $this->request->getPost('cbms_municipality_code'));
+            if ($municipality === '') {
+                $municipality = $saved['municipality_code'];
+            }
+            $barangay = trim((string) $this->request->getPost('cbms_barangay_code'));
+            if ($barangay === '') {
+                $barangay = $saved['barangay_code'];
+            }
+            $res = (new CimsCbmsImportService())->testApiConnection(
+                $baseUrl,
+                $apiKey,
+                $municipality !== '' ? $municipality : null,
+                $barangay !== '' ? $barangay : null
+            );
+            $this->session->setFlashdata('notif_success', sprintf(
+                'CBMS API connection succeeded (households sample: %d, residents sample: %d).',
+                $res['households_sample'],
+                $res['residents_sample']
+            ));
+        } catch (Throwable $exception) {
+            $this->session->setFlashdata('notif_error', $exception->getMessage());
+        }
+        return redirect()->to(base_url('cims/imports'));
+    }
+
+    public function syncCbmsApi()
+    {
+        try {
+            @set_time_limit(0);
+            $settings = new CimsSettingsModel();
+            $saved = $settings->getCbmsApiConfig();
+            $baseUrl = trim((string) $this->request->getPost('cbms_api_base_url')) ?: $saved['base_url'];
+            $apiKey = trim((string) $this->request->getPost('cbms_api_key')) ?: $saved['api_key'];
+            $municipality = trim((string) $this->request->getPost('cbms_municipality_code'));
+            if ($municipality === '') {
+                $municipality = $saved['municipality_code'];
+            }
+            $barangay = trim((string) $this->request->getPost('cbms_barangay_code'));
+            if ($barangay === '') {
+                $barangay = $saved['barangay_code'];
+            }
+            $results = (new CimsCbmsImportService())->syncFromApi(
+                $baseUrl,
+                $apiKey,
+                $municipality !== '' ? $municipality : null,
+                (int) $this->session->get('userID'),
+                $barangay !== '' ? $barangay : null
+            );
+            $settings->recordCbmsSyncTimestamp((int) $this->session->get('userID'));
+            $this->session->setFlashdata('cbms_import_results', $results);
+            $this->session->setFlashdata('notif_success', sprintf(
+                'CBMS API sync complete: %d households created, %d updated; %d citizens created, %d updated; %d relationships linked.',
+                $results['households_created'],
+                $results['households_updated'],
+                $results['citizens_created'],
+                $results['citizens_updated'],
+                $results['memberships_linked']
+            ));
         } catch (Throwable $exception) {
             $this->session->setFlashdata('notif_error', $exception->getMessage());
         }
@@ -140,11 +298,12 @@ class CimsRegistryToolsController extends BaseController
             'barangay_id' => $this->request->getGet('barangay_id'),
             'residency_status' => $this->request->getGet('residency_status'),
             'verification_status' => $this->request->getGet('verification_status'),
+            'record_source' => $this->request->getGet('record_source'),
         ];
         $rows = $this->registry->citizensForExport($request);
         $stream = fopen('php://temp', 'w+b');
         fwrite($stream, "\xEF\xBB\xBF");
-        fputcsv($stream, ['citizen_id', 'first_name', 'middle_name', 'last_name', 'suffix', 'birth_date', 'sex', 'civil_status', 'nationality', 'occupation', 'educational_attainment', 'residency_status', 'verification_status', 'record_status', 'barangay', 'household_no']);
+        fputcsv($stream, ['citizen_id', 'first_name', 'middle_name', 'last_name', 'suffix', 'birth_date', 'sex', 'civil_status', 'nationality', 'occupation', 'educational_attainment', 'residency_status', 'verification_status', 'record_status', 'record_source', 'barangay', 'household_no']);
         foreach ($rows as $row) {
             $values = array_values($row);
             foreach ($values as &$value) {

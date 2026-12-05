@@ -31,7 +31,7 @@ class Authorization implements FilterInterface
         // CIMS has action-level permissions and a separately authenticated citizen portal.
         $path = trim($request->getUri()->getPath(), '/');
         if (preg_match('~(?:^|/)api/v1/cims(?:/|$)~', $path) === 1
-            || preg_match('~^(?:miso(?:/|$)|citizen-portal(?:/|$)|cims/verify(?:/|$)|cims/certificates/verify(?:/|$)|social-welfare/verify(?:/|$))~', $path) === 1) {
+            || preg_match('~(?:^|/)(?:miso(?:/|$)|citizen-portal(?:/|$)|cims/verify(?:/|$)|cims/certificates/verify(?:/|$)|social-welfare/verify(?:/|$))~', $path) === 1) {
             return;
         }
 

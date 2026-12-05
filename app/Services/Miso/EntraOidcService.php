@@ -66,11 +66,7 @@ class EntraOidcService
         }
 
         $user = $this->db->table('users')
-            ->groupStart()
-            ->where('LOWER(email)', $email)
-            ->orWhere('LOWER(username)', $email)
-            ->groupEnd()
-            ->where('is_active', 1)
+            ->where('LOWER(username)', $email)
             ->get()
             ->getRowArray();
 

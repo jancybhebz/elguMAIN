@@ -23,7 +23,7 @@ class CimsRegistryService
     public function registerCitizen(array $input, int $actorId, string $recordSource = 'admin', ?string $photoId = null): int
     {
         $this->validateCitizen($input);
-        if (! in_array($recordSource, ['admin', 'import'], true)) {
+        if (! in_array($recordSource, ['admin', 'import', 'cbms'], true)) {
             throw new InvalidArgumentException('Choose a valid citizen record source.');
         }
         $this->db->transBegin();

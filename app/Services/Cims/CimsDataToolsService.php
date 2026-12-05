@@ -27,7 +27,7 @@ class CimsDataToolsService
             'cims_portal_links', 'cims_portal_email_verifications',
         ],
         'CBMS, surveys, and assistance' => [
-            'cims_cbms_observations', 'cims_cbms_rounds', 'cims_survey_reviews', 'cims_survey_answers',
+            'cims_cbms_household_links', 'cims_cbms_observations', 'cims_cbms_rounds', 'cims_survey_reviews', 'cims_survey_answers',
             'cims_survey_responses', 'cims_survey_assignments', 'cims_assistance_releases',
             'cims_assistance_approvals', 'cims_assistance_reviews', 'cims_assistance_applications',
         ],
@@ -51,7 +51,7 @@ class CimsDataToolsService
         'cims_survey_reviews', 'cims_survey_answers', 'cims_survey_responses', 'cims_survey_assignments',
         'cims_assistance_releases', 'cims_assistance_approvals', 'cims_assistance_reviews', 'cims_assistance_applications',
         'cims_household_locations', 'cims_external_links', 'cims_integration_events',
-        'cims_cbms_observations', 'cims_import_rows', 'cims_import_batches', 'cims_module_sync_links',
+        'cims_cbms_household_links', 'cims_cbms_observations', 'cims_import_rows', 'cims_import_batches', 'cims_module_sync_links',
         'waterworks_citizen_links', 'cims_citizen_classifications', 'cims_household_history',
         'cims_household_profiles', 'cims_household_members', 'cims_households', 'cims_citizen_contacts',
         'cims_citizen_addresses', 'cims_citizens', 'cims_addresses', 'cims_audit_logs',

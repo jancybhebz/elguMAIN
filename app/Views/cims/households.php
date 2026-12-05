@@ -416,7 +416,12 @@ $(function () {
             if (window.feather) feather.replace();
         },
         columns: [
-            {data:'household_no'},
+            {data:'household_no', render:function(no, type, row){
+                const text = DataTable.render.text().display(no || '');
+                if (type !== 'display') return text;
+                const badge = Number(row && row.is_cbms_imported) === 1 ? ' <span class="badge text-bg-info ms-1">CBMS</span>' : '';
+                return text + badge;
+            }},
             {data:'reference_label', render: DataTable.render.text()},
             {data:'barangay', defaultContent:'Unassigned', render: DataTable.render.text()},
             {data:'member_count'},

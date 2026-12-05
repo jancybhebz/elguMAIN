@@ -784,7 +784,7 @@ class MisoTicketService
             'priorities' => $this->db->table('miso_priorities')->where('active', 1)->orderBy('level_order', 'ASC')->get()->getResultArray(),
             'offices' => $this->db->table('offices')->where('status', 'active')->orderBy('office_name', 'ASC')->get()->getResultArray(),
             'equipment' => $this->db->tableExists('ims_equipment') ? $this->db->table('ims_equipment')->where('status !=', 'archived')->orderBy('equipment_name', 'ASC')->get()->getResultArray() : [],
-            'technicians' => $this->db->table('users')->select('id, fullname, username, office_id')->where('is_active', 1)->orderBy('fullname', 'ASC')->get()->getResultArray(),
+            'technicians' => $this->db->table('users')->select('id, fullname, username, office_id')->orderBy('fullname', 'ASC')->get()->getResultArray(),
             'supplies' => $this->db->tableExists('ims_supplies') ? $this->db->table('ims_supplies')->where('status', 'active')->orderBy('item_name', 'ASC')->get()->getResultArray() : [],
         ];
     }

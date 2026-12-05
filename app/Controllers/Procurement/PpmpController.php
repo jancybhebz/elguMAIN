@@ -67,14 +67,19 @@ class PpmpController extends BaseController
             }
         }
 
+        $settings     = (new ProcurementSettingsModel())->getAll();
+        $scopingModel = new MarketScopingModel();
+
         return view('procurement/ppmp/index', array_merge($this->data, [
-            'title'        => 'Project Procurement Management Plans (PPMP)',
-            'ppmps'        => $ppmps,
-            'offices'      => $offices,
-            'filters'      => $filters,
-            'totalBudget'  => $totalBudget,
-            'statusCounts' => $statusCounts,
-            'roleSlug'     => $this->currentRoleSlug(),
+            'title'              => 'Project Procurement Management Plans (PPMP)',
+            'ppmps'              => $ppmps,
+            'offices'            => $offices,
+            'filters'            => $filters,
+            'totalBudget'        => $totalBudget,
+            'statusCounts'       => $statusCounts,
+            'roleSlug'           => $this->currentRoleSlug(),
+            'supportingDocTypes' => $settings['supporting_doc_types'] ?? ['Market Scoping Checklist'],
+            'existingScopings'   => $scopingModel->getRecentList(null, 50),
         ]));
     }
 
@@ -84,8 +89,9 @@ class PpmpController extends BaseController
         $userOfficeId = (int) ($this->data['user']['office_id'] ?? 0);
         $settings     = (new ProcurementSettingsModel())->getAll();
         $scopingModel = new MarketScopingModel();
+        $isModal      = $this->isModalRequest();
 
-        return view('procurement/ppmp/form', array_merge($this->data, [
+        $viewData = array_merge($this->data, [
             'title'              => 'New NGPA PPMP (RA 12009)',
             'mode'               => 'create',
             'ppmp'               => [
@@ -106,7 +112,15 @@ class PpmpController extends BaseController
             'supportingDocTypes' => $settings['supporting_doc_types'] ?? ['Market Scoping Checklist'],
             'existingScopings'   => $scopingModel->getRecentList(null, 50),
             'suggestedCode'      => $scopingModel->generateScopingCode((int) date('Y')),
-        ]));
+            'isModal'            => $isModal,
+            'returnTo'           => $isModal ? 'index' : '',
+        ]);
+
+        if ($isModal) {
+            return view('procurement/ppmp/_form_fields', $viewData);
+        }
+
+        return view('procurement/ppmp/form', $viewData);
     }
 
     public function store()
@@ -126,11 +140,9 @@ class PpmpController extends BaseController
             $items = $this->extractItemsFromPost();
             $id = $this->ppmpModel->saveWithItems($header, $items, null);
 
-            $this->session->setFlashdata('notif_success', 'PPMP saved as draft successfully.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionSuccessResponse('PPMP saved as draft successfully.', base_url('procurement/ppmp/' . $id));
         } catch (Throwable $e) {
-            $this->session->setFlashdata('notif_error', $e->getMessage());
-            return redirect()->back()->withInput();
+            return $this->actionErrorResponse($e->getMessage());
         }
     }
 
@@ -141,11 +153,19 @@ class PpmpController extends BaseController
             return $this->response->setStatusCode(404)->setBody('PPMP record not found.');
         }
 
-        return view('procurement/ppmp/show', array_merge($this->data, [
-            'title'    => 'PPMP ' . $ppmp['ppmp_no'],
-            'ppmp'     => $ppmp,
-            'roleSlug' => $this->currentRoleSlug(),
-        ]));
+        $viewData = array_merge($this->data, [
+            'title'      => 'PPMP ' . $ppmp['ppmp_no'],
+            'ppmp'       => $ppmp,
+            'roleSlug'   => $this->currentRoleSlug(),
+            'isModal'    => $this->isModalRequest(),
+            'returnTo'   => $this->isModalRequest() ? 'index' : '',
+        ]);
+
+        if ($viewData['isModal']) {
+            return view('procurement/ppmp/_show_content', $viewData);
+        }
+
+        return view('procurement/ppmp/show', $viewData);
     }
 
     public function edit(int $id)
@@ -155,8 +175,13 @@ class PpmpController extends BaseController
             return $this->response->setStatusCode(404)->setBody('PPMP record not found.');
         }
 
+        $isModal = $this->isModalRequest();
         if ($ppmp['status'] !== 'draft') {
-            $this->session->setFlashdata('notif_error', 'Only draft PPMPs can be edited. Clone a revision to modify an approved PPMP.');
+            $msg = 'Only draft PPMPs can be edited. Clone a revision to modify an approved PPMP.';
+            if ($isModal) {
+                return $this->response->setStatusCode(422)->setBody('<div class="alert alert-warning mb-0">' . esc($msg) . '</div>');
+            }
+            $this->session->setFlashdata('notif_error', $msg);
             return redirect()->to(base_url('procurement/ppmp/' . $id));
         }
 
@@ -168,7 +193,7 @@ class PpmpController extends BaseController
         $settings     = (new ProcurementSettingsModel())->getAll();
         $scopingModel = new MarketScopingModel();
 
-        return view('procurement/ppmp/form', array_merge($this->data, [
+        $viewData = array_merge($this->data, [
             'title'              => 'Edit PPMP ' . $ppmp['ppmp_no'],
             'mode'               => 'edit',
             'ppmp'               => $ppmp,
@@ -178,19 +203,26 @@ class PpmpController extends BaseController
             'supportingDocTypes' => $settings['supporting_doc_types'] ?? ['Market Scoping Checklist'],
             'existingScopings'   => $scopingModel->getRecentList($id, 50),
             'suggestedCode'      => $scopingModel->generateScopingCode((int) $ppmp['fiscal_year']),
-        ]));
+            'isModal'            => $isModal,
+            'returnTo'           => $isModal ? 'index' : '',
+        ]);
+
+        if ($isModal) {
+            return view('procurement/ppmp/_form_fields', $viewData);
+        }
+
+        return view('procurement/ppmp/form', $viewData);
     }
 
     public function update(int $id)
     {
         $existing = $this->ppmpModel->find($id);
         if ($existing === null) {
-            return $this->response->setStatusCode(404)->setBody('PPMP record not found.');
+            return $this->actionErrorResponse('PPMP record not found.', 404);
         }
 
         if ($existing['status'] !== 'draft') {
-            $this->session->setFlashdata('notif_error', 'Only draft PPMPs can be updated.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionErrorResponse('Only draft PPMPs can be updated.', 422, $this->postActionRedirectUrl($id));
         }
 
         try {
@@ -203,11 +235,9 @@ class PpmpController extends BaseController
             $items = $this->extractItemsFromPost();
             $this->ppmpModel->saveWithItems($header, $items, $id);
 
-            $this->session->setFlashdata('notif_success', 'PPMP updated successfully.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionSuccessResponse('PPMP updated successfully.', $this->postActionRedirectUrl($id));
         } catch (Throwable $e) {
-            $this->session->setFlashdata('notif_error', $e->getMessage());
-            return redirect()->back()->withInput();
+            return $this->actionErrorResponse($e->getMessage());
         }
     }
 
@@ -215,28 +245,24 @@ class PpmpController extends BaseController
     {
         $ppmp = $this->ppmpModel->findWithOffice($id);
         if ($ppmp === null) {
-            return $this->response->setStatusCode(404)->setBody('PPMP record not found.');
+            return $this->actionErrorResponse('PPMP record not found.', 404);
         }
 
         if ($ppmp['status'] !== 'draft') {
-            $this->session->setFlashdata('notif_error', 'Only draft PPMPs can be submitted.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionErrorResponse('Only draft PPMPs can be submitted.', 422, $this->postActionRedirectUrl($id));
         }
 
         if (count($ppmp['items']) < 1) {
-            $this->session->setFlashdata('notif_error', 'Submission blocked: at least one (1) line item is required.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionErrorResponse('Submission blocked: at least one (1) line item is required.', 422, $this->postActionRedirectUrl($id));
         }
 
         $settings = (new ProcurementSettingsModel())->getAll();
         if (! empty($settings['require_market_scoping_file']) && $settings['require_market_scoping_file'] === '1') {
             if (trim((string) ($ppmp['market_scoping_file'] ?? '')) === '') {
-                $this->session->setFlashdata('notif_error', 'Submission blocked by Preferences: Market Scoping Checklist file attachment is required.');
-                return redirect()->to(base_url('procurement/ppmp/' . $id));
+                return $this->actionErrorResponse('Submission blocked by Preferences: Market Scoping Checklist file attachment is required.', 422, $this->postActionRedirectUrl($id));
             }
         } elseif (trim((string) ($ppmp['market_scoping_ref'] ?? '')) === '' && trim((string) ($ppmp['market_scoping_file'] ?? '')) === '') {
-            $this->session->setFlashdata('notif_error', 'Submission blocked under RA 12009 IRR Sec. 10.1: Market Scoping Reference or Checklist attachment is required.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionErrorResponse('Submission blocked under RA 12009 IRR Sec. 10.1: Market Scoping Reference or Checklist attachment is required.', 422, $this->postActionRedirectUrl($id));
         }
 
         $actorName = (string) ($this->data['user']['fullname'] ?? $this->session->get('fullname') ?? 'Department Head');
@@ -246,26 +272,23 @@ class PpmpController extends BaseController
             'submitted_date'    => date('Y-m-d'),
         ]);
 
-        $this->session->setFlashdata('notif_success', 'PPMP submitted for Budget Officer verification.');
-        return redirect()->to(base_url('procurement/ppmp/' . $id));
+        return $this->actionSuccessResponse('PPMP submitted for Budget Officer verification.', $this->postActionRedirectUrl($id));
     }
 
     public function verifyBudget(int $id)
     {
         $ppmp = $this->ppmpModel->findWithOffice($id);
         if ($ppmp === null) {
-            return $this->response->setStatusCode(404)->setBody('PPMP record not found.');
+            return $this->actionErrorResponse('PPMP record not found.', 404);
         }
 
         if ($ppmp['status'] !== 'submitted') {
-            $this->session->setFlashdata('notif_error', 'Only submitted PPMPs can be verified by the Budget Officer.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionErrorResponse('Only submitted PPMPs can be verified by the Budget Officer.', 422, $this->postActionRedirectUrl($id));
         }
 
         foreach ($ppmp['items'] as $idx => $item) {
             if (trim((string) ($item['source_of_funds'] ?? '')) === '' || (float) ($item['estimated_budget'] ?? 0) <= 0) {
-                $this->session->setFlashdata('notif_error', 'Verification blocked: Line item #' . ($idx + 1) . ' has missing Source of Funds or invalid Estimated Budget.');
-                return redirect()->to(base_url('procurement/ppmp/' . $id));
+                return $this->actionErrorResponse('Verification blocked: Line item #' . ($idx + 1) . ' has missing Source of Funds or invalid Estimated Budget.', 422, $this->postActionRedirectUrl($id));
             }
         }
 
@@ -282,20 +305,18 @@ class PpmpController extends BaseController
         }
 
         $this->ppmpModel->update($id, $update);
-        $this->session->setFlashdata('notif_success', 'Source of funds and budget ceiling verified. Ready for HoPE approval.');
-        return redirect()->to(base_url('procurement/ppmp/' . $id));
+        return $this->actionSuccessResponse('Source of funds and budget ceiling verified. Ready for HoPE approval.', $this->postActionRedirectUrl($id));
     }
 
     public function approve(int $id)
     {
         $ppmp = $this->ppmpModel->find($id);
         if ($ppmp === null) {
-            return $this->response->setStatusCode(404)->setBody('PPMP record not found.');
+            return $this->actionErrorResponse('PPMP record not found.', 404);
         }
 
         if ($ppmp['status'] !== 'budget_verified') {
-            $this->session->setFlashdata('notif_error', 'Only budget-verified PPMPs can be approved by the HoPE.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionErrorResponse('Only budget-verified PPMPs can be approved by the HoPE.', 422, $this->postActionRedirectUrl($id));
         }
 
         $actorName = (string) ($this->data['user']['fullname'] ?? $this->session->get('fullname') ?? 'Local Chief Executive');
@@ -305,20 +326,18 @@ class PpmpController extends BaseController
             'approved_date'    => date('Y-m-d'),
         ]);
 
-        $this->session->setFlashdata('notif_success', 'PPMP approved by HoPE.');
-        return redirect()->to(base_url('procurement/ppmp/' . $id));
+        return $this->actionSuccessResponse('PPMP approved by HoPE.', $this->postActionRedirectUrl($id));
     }
 
     public function returnToDraft(int $id)
     {
         $ppmp = $this->ppmpModel->find($id);
         if ($ppmp === null) {
-            return $this->response->setStatusCode(404)->setBody('PPMP record not found.');
+            return $this->actionErrorResponse('PPMP record not found.', 404);
         }
 
         if (! in_array($ppmp['status'], ['submitted', 'budget_verified'], true)) {
-            $this->session->setFlashdata('notif_error', 'Only submitted or budget-verified PPMPs can be returned to draft.');
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionErrorResponse('Only submitted or budget-verified PPMPs can be returned to draft.', 422, $this->postActionRedirectUrl($id));
         }
 
         $remarks = trim((string) $this->request->getPost('remarks'));
@@ -327,8 +346,7 @@ class PpmpController extends BaseController
             'remarks' => $remarks !== '' ? $remarks : 'Returned for revision.',
         ]);
 
-        $this->session->setFlashdata('notif_success', 'PPMP returned to draft status.');
-        return redirect()->to(base_url('procurement/ppmp/' . $id));
+        return $this->actionSuccessResponse('PPMP returned to draft status.', $this->postActionRedirectUrl($id));
     }
 
     public function cloneRevision(int $id)
@@ -339,12 +357,71 @@ class PpmpController extends BaseController
             $remarks   = trim((string) $this->request->getPost('remarks'));
 
             $newId = $this->ppmpModel->cloneRevision($id, $actorName, $actorId, $remarks);
-            $this->session->setFlashdata('notif_success', 'Revision cloned successfully. You may now edit the new version.');
-            return redirect()->to(base_url('procurement/ppmp/' . $newId . '/edit'));
+            $redirectUrl = $this->request->getPost('return_to') === 'index'
+                ? base_url('procurement/ppmp?open_edit=' . $newId)
+                : base_url('procurement/ppmp/' . $newId . '/edit');
+
+            return $this->actionSuccessResponse(
+                'Revision cloned successfully. You may now edit the new version.',
+                $redirectUrl,
+                ['open_edit_id' => $newId]
+            );
         } catch (Throwable $e) {
-            $this->session->setFlashdata('notif_error', $e->getMessage());
-            return redirect()->to(base_url('procurement/ppmp/' . $id));
+            return $this->actionErrorResponse($e->getMessage(), 422, $this->postActionRedirectUrl($id));
         }
+    }
+
+    private function isModalRequest(): bool
+    {
+        return $this->request->getGet('modal') === '1' || $this->request->isAJAX();
+    }
+
+    private function postActionRedirectUrl(int $id): string
+    {
+        if ($this->request->getPost('return_to') === 'index') {
+            return base_url('procurement/ppmp');
+        }
+
+        return base_url('procurement/ppmp/' . $id);
+    }
+
+    private function actionSuccessResponse(string $message, string $redirectUrl, array $extra = [])
+    {
+        $this->session->setFlashdata('notif_success', $message);
+        if ($this->request->isAJAX()) {
+            return $this->response->setJSON(array_merge([
+                'success'      => true,
+                'message'      => $message,
+                'redirect_url' => $redirectUrl,
+                'csrf_token'   => csrf_token(),
+                'csrf_hash'    => csrf_hash(),
+            ], $extra));
+        }
+
+        return redirect()->to($redirectUrl);
+    }
+
+    private function actionErrorResponse(string $message, int $statusCode = 422, ?string $redirectUrl = null)
+    {
+        if ($this->request->isAJAX()) {
+            return $this->response->setStatusCode($statusCode)->setJSON([
+                'success'    => false,
+                'message'    => $message,
+                'csrf_token' => csrf_token(),
+                'csrf_hash'  => csrf_hash(),
+            ]);
+        }
+
+        if ($statusCode === 404 && $redirectUrl === null) {
+            return $this->response->setStatusCode(404)->setBody($message);
+        }
+
+        $this->session->setFlashdata('notif_error', $message);
+        if ($redirectUrl !== null) {
+            return redirect()->to($redirectUrl);
+        }
+
+        return redirect()->back()->withInput();
     }
 
     public function importPreview()

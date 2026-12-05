@@ -22,10 +22,23 @@ class CimsModuleSyncService
     {
         $definitions = $this->sourceDefinitions();
         $results = [];
+        $grandTotal = 0;
         foreach ($definitions as $source => $definition) {
-            $results[$source] = ['label' => $definition['label'], 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'error' => null];
+            $total = $this->sourceTotal($source);
+            $grandTotal += $total;
+            $results[$source] = [
+                'label' => $definition['label'],
+                'total' => $total,
+                'scanned' => 0,
+                'created' => 0,
+                'updated' => 0,
+                'skipped' => 0,
+                'failed' => 0,
+                'status' => 'pending',
+                'error' => null,
+            ];
         }
-        return ['source_index' => 0, 'cursor' => '', 'results' => $results, 'scanned' => 0];
+        return ['source_index' => 0, 'cursor' => '', 'results' => $results, 'scanned' => 0, 'total' => $grandTotal];
     }
 
     public function syncChunk(array $state, int $actorId, int $limit = 50): array
@@ -35,20 +48,26 @@ class CimsModuleSyncService
         $state['source_index'] = max(0, (int) ($state['source_index'] ?? 0));
         $state['cursor'] = (string) ($state['cursor'] ?? '');
         $state['scanned'] = (int) ($state['scanned'] ?? 0);
+        $state['total'] = (int) ($state['total'] ?? 0);
         if (! isset($state['results']) || ! is_array($state['results'])) $state = $this->newSyncState();
-        if ($state['source_index'] >= count($keys)) return ['state' => $state, 'complete' => true, 'source' => null, 'chunk_count' => 0];
+        if ($state['source_index'] >= count($keys)) {
+            return ['state' => $state, 'complete' => true, 'source' => null, 'chunk_count' => 0, 'percent' => 100];
+        }
 
         $source = $keys[$state['source_index']];
         $definition = $definitions[$source];
         $result = &$state['results'][$source];
+        $result['status'] = 'syncing';
         try {
             $rows = $this->sourceRowsPage($source, $state['cursor'], $limit);
             if ($rows === null) {
                 $result['skipped']++;
+                $result['status'] = 'unavailable';
                 $result['error'] = 'Source module tables are unavailable.';
                 $state['source_index']++;
                 $state['cursor'] = '';
-                return ['state' => $state, 'complete' => $state['source_index'] >= count($keys), 'source' => $source, 'chunk_count' => 0];
+                $complete = $state['source_index'] >= count($keys);
+                return ['state' => $state, 'complete' => $complete, 'source' => $source, 'chunk_count' => 0, 'percent' => $this->computePercent($state, $complete, count($keys))];
             }
             $classification = $this->classificationId($definition['classification']);
             foreach ($rows as $row) {
@@ -68,18 +87,56 @@ class CimsModuleSyncService
                 }
                 $state['cursor'] = $key;
                 $state['scanned']++;
+                $result['scanned'] = (int) ($result['scanned'] ?? 0) + 1;
             }
             if (count($rows) < $limit) {
+                $result['status'] = 'complete';
                 $state['source_index']++;
                 $state['cursor'] = '';
             }
         } catch (\Throwable $exception) {
+            $result['status'] = 'error';
             $result['error'] = 'Source could not be processed. Check the application log.';
             log_message('error', 'CIMS module source {source} unavailable: {message}', ['source' => $source, 'message' => $exception->getMessage()]);
             $state['source_index']++;
             $state['cursor'] = '';
         }
-        return ['state' => $state, 'complete' => $state['source_index'] >= count($keys), 'source' => $source, 'chunk_count' => count($rows ?? [])];
+        $complete = $state['source_index'] >= count($keys);
+        return ['state' => $state, 'complete' => $complete, 'source' => $source, 'chunk_count' => count($rows ?? []), 'percent' => $this->computePercent($state, $complete, count($keys))];
+    }
+
+    private function computePercent(array $state, bool $complete, int $sourceCount): int
+    {
+        if ($complete) {
+            return 100;
+        }
+        $total = (int) ($state['total'] ?? 0);
+        if ($total > 0) {
+            return min(99, max(0, (int) round(((int) ($state['scanned'] ?? 0) / $total) * 100)));
+        }
+        return min(99, max(0, (int) round(((int) ($state['source_index'] ?? 0) / max(1, $sourceCount)) * 100)));
+    }
+
+    private function sourceTotal(string $source): int
+    {
+        try {
+            if ($source === 'waterworks') {
+                return $this->db->tableExists('waterworks_customers')
+                    ? (int) $this->db->table('waterworks_customers')->countAllResults()
+                    : 0;
+            }
+            if ($source === 'business') {
+                return $this->db->tableExists('business_establishments')
+                    ? (int) $this->db->table('business_establishments')->countAllResults()
+                    : 0;
+            }
+            if ($source === 'hr') {
+                return $this->hr->hasEmployeeSchema() ? (int) ($this->hr->getSummary()['total'] ?? 0) : 0;
+            }
+        } catch (\Throwable) {
+            return 0;
+        }
+        return 0;
     }
 
     private function sourceDefinitions(): array

@@ -26,6 +26,7 @@
         android:allowBackup="false"
         android:icon="@android:drawable/ic_menu_compass"
         android:label="Waterworks Meter Reader"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">

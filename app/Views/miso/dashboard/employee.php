@@ -58,10 +58,13 @@
         </div>
     </div>
 </div>
-<?= $this->include('miso/modals/create_ticket'); ?>
-<script src="<?= base_url('assets/miso/js/miso.js'); ?>"></script>
-<script <?= csp_script_nonce() ?>>
-document.addEventListener('DOMContentLoaded', function () {
+<?= $this->include('miso/modals/ticket_create_modal'); ?>
+<?= $this->endSection(); ?>
+<?= $this->section('scripts'); ?>
+<script <?= csp_script_nonce(); ?>>window.MISO_BASE_URL = <?= json_encode(base_url()); ?>;</script>
+<script src="<?= base_url('assets/miso/js/miso-helpdesk.js'); ?>"></script>
+<script <?= csp_script_nonce(); ?>>
+$(function () {
     new DataTable('#misoMyTicketsTable', {
         processing: true,
         serverSide: true,
@@ -72,8 +75,8 @@ document.addEventListener('DOMContentLoaded', function () {
             { data: 'subject' },
             { data: 'priority_name', render: function (d, t, r) { return '<span class="badge bg-' + (r.priority_color || 'secondary') + '">' + (d || 'Normal') + '</span>'; } },
             { data: 'technician_name', defaultContent: 'Unassigned' },
-            { data: 'status', render: function (d) { return MisoApp.statusBadge(d); } },
-            { data: 'sla_status', render: function (d) { return MisoApp.statusBadge(d); } },
+            { data: 'status', render: function (d) { return '<span class="badge bg-info text-dark">' + (d || '').replace(/_/g, ' ') + '</span>'; } },
+            { data: 'sla_status', render: function (d) { var c = d === 'breached' ? 'danger' : (d === 'warning' ? 'warning' : (d === 'met' ? 'success' : 'secondary')); return '<span class="badge bg-' + c + '">' + (d || 'on_track') + '</span>'; } },
             { data: 'id', orderable: false, render: function (id) {
                 return '<a class="btn btn-sm btn-outline-primary me-1" href="<?= base_url('miso/tickets'); ?>/' + id + '">View</a>' +
                        '<a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= base_url('miso/tickets'); ?>/' + id + '/print">PDF</a>';

@@ -70,6 +70,9 @@ class DashboardController extends BaseLegisController
         ));
 
         $upcomingSessions = array_slice($sessionModel->getAllWithPresiding(), 0, 5);
+        usort($spWatchlist, static fn (array $a, array $b): int =>
+            (int) $b['sp_tracker']['days_since_enacted'] <=> (int) $a['sp_tracker']['days_since_enacted']
+        );
 
         return $this->legisView('dashboard/index', [
             'title'            => 'Legislative Information System (SB)',

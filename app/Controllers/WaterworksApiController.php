@@ -39,7 +39,10 @@ class WaterworksApiController extends BaseController
             return $this->jsonError(401, 'INVALID_CREDENTIALS', 'Invalid username or password.');
         }
 
-        $userId = (int) $user['id'];
+        $userId = (int) ($user['userID'] ?? $user['id'] ?? 0);
+        if ($userId <= 0) {
+            return $this->jsonError(401, 'INVALID_CREDENTIALS', 'Invalid user account.');
+        }
         $roleIds = $appModel->getUserRoleIds($userId, isset($user['role']) ? (int) $user['role'] : null);
         if ($roleIds === []) {
             return $this->jsonError(403, 'FORBIDDEN', 'No roles assigned to this account.');

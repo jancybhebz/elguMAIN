@@ -85,7 +85,7 @@ class CimsRegistryModel
     /** Return a deliberately limited export projection; encrypted contacts and identifiers are never exported. */
     public function citizensForExport(array $request = []): array
     {
-        $builder = $this->db->table('cims_citizens c')->select('c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.birth_date, c.sex, c.civil_status, c.nationality, c.occupation, c.educational_attainment, c.residency_status, c.verification_status, c.record_status, b.name AS barangay, h.household_no')
+        $builder = $this->db->table('cims_citizens c')->select('c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.birth_date, c.sex, c.civil_status, c.nationality, c.occupation, c.educational_attainment, c.residency_status, c.verification_status, c.record_status, c.record_source, b.name AS barangay, h.household_no')
             ->join('cims_citizen_addresses ca', 'ca.citizen_id = c.id AND ca.is_current = 1', 'left')
             ->join('cims_addresses a', 'a.id = ca.address_id', 'left')->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
             ->join('cims_household_members hm', 'hm.citizen_id = c.id AND hm.is_primary = 1 AND hm.left_at IS NULL', 'left')
@@ -206,7 +206,7 @@ class CimsRegistryModel
         $classification = $includeClassifications
             ? "(SELECT GROUP_CONCAT(x.name" . ($this->db->DBDriver === 'SQLite3' ? '' : " ORDER BY x.name SEPARATOR ', '") . ") FROM {$cc} cc JOIN {$classifications} x ON x.id = cc.classification_id WHERE cc.citizen_id = c.id AND cc.valid_to IS NULL) AS classification_summary"
             : "'' AS classification_summary";
-        return $this->db->table('cims_citizens c')->select('c.id, c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.sex, c.birth_date, c.residency_status, c.verification_status, c.record_status, c.updated_at, b.name AS barangay, h.household_no, ' . $classification, false)
+        return $this->db->table('cims_citizens c')->select('c.id, c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.sex, c.birth_date, c.residency_status, c.verification_status, c.record_status, c.record_source, c.updated_at, b.name AS barangay, h.household_no, ' . $classification, false)
             ->join('cims_citizen_addresses ca', 'ca.citizen_id = c.id AND ca.is_current = 1', 'left')
             ->join('cims_addresses a', 'a.id = ca.address_id', 'left')
             ->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
@@ -229,7 +229,7 @@ class CimsRegistryModel
                 $builder->like($columns[$index], $value);
             }
         }
-        foreach (['barangay_id' => 'a.barangay_id', 'residency_status' => 'c.residency_status', 'verification_status' => 'c.verification_status'] as $key => $field) {
+        foreach (['barangay_id' => 'a.barangay_id', 'residency_status' => 'c.residency_status', 'verification_status' => 'c.verification_status', 'record_source' => 'c.record_source'] as $key => $field) {
             if (isset($request[$key]) && $request[$key] !== '') {
                 $builder->where($field, $request[$key]);
             }
@@ -262,11 +262,16 @@ class CimsRegistryModel
     private function householdQuery()
     {
         $members = $this->tableName('cims_household_members');
-        return $this->db->table('cims_households h')->select("h.id, h.household_no, h.reference_label, h.head_citizen_id, h.version, h.verification_status, h.status, h.updated_at, a.purok, a.street, a.barangay_id, b.name AS barangay, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province, h.household_type, h.housing_tenure, h.structure_type, h.water_source, h.electricity_access, h.sanitation_facility, h.internet_access, h.cooking_fuel, h.income_bracket, h.livelihood, c.first_name AS head_first_name, c.last_name AS head_last_name, (SELECT COUNT(*) FROM {$members} hm WHERE hm.household_id = h.id AND hm.left_at IS NULL AND hm.is_primary = 1) AS member_count", false)
+        $hasCbmsLinks = $this->db->tableExists('cims_cbms_household_links');
+        $cbmsSelect = $hasCbmsLinks ? ', CASE WHEN cbl.id IS NOT NULL THEN 1 ELSE 0 END AS is_cbms_imported' : ', 0 AS is_cbms_imported';
+        $builder = $this->db->table('cims_households h')->select("h.id, h.household_no, h.reference_label, h.head_citizen_id, h.version, h.verification_status, h.status, h.updated_at, a.purok, a.street, a.barangay_id, b.name AS barangay, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province, h.household_type, h.housing_tenure, h.structure_type, h.water_source, h.electricity_access, h.sanitation_facility, h.internet_access, h.cooking_fuel, h.income_bracket, h.livelihood, c.first_name AS head_first_name, c.last_name AS head_last_name, (SELECT COUNT(*) FROM {$members} hm WHERE hm.household_id = h.id AND hm.left_at IS NULL AND hm.is_primary = 1) AS member_count{$cbmsSelect}", false)
             ->join('cims_addresses a', 'a.id = h.dwelling_address_id', 'left')
             ->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
-            ->join('cims_citizens c', 'c.id = h.head_citizen_id', 'left')
-            ->where('h.status', 'active');
+            ->join('cims_citizens c', 'c.id = h.head_citizen_id', 'left');
+        if ($hasCbmsLinks) {
+            $builder->join('cims_cbms_household_links cbl', 'cbl.household_id = h.id', 'left');
+        }
+        return $builder->where('h.status', 'active');
     }
 
     private function tableName(string $table): string

@@ -17,6 +17,7 @@
 	<link href="https://cdn.datatables.net/2.3.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
 	<link href="https://cdn.datatables.net/responsive/3.0.7/css/responsive.bootstrap5.min.css" rel="stylesheet">
 	<link href="<?= base_url('assets/css/layout-tuning.css') ?>" rel="stylesheet">
+	<link href="<?= base_url('assets/css/legislative.css') ?>" rel="stylesheet">
 	<script <?= csp_script_nonce() ?>>
 		(function () {
 			try {

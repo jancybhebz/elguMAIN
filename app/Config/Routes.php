@@ -319,6 +319,10 @@ $routes->group('cims', static function ($routes) {
     $routes->get('imports', 'CimsRegistryToolsController::imports', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->post('imports', 'CimsRegistryToolsController::stageImport', ['filter' => 'cimsPermission:cims.imports.manage']);
     $routes->post('imports/sync-modules', 'CimsRegistryToolsController::syncModules', ['filter' => 'cimsPermission:cims.imports.manage']);
+    $routes->post('imports/cbms-csv', 'CimsRegistryToolsController::importCbmsCsv', ['filter' => 'cimsPermission:cims.imports.manage']);
+    $routes->post('imports/cbms-api-settings', 'CimsRegistryToolsController::saveCbmsApiSettings', ['filter' => 'cimsPermission:cims.imports.manage']);
+    $routes->post('imports/cbms-api-test', 'CimsRegistryToolsController::testCbmsApi', ['filter' => 'cimsPermission:cims.imports.manage']);
+    $routes->post('imports/cbms-sync', 'CimsRegistryToolsController::syncCbmsApi', ['filter' => 'cimsPermission:cims.imports.manage']);
     $routes->post('imports/purge', 'CimsRegistryToolsController::purgeRecords', ['filter' => ['cimsPermission:cims.citizens.view', 'isAdmin']]);
     $routes->get('imports/(:num)', 'CimsRegistryToolsController::importBatch/$1', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->post('imports/(:num)/post', 'CimsRegistryToolsController::postImport/$1', ['filter' => 'cimsPermission:cims.imports.manage']);
@@ -513,6 +517,7 @@ $routes->group('procurement/ppmp', ['filter' => 'roleFilter:end_user,dept_head,b
     $routes->get('(:num)/scoping-file', 'Procurement\PpmpController::downloadScopingFile/$1');
     $routes->get('(:num)/export-excel', 'Procurement\PpmpExportController::exportExcel/$1');
     $routes->get('(:num)/export-pdf', 'Procurement\PpmpExportController::exportPdf/$1');
+    $routes->post('batch-export-excel', 'Procurement\PpmpExportController::batchExportExcel');
 });
 
 $routes->group('procurement/app', ['filter' => 'roleFilter:bac_secretariat,budget_officer,hope'], static function ($routes) {

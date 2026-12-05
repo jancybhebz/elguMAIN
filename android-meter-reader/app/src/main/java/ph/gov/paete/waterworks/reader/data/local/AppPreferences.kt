@@ -129,7 +129,15 @@ class AppPreferences @Inject constructor(
     companion object {
         fun normalizeBaseUrl(raw: String): String {
             val trimmed = raw.trim()
-            return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
+            val withScheme = if (
+                trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                trimmed
+            } else {
+                "https://$trimmed"
+            }
+            return if (withScheme.endsWith("/")) withScheme else "$withScheme/"
         }
     }
 }

@@ -47,6 +47,12 @@
                 <option value="<?= esc($barangay['id'], 'attr'); ?>"><?= esc($barangay['name']); ?></option>
             <?php endforeach; ?>
         </select>
+        <select id="filter-source" class="form-select" style="max-width:190px" aria-label="Filter by record source">
+            <option value="">All sources</option>
+            <option value="cbms">CBMS</option>
+            <option value="import">Import</option>
+            <option value="admin">Admin</option>
+        </select>
     </div>
 
     <section class="app-card">
@@ -94,6 +100,7 @@ $(function () {
             data.residency_status = $('#filter-residency').val();
             data.verification_status = $('#filter-verification').val();
             data.barangay_id = $('#filter-barangay').val();
+            data.record_source = $('#filter-source').val();
         }},
         drawCallback: function () {
             if (window.feather) feather.replace();
@@ -106,7 +113,12 @@ $(function () {
                 const checked = selectedIds.has(String(id)) ? ' checked' : '';
                 return '<input type="checkbox" class="form-check-input js-citizen-select" value="' + encodeURIComponent(id) + '"' + checked + ' aria-label="Select citizen">';
             }},
-            {data:'cid'}, {data:'full_name', render: DataTable.render.text()}, {data:'sex', defaultContent:'—'},
+            {data:'cid', render:function(cid, type, row){
+                const text = DataTable.render.text().display(cid || '');
+                if (type !== 'display') return text;
+                const badge = row && row.record_source === 'cbms' ? ' <span class="badge text-bg-info ms-1">CBMS</span>' : '';
+                return text + badge;
+            }}, {data:'full_name', render: DataTable.render.text()}, {data:'sex', defaultContent:'—'},
             {data:'age', defaultContent:'—'}, {data:'barangay', defaultContent:'Unassigned', render: DataTable.render.text()},
             {data:'residency_status'}, {data:'household_no', defaultContent:'—'}, {data:'classification_summary', defaultContent:'—', render:DataTable.render.text()}, {data:'verification_status'},
             {data:'qr_status', orderable:false, searchable:false, render:function(status){
@@ -142,7 +154,7 @@ $(function () {
         url.searchParams.set('ids', Array.from(selectedIds).join(','));
         window.open(url.toString(), '_blank', 'noopener');
     });
-    $('#filter-residency,#filter-verification,#filter-barangay').on('change', function(){ table.ajax.reload(); });
+    $('#filter-residency,#filter-verification,#filter-barangay,#filter-source').on('change', function(){ table.ajax.reload(); });
     $('#export-citizens').on('click', function (event) {
         event.preventDefault();
         const url = new URL(this.href, window.location.origin);
@@ -150,6 +162,7 @@ $(function () {
         url.searchParams.set('residency_status', $('#filter-residency').val());
         url.searchParams.set('verification_status', $('#filter-verification').val());
         url.searchParams.set('barangay_id', $('#filter-barangay').val());
+        url.searchParams.set('record_source', $('#filter-source').val());
         window.location.assign(url.toString());
     });
 });

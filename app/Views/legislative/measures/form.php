@@ -13,7 +13,7 @@ $action = $isEdit ? base_url('legislative/measures/' . $measure['id'] . '/update
 $selectedCoAuthors = $isEdit ? (json_decode((string) ($measure['co_authors'] ?? '[]'), true) ?: []) : [];
 ?>
 
-<form method="post" action="<?= $action; ?>" enctype="multipart/form-data" class="card shadow-sm">
+<form method="post" action="<?= $action; ?>" enctype="multipart/form-data" id="measure-form" class="card shadow-sm">
     <?= csrf_field(); ?>
     <div class="card-body">
         <div class="row g-3 mb-3">
@@ -64,7 +64,8 @@ $selectedCoAuthors = $isEdit ? (json_decode((string) ($measure['co_authors'] ?? 
         </div>
 
         <div class="mb-3">
-            <label class="form-label">Full Legislative Text (Whereas / Be it Ordained / Resolved)</label>
+            <label class="form-label" for="measure-content-body">Full Legislative Text (Whereas / Be it Ordained / Resolved)</label>
+            <div class="alert alert-warning py-2" id="measure-tiny-error" hidden>The rich text editor could not start. You can continue editing in plain text.</div>
             <textarea name="content_body" id="measure-content-body" class="form-control" rows="14"><?= esc((string) ($measure['content_body'] ?? old('content_body'))); ?></textarea>
         </div>
 
@@ -82,16 +83,51 @@ $selectedCoAuthors = $isEdit ? (json_decode((string) ($measure['co_authors'] ?? 
     </div>
 </form>
 
+<?= $this->endSection(); ?>
+
+<?= $this->section('javascript'); ?>
 <script src="<?= base_url('assets/js/tinymce/tinymce.min.js'); ?>"></script>
 <script <?= csp_script_nonce(); ?>>
-    if (window.tinymce) {
-        tinymce.init({
-            selector: '#measure-content-body',
-            height: 420,
-            menubar: false,
-            plugins: 'lists table code',
-            toolbar: 'undo redo | bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist | table | code'
-        });
+(() => {
+    const target = document.getElementById('measure-content-body');
+    const tinyBase = <?= json_encode(base_url('assets/js/tinymce'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+    const errorBanner = document.getElementById('measure-tiny-error');
+
+    if (!target) return;
+
+    if (!window.tinymce) {
+        errorBanner?.removeAttribute('hidden');
+        return;
     }
+
+    window.tinymce.init({
+        target,
+        base_url: tinyBase,
+        suffix: '.min',
+        license_key: 'gpl',
+        skin: 'oxide',
+        skin_url: tinyBase + '/skins/ui/oxide',
+        content_css: tinyBase + '/skins/content/default/content.min.css',
+        icons: 'default',
+        icons_url: tinyBase + '/icons/default/icons.min.js',
+        plugins: 'lists link table code fullscreen autoresize',
+        toolbar: 'undo redo | blocks | bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist | link table | removeformat | fullscreen code',
+        menubar: false,
+        branding: false,
+        promotion: false,
+        statusbar: true,
+        height: 440,
+        resize: true,
+        convert_urls: false,
+        relative_urls: false
+    }).catch(error => {
+        console.error(error);
+        errorBanner?.removeAttribute('hidden');
+    });
+
+    document.getElementById('measure-form')?.addEventListener('submit', () => {
+        window.tinymce?.triggerSave();
+    });
+})();
 </script>
 <?= $this->endSection(); ?>

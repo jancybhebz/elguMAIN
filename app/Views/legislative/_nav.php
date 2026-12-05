@@ -11,13 +11,23 @@ $navItems = [
     ['label' => 'Permissions', 'url' => 'legislative/permissions', 'perm' => 'legis.permissions.manage'],
 ];
 ?>
-<div class="mb-3 d-flex flex-wrap gap-2 border-bottom pb-2">
+<nav class="legis-nav mb-3" aria-label="Legislative module navigation">
+    <div class="legis-nav-links">
     <?php foreach ($navItems as $item): ?>
         <?php if ($item['perm'] === '' || in_array($item['perm'], $perms, true)): ?>
-            <?php $active = trim($uri, '/') === $item['url']; ?>
-            <a href="<?= base_url($item['url']); ?>" class="btn btn-sm <?= $active ? 'btn-primary' : 'btn-outline-secondary'; ?>">
+            <?php
+            $currentPath = trim($uri, '/');
+            $active = $currentPath === $item['url'];
+            if ($item['url'] === 'legislative') {
+                $active = $active || $currentPath === 'legislative/dashboard';
+            } elseif ($item['url'] === 'legislative/measures' || $item['url'] === 'legislative/sessions') {
+                $active = $active || str_starts_with($currentPath, $item['url'] . '/');
+            }
+            ?>
+            <a href="<?= base_url($item['url']); ?>" class="legis-nav-link <?= $active ? 'is-active' : ''; ?>" <?= $active ? 'aria-current="page"' : ''; ?>>
                 <?= esc($item['label']); ?>
             </a>
         <?php endif; ?>
     <?php endforeach; ?>
-</div>
+    </div>
+</nav>

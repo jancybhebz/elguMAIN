@@ -37,12 +37,35 @@ class MeasureModel extends Model
     /**
      * @return list<array<string, mixed>>
      */
-    public function getListWithAuthor(?string $type = null, ?string $status = null): array
+    public function getListWithAuthor(
+        ?string $type = null,
+        ?string $status = null,
+        ?string $search = null,
+        ?int $limit = null,
+        int $offset = 0
+    ): array
+    {
+        $builder = $this->buildListQuery($type, $status, $search)
+            ->orderBy('m.id', 'DESC');
+
+        if ($limit !== null) {
+            $builder->limit(max(1, $limit), max(0, $offset));
+        }
+
+        return $builder->get()->getResultArray();
+    }
+
+    public function countListWithAuthor(?string $type = null, ?string $status = null, ?string $search = null): int
+    {
+        return (int) $this->buildListQuery($type, $status, $search)
+            ->countAllResults();
+    }
+
+    private function buildListQuery(?string $type, ?string $status, ?string $search)
     {
         $builder = $this->db->table('legis_measures m')
             ->select('m.*, u.fullname AS author_name')
-            ->join('users u', 'u.id = m.author_id', 'left')
-            ->orderBy('m.id', 'DESC');
+            ->join('users u', 'u.id = m.author_id', 'left');
 
         if ($type !== null && $type !== '') {
             $builder->where('m.type', $type);
@@ -51,7 +74,16 @@ class MeasureModel extends Model
             $builder->where('m.status', $status);
         }
 
-        return $builder->get()->getResultArray();
+        if ($search !== null && $search !== '') {
+            $builder->groupStart()
+                ->like('m.tracking_no', $search)
+                ->orLike('m.measure_no', $search)
+                ->orLike('m.title', $search)
+                ->orLike('u.fullname', $search)
+                ->groupEnd();
+        }
+
+        return $builder;
     }
 
     /**

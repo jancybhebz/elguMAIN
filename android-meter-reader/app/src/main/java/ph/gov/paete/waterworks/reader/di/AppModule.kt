@@ -22,6 +22,7 @@ import ph.gov.paete.waterworks.reader.data.local.ReferenceDao
 import ph.gov.paete.waterworks.reader.data.local.WaterworksDatabase
 import ph.gov.paete.waterworks.reader.data.remote.WaterworksApi
 import retrofit2.Retrofit
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -58,16 +59,20 @@ object AppModule {
     fun provideOkHttpClient(prefs: AppPreferences): OkHttpClient {
         val dynamicBaseUrlAndAuthInterceptor = Interceptor { chain ->
             val original = chain.request()
-            val configuredBase = runBlocking { prefs.getBaseUrl() }.toHttpUrlOrNull()
-            val newUrl = if (configuredBase != null) {
-                original.url.newBuilder()
-                    .scheme(configuredBase.scheme)
-                    .host(configuredBase.host)
-                    .port(configuredBase.port)
-                    .build()
-            } else {
-                original.url
-            }
+            val rawBase = runBlocking { prefs.getBaseUrl() }
+            val configuredBase = AppPreferences.normalizeBaseUrl(rawBase).toHttpUrlOrNull()
+                ?: throw IOException("Invalid server URL: $rawBase")
+
+            val baseSegments = configuredBase.encodedPathSegments.filter { it.isNotEmpty() }
+            val reqSegments = original.url.encodedPathSegments.filter { it.isNotEmpty() }
+            val combinedPath = "/" + (baseSegments + reqSegments).joinToString("/")
+
+            val newUrl = original.url.newBuilder()
+                .scheme(configuredBase.scheme)
+                .host(configuredBase.host)
+                .port(configuredBase.port)
+                .encodedPath(combinedPath)
+                .build()
 
             val reqBuilder = original.newBuilder().url(newUrl)
             val token = prefs.getAuthToken()

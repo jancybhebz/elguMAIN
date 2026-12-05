@@ -17,10 +17,25 @@ class MeasureController extends BaseLegisController
     {
         $type = $this->request->getGet('type');
         $status = $this->request->getGet('status');
+        $rawSearch = $this->request->getGet('q');
+        $search = is_string($rawSearch) ? trim($rawSearch) : '';
+        $type = is_string($type) && in_array($type, ['ORDINANCE', 'RESOLUTION'], true) ? $type : null;
+        $status = is_string($status) && array_key_exists($status, LegislativeWorkflow::STATUS_LABELS) ? $status : null;
+        $search = mb_substr($search, 0, 100);
+        $pageSize = 20;
+        $model = new MeasureModel();
+        $total = $model->countListWithAuthor($type, $status, $search);
+        $totalPages = max(1, (int) ceil($total / $pageSize));
+        $rawPage = $this->request->getGet('page');
+        $requestedPage = is_scalar($rawPage) ? (int) $rawPage : 1;
+        $page = min($totalPages, max(1, $requestedPage));
 
-        $measures = (new MeasureModel())->getListWithAuthor(
+        $measures = $model->getListWithAuthor(
             is_string($type) ? $type : null,
-            is_string($status) ? $status : null
+            is_string($status) ? $status : null,
+            $search,
+            $pageSize,
+            ($page - 1) * $pageSize
         );
 
         return $this->legisView('measures/index', [
@@ -28,6 +43,13 @@ class MeasureController extends BaseLegisController
             'measures'     => $measures,
             'filterType'   => $type,
             'filterStatus' => $status,
+            'search'       => $search,
+            'page'         => $page,
+            'pageSize'     => $pageSize,
+            'total'        => $total,
+            'totalPages'   => $totalPages,
+            'firstResult'  => $total === 0 ? 0 : (($page - 1) * $pageSize) + 1,
+            'lastResult'   => min($page * $pageSize, $total),
             'statusLabels' => LegislativeWorkflow::STATUS_LABELS,
         ]);
     }
