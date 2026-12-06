@@ -1,7 +1,7 @@
 <?php $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
 <?php $s = $settings ?? []; ?>
-<div class="app-page">
+<div class="app-page miso-shell">
     <header class="app-header"><div><div class="app-eyebrow">Configuration &amp; Governance</div><h1 class="app-header__title">MISO Module Settings</h1></div></header>
     <?= $this->include('miso/partials/nav'); ?>
 

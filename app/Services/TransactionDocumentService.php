@@ -123,6 +123,23 @@ class TransactionDocumentService
                     'priority' => in_array($data['priority'] ?? 'normal', ['low', 'normal', 'high'], true) ? $data['priority'] : 'normal',
                     'due_at' => gmdate('Y-m-d H:i:s', time() + $sla * 86400),
                 ], $actor);
+
+                if ($this->db->tableExists('miso_tickets')) {
+                    $prioCode = in_array($data['priority'] ?? 'normal', ['low', 'normal', 'high'], true) ? $data['priority'] : 'normal';
+                    $prioRow = $this->db->table('miso_priorities')->where('code', $prioCode)->get()->getRowArray();
+                    (new \App\Services\Miso\MisoTicketService($this->db))->createTicket([
+                        'tdms_transaction_id' => $id,
+                        'ims_request_id' => $imsRequest['id'] ?? null,
+                        'requester_name' => $name,
+                        'requester_email' => $email ?: null,
+                        'requester_contact' => $mobile ?: null,
+                        'department_id' => $officeId ?: null,
+                        'priority_id' => $prioRow ? (int) $prioRow['id'] : null,
+                        'subject' => $subject,
+                        'description' => trim((string) ($data['description'] ?? '')) ?: $subject,
+                        'service_type' => 'Repair',
+                    ], $actor);
+                }
             }
             foreach ($attachments as $file) $storedFiles[] = $this->storeTransactionAttachment($id, $subject, $actor, $file);
             if (!$this->db->transStatus()) throw new DomainException('Transaction could not be created.');

@@ -1,26 +1,49 @@
 <?php
 $perms = $misoPermissions ?? [];
-$uri = service('uri')->getPath();
-$items = [
-    ['url' => 'miso/dashboard', 'label' => 'Admin Dashboard', 'icon' => 'grid', 'perm' => 'miso.dashboard.view'],
-    ['url' => 'miso/my-dashboard', 'label' => 'My IT Requests', 'icon' => 'life-buoy', 'perm' => 'miso.portal.view'],
-    ['url' => 'miso/tickets', 'label' => 'Tickets', 'icon' => 'inbox', 'perm' => 'miso.ticket.view_all'],
-    ['url' => 'miso/approvals', 'label' => 'Approvals', 'icon' => 'check-square', 'perm' => 'miso.approval.review'],
-    ['url' => 'miso/assets', 'label' => 'Assets & Parts', 'icon' => 'cpu', 'perm' => 'miso.asset.manage'],
-    ['url' => 'miso/maintenance', 'label' => 'Maintenance & Net', 'icon' => 'calendar', 'perm' => 'miso.maintenance.manage'],
-    ['url' => 'miso/reports', 'label' => 'Reports', 'icon' => 'bar-chart-2', 'perm' => 'miso.reports.view_all'],
-    ['url' => 'miso/knowledge', 'label' => 'Knowledge Base', 'icon' => 'book-open', 'perm' => 'miso.portal.view'],
-    ['url' => 'miso/settings', 'label' => 'Settings', 'icon' => 'settings', 'perm' => 'miso.settings.manage'],
-];
+$uriPath = trim(uri_string(), '/');
+$isActive = static fn (string $prefix): bool => $uriPath === $prefix || str_starts_with($uriPath, $prefix . '/');
 ?>
-<div class="miso-subnav">
-    <?php foreach ($items as $item): ?>
-        <?php if (in_array($item['perm'], $perms, true) || ($item['perm'] === 'miso.portal.view' && in_array('miso.dashboard.view', $perms, true))): ?>
-            <?php $active = str_starts_with(trim($uri, '/'), $item['url']); ?>
-            <a href="<?= base_url($item['url']); ?>" class="btn btn-sm <?= $active ? 'btn-primary' : 'btn-outline-secondary'; ?>">
-                <i data-feather="<?= esc($item['icon']); ?>" class="me-1" style="width:14px;height:14px;"></i>
-                <?= esc($item['label']); ?>
-            </a>
-        <?php endif; ?>
-    <?php endforeach; ?>
-</div>
+<link href="<?= base_url('assets/miso/css/miso-helpdesk.css'); ?>" rel="stylesheet">
+<nav class="miso-nav" aria-label="MISO Helpdesk navigation">
+    <?php if (in_array('miso.dashboard.view', $perms, true)): ?>
+        <a class="nav-link <?= $isActive('miso/dashboard') ? 'active' : ''; ?>" href="<?= base_url('miso/dashboard'); ?>">
+            <i data-feather="grid" aria-hidden="true"></i><span>Command Center</span>
+        </a>
+    <?php endif; ?>
+    <?php if (in_array('miso.portal.view', $perms, true) || in_array('miso.ticket.view_own', $perms, true)): ?>
+        <a class="nav-link <?= $isActive('miso/my-dashboard') ? 'active' : ''; ?>" href="<?= base_url('miso/my-dashboard'); ?>">
+            <i data-feather="user" aria-hidden="true"></i><span>My Requests</span>
+        </a>
+    <?php endif; ?>
+    <a class="nav-link <?= $isActive('miso/tickets') ? 'active' : ''; ?>" href="<?= base_url('miso/tickets'); ?>">
+        <i data-feather="list" aria-hidden="true"></i><span>Tickets</span>
+    </a>
+    <?php if (in_array('miso.approval.review', $perms, true)): ?>
+        <a class="nav-link <?= $isActive('miso/approvals') ? 'active' : ''; ?>" href="<?= base_url('miso/approvals'); ?>">
+            <i data-feather="check-square" aria-hidden="true"></i><span>Approvals</span>
+        </a>
+    <?php endif; ?>
+    <?php if (in_array('miso.asset.manage', $perms, true) || in_array('miso.parts.manage', $perms, true)): ?>
+        <a class="nav-link <?= $isActive('miso/assets') ? 'active' : ''; ?>" href="<?= base_url('miso/assets'); ?>">
+            <i data-feather="hard-drive" aria-hidden="true"></i><span>IT Assets &amp; Inventory</span>
+        </a>
+    <?php endif; ?>
+    <?php if (in_array('miso.maintenance.manage', $perms, true) || in_array('miso.network.manage', $perms, true)): ?>
+        <a class="nav-link <?= $isActive('miso/maintenance') ? 'active' : ''; ?>" href="<?= base_url('miso/maintenance'); ?>">
+            <i data-feather="calendar" aria-hidden="true"></i><span>PM &amp; Network</span>
+        </a>
+    <?php endif; ?>
+    <a class="nav-link <?= $isActive('miso/knowledge') ? 'active' : ''; ?>" href="<?= base_url('miso/knowledge'); ?>">
+        <i data-feather="book-open" aria-hidden="true"></i><span>Knowledge Base</span>
+    </a>
+    <?php if (in_array('miso.reports.view_all', $perms, true)): ?>
+        <a class="nav-link <?= $isActive('miso/reports') ? 'active' : ''; ?>" href="<?= base_url('miso/reports'); ?>">
+            <i data-feather="bar-chart-2" aria-hidden="true"></i><span>Reports</span>
+        </a>
+    <?php endif; ?>
+    <?php if (in_array('miso.settings.manage', $perms, true) || in_array('miso.sla.manage', $perms, true) || in_array('miso.audit.view', $perms, true)): ?>
+        <a class="nav-link <?= $isActive('miso/settings') ? 'active' : ''; ?>" href="<?= base_url('miso/settings'); ?>">
+            <i data-feather="settings" aria-hidden="true"></i><span>Settings</span>
+        </a>
+    <?php endif; ?>
+</nav>

@@ -4,7 +4,7 @@
 <?= $this->endSection(); ?>
 
 <?= $this->section('content'); ?>
-<div class="app-page">
+<div class="app-page miso-shell">
     <header class="app-header">
         <div>
             <div class="app-eyebrow">MISO Helpdesk</div>

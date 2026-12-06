@@ -1,7 +1,7 @@
 <?php $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
 <?php $perf = $performance ?? []; $lk = $lookups ?? []; ?>
-<div class="app-page">
+<div class="app-page miso-shell">
     <header class="app-header">
         <div><div class="app-eyebrow">Analytics &amp; Exports</div><h1 class="app-header__title">MISO Performance Reports</h1></div>
         <div class="app-header__actions d-flex gap-2">

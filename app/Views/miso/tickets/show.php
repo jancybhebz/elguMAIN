@@ -1,7 +1,7 @@
 <?php $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
 <?php $t = $ticket ?? []; $perms = $misoPermissions ?? []; $lk = $lookups ?? []; ?>
-<div class="app-page">
+<div class="app-page miso-shell">
     <header class="app-header">
         <div>
             <div class="app-eyebrow">Ticket Detail</div>
@@ -11,6 +11,9 @@
             <a class="btn btn-outline-secondary" target="_blank" href="<?= base_url('miso/tickets/' . (int) $t['id'] . '/print'); ?>">
                 <i data-feather="printer" class="me-1"></i>Print A4 Slip
             </a>
+            <?php if (in_array('miso.ticket.edit', $perms, true)): ?>
+                <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#misoEditTicketModal">Edit Ticket</button>
+            <?php endif; ?>
             <?php if (in_array('miso.ticket.assign', $perms, true)): ?>
                 <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#misoAssignModal">Assign Technician</button>
             <?php endif; ?>
@@ -152,6 +155,26 @@
     </div>
 </div>
 
+<!-- Edit Ticket Modal (Maximized) -->
+<div class="modal fade" id="misoEditTicketModal" tabindex="-1"><div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-scrollable"><form id="misoEditTicketForm" class="modal-content">
+    <div class="modal-header">
+        <h5 class="modal-title">Edit Ticket — <?= esc($t['ticket_number']); ?></h5>
+        <div class="ms-auto d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary miso-modal-maximize" aria-pressed="false" title="Maximize modal"><i data-feather="maximize-2" aria-hidden="true"></i></button>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+    </div>
+    <div class="modal-body row g-3">
+        <div class="col-md-8"><label class="form-label">Subject</label><input type="text" name="subject" class="form-control" value="<?= esc($t['subject'], 'attr'); ?>" required></div>
+        <div class="col-md-4"><label class="form-label">Service Type</label><select name="service_type" class="form-select"><?php foreach (['Repair', 'Maintenance', 'Technical Support', 'Inspection'] as $st): ?><option value="<?= esc($st); ?>" <?= ($t['service_type'] ?? '') === $st ? 'selected' : ''; ?>><?= esc($st); ?></option><?php endforeach; ?></select></div>
+        <div class="col-md-4"><label class="form-label">Category</label><select name="category_id" class="form-select"><option value="">— None —</option><?php foreach (($lk['categories'] ?? []) as $c): ?><option value="<?= (int) $c['id']; ?>" <?= (int) ($t['category_id'] ?? 0) === (int) $c['id'] ? 'selected' : ''; ?>><?= esc($c['name']); ?></option><?php endforeach; ?></select></div>
+        <div class="col-md-4"><label class="form-label">Equipment</label><select name="equipment_id" class="form-select"><option value="">— None —</option><?php foreach (($lk['equipment'] ?? []) as $eq): ?><option value="<?= (int) $eq['id']; ?>" <?= (int) ($t['equipment_id'] ?? 0) === (int) $eq['id'] ? 'selected' : ''; ?>><?= esc($eq['asset_code'] . ' — ' . $eq['equipment_name']); ?></option><?php endforeach; ?></select></div>
+        <div class="col-md-4"><label class="form-label">Location</label><input type="text" name="location" class="form-control" value="<?= esc($t['location'] ?? '', 'attr'); ?>"></div>
+        <div class="col-12"><label class="form-label">Description</label><textarea name="description" class="form-control" rows="4" required><?= esc($t['description']); ?></textarea></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
+</form></div></div>
+
 <!-- Assign Modal -->
 <div class="modal fade" id="misoAssignModal" tabindex="-1"><div class="modal-dialog"><form id="misoAssignForm" class="modal-content">
     <div class="modal-header"><h5 class="modal-title">Assign Technician</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -253,6 +276,7 @@ window.MISO_BASE_URL = <?= json_encode(base_url()); ?>;
 <script <?= csp_script_nonce(); ?>>
 $(function () {
     var tid = <?= (int) $t['id']; ?>;
+    $('#misoEditTicketForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/update', this); });
     $('#misoAssignForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/assign', this); });
     $('#misoDiagnosisForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/diagnosis', this); });
     $('#misoResolveForm').on('submit', function (e) { e.preventDefault(); MisoHelpdesk.postForm(window.MISO_BASE_URL + 'miso/api/tickets/' + tid + '/resolve', this); });

@@ -1,14 +1,19 @@
 <?php $lk = $lookups ?? []; ?>
 <div class="modal fade" id="misoCreateTicketModal" tabindex="-1" aria-labelledby="misoCreateTicketLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-scrollable">
         <form id="misoCreateTicketForm" class="modal-content" enctype="multipart/form-data">
             <div class="modal-header">
                 <h5 class="modal-title" id="misoCreateTicketLabel">New Maintenance &amp; Repair Request Slip</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <div class="ms-auto d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary miso-modal-maximize" aria-pressed="false" title="Maximize modal">
+                        <i data-feather="maximize-2" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
             </div>
             <div class="modal-body">
-                <h6 class="text-uppercase text-muted small fw-bold mb-2">Section A — Request Information</h6>
-                <div class="row g-3 mb-3">
+                <div class="miso-section-heading">Section A — Request Information</div>
+                <div class="row g-3 mb-4">
                     <div class="col-md-4">
                         <label class="form-label">Requesting Office / Department</label>
                         <select name="department_id" class="form-select">
@@ -53,8 +58,8 @@
                     </div>
                 </div>
 
-                <h6 class="text-uppercase text-muted small fw-bold mb-2">Section B — Equipment / System Information</h6>
-                <div class="row g-3 mb-3">
+                <div class="miso-section-heading">Section B — Equipment / System Information</div>
+                <div class="row g-3 mb-4">
                     <div class="col-md-4">
                         <label class="form-label">Category</label>
                         <select name="category_id" class="form-select">
@@ -87,7 +92,7 @@
                     </div>
                 </div>
 
-                <h6 class="text-uppercase text-muted small fw-bold mb-2">Section C — Issue Description</h6>
+                <div class="miso-section-heading">Section C — Issue Description</div>
                 <div class="row g-3">
                     <div class="col-md-8">
                         <label class="form-label">Subject / Concern Summary <span class="text-danger">*</span></label>
@@ -102,7 +107,7 @@
                     </div>
                     <div class="col-12">
                         <label class="form-label">Detailed Description of Concern <span class="text-danger">*</span></label>
-                        <textarea name="description" class="form-control" rows="3" required></textarea>
+                        <textarea name="description" class="form-control" rows="4" required></textarea>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Troubleshooting Already Performed</label>

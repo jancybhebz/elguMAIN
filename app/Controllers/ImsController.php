@@ -41,18 +41,7 @@ class ImsController extends BaseController
 
     public function index()
     {
-        return $this->page('ims/index', 'Information Management Systems', [
-            'summary' => $this->ims->dashboard(),
-            'requests' => $this->ims->serviceRequests(),
-            'equipment' => $this->ims->equipmentList(),
-            'assignments' => $this->ims->equipmentAssignments(),
-            'supplies' => $this->ims->suppliesList(),
-            'activeSupplies' => $this->ims->suppliesList(true),
-            'movements' => $this->ims->supplyMovements(),
-            'maintenance' => $this->ims->maintenanceSchedules(),
-            'offices' => $this->ims->offices(),
-            'users' => $this->ims->users(),
-        ]);
+        return redirect()->to(base_url('miso/dashboard'));
     }
 
     public function assignRequest(int $id)

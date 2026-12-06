@@ -42,10 +42,92 @@ class OperationsController extends BaseMisoController
     public function assets()
     {
         $inv = new MisoInventoryService();
+        $lk = (new MisoTicketService())->lookups();
         return $this->renderMiso('miso/assets/index', 'MISO IT Assets & Spare Parts', [
             'equipment' => $inv->listEquipment(),
+            'assignments' => $inv->equipmentAssignments(),
             'supplies' => $inv->listSupplies(),
+            'movements' => $inv->supplyMovements(),
+            'offices' => $lk['offices'],
+            'users' => $lk['technicians'],
         ]);
+    }
+
+    public function apiSaveAsset()
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            $id = (int) ($payload['id'] ?? 0);
+            $savedId = (new MisoInventoryService())->saveEquipment($id, $payload, $this->actorId());
+            return $this->jsonSuccess(['id' => $savedId], $id > 0 ? 'IT equipment updated.' : 'IT equipment registered.', $id > 0 ? 200 : 201);
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        }
+    }
+
+    public function apiAssignAsset(int $id)
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            (new MisoInventoryService())->assignEquipment($id, $payload, $this->actorId());
+            return $this->jsonSuccess([], 'IT equipment assigned.');
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        }
+    }
+
+    public function apiReturnAsset(int $id)
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            (new MisoInventoryService())->returnEquipment($id, $payload, $this->actorId());
+            return $this->jsonSuccess([], 'IT equipment return recorded.');
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        }
+    }
+
+    public function apiArchiveAsset(int $id)
+    {
+        try {
+            (new MisoInventoryService())->archiveEquipment($id, $this->actorId());
+            return $this->jsonSuccess([], 'IT equipment archived.');
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        }
+    }
+
+    public function apiSaveSupply()
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            $id = (int) ($payload['id'] ?? 0);
+            $savedId = (new MisoInventoryService())->saveSupply($id, $payload, $this->actorId());
+            return $this->jsonSuccess(['id' => $savedId], $id > 0 ? 'IT supply item updated.' : 'IT supply item added.', $id > 0 ? 200 : 201);
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        }
+    }
+
+    public function apiAdjustSupplyStock(int $id)
+    {
+        try {
+            $payload = $this->request->getPost() ?: ($this->request->getJSON(true) ?? []);
+            (new MisoInventoryService())->adjustSupplyStock($id, $payload, $this->actorId());
+            return $this->jsonSuccess([], 'IT supply stock balance updated.');
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        }
+    }
+
+    public function apiArchiveSupply(int $id)
+    {
+        try {
+            (new MisoInventoryService())->archiveSupply($id, $this->actorId());
+            return $this->jsonSuccess([], 'IT supply item archived.');
+        } catch (Throwable $e) {
+            return $this->jsonError($e->getMessage(), 422);
+        }
     }
 
     public function apiAssets()

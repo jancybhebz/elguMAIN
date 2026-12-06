@@ -1,7 +1,7 @@
 <?php $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
 <?php $perms = $misoPermissions ?? []; ?>
-<div class="app-page">
+<div class="app-page miso-shell">
     <header class="app-header">
         <div><div class="app-eyebrow">Self-Service &amp; SOPs</div><h1 class="app-header__title">MISO Knowledge Base</h1></div>
         <?php if (in_array('miso.knowledge.manage', $perms, true)): ?>
@@ -23,9 +23,15 @@
 </div>
 
 <?php if (in_array('miso.knowledge.manage', $perms, true)): ?>
-<div class="modal fade" id="misoKbModal" tabindex="-1"><div class="modal-dialog modal-lg"><form method="post" action="<?= base_url('miso/knowledge/save'); ?>" class="modal-content">
+<div class="modal fade" id="misoKbModal" tabindex="-1"><div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-scrollable"><form method="post" action="<?= base_url('miso/knowledge/save'); ?>" class="modal-content">
     <?= csrf_field(); ?>
-    <div class="modal-header"><h5 class="modal-title">Publish Knowledge Base Article</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-header">
+        <h5 class="modal-title">Publish Knowledge Base Article</h5>
+        <div class="ms-auto d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary miso-modal-maximize" aria-pressed="false" title="Maximize modal"><i data-feather="maximize-2" aria-hidden="true"></i></button>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+    </div>
     <div class="modal-body">
         <input type="text" name="title" class="form-control mb-2" placeholder="Article Title" required>
         <div class="row g-2 mb-2">

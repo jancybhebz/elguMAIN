@@ -2,6 +2,7 @@
 
 namespace App\Services\Miso;
 
+use App\Services\Ims\ImsService;
 use CodeIgniter\Database\BaseConnection;
 use DomainException;
 use InvalidArgumentException;
@@ -10,12 +11,24 @@ class MisoInventoryService
 {
     private BaseConnection $db;
     private MisoAuditService $audit;
+    private ImsService $ims;
 
     public function __construct(?BaseConnection $db = null)
     {
         $this->db = $db ?? db_connect();
         $this->audit = new MisoAuditService($this->db);
+        $this->ims = new ImsService($this->db);
     }
+
+    public function equipmentAssignments(int $limit = 300): array { return $this->ims->equipmentAssignments($limit); }
+    public function supplyMovements(int $limit = 300): array { return $this->ims->supplyMovements($limit); }
+    public function saveEquipment(int $id, array $data, int $actorId): int { return $this->ims->saveEquipment($id, $data, $actorId); }
+    public function assignEquipment(int $equipmentId, array $data, int $actorId): void { $this->ims->assignEquipment($equipmentId, $data, $actorId); }
+    public function returnEquipment(int $equipmentId, array $data, int $actorId): void { $this->ims->returnEquipment($equipmentId, $data, $actorId); }
+    public function archiveEquipment(int $equipmentId, int $actorId): void { $this->ims->archiveEquipment($equipmentId, $actorId); }
+    public function saveSupply(int $id, array $data, int $actorId): int { return $this->ims->saveSupply($id, $data, $actorId); }
+    public function adjustSupplyStock(int $supplyId, array $data, int $actorId): void { $this->ims->adjustSupplyStock($supplyId, $data, $actorId); }
+    public function archiveSupply(int $supplyId, int $actorId): void { $this->ims->archiveSupply($supplyId, $actorId); }
 
     /**
      * Reserve or directly issue a spare part from ims_supplies with row-level locking.

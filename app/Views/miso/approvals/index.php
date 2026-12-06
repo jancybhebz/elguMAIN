@@ -1,6 +1,6 @@
 <?php $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
-<div class="app-page">
+<div class="app-page miso-shell">
     <header class="app-header"><div><div class="app-eyebrow">Supervisory Controls</div><h1 class="app-header__title">Approval Queue</h1></div></header>
     <?= $this->include('miso/partials/nav'); ?>
     <div class="card border-0 shadow-sm"><div class="card-body">

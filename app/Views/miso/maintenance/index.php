@@ -1,7 +1,7 @@
 <?php $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
 <?php $lk = $lookups ?? []; ?>
-<div class="app-page">
+<div class="app-page miso-shell">
     <header class="app-header">
         <div><div class="app-eyebrow">Preventive Maintenance &amp; Infrastructure</div><h1 class="app-header__title">Maintenance Plans, Network Incidents &amp; Remote Logs</h1></div>
         <div class="app-header__actions d-flex flex-wrap gap-2">
@@ -59,9 +59,15 @@
     </div>
 </div>
 
-<!-- PM Plan Modal -->
-<div class="modal fade" id="misoPmPlanModal" tabindex="-1"><div class="modal-dialog"><form id="misoPmPlanForm" class="modal-content">
-    <div class="modal-header"><h5 class="modal-title">New Preventive Maintenance Plan</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+<!-- PM Plan Modal (Maximized) -->
+<div class="modal fade" id="misoPmPlanModal" tabindex="-1"><div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-scrollable"><form id="misoPmPlanForm" class="modal-content">
+    <div class="modal-header">
+        <h5 class="modal-title">New Preventive Maintenance Plan</h5>
+        <div class="ms-auto d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary miso-modal-maximize" aria-pressed="false" title="Maximize modal"><i data-feather="maximize-2" aria-hidden="true"></i></button>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+    </div>
     <div class="modal-body">
         <input type="text" name="title" class="form-control mb-2" placeholder="Plan title" required>
         <div class="row g-2 mb-2">

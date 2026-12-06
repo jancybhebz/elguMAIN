@@ -458,6 +458,7 @@ class MisoTicketService
         }
 
         $this->audit->log($actorId, 'ticket.assigned', 'miso_ticket', $ticketId, ['assigned_technician_id' => $ticket['assigned_technician_id']], ['assigned_technician_id' => $technicianId], $ip);
+        $this->syncToTdmsAndIms($ticket, $toStatus, 'MISO assigned to ' . $tech['fullname'], $actorId);
         $this->db->transComplete();
 
         $this->notifyTicketEvent($ticketId, 'ticket_assigned', "Assigned: {$ticket['ticket_number']}", "You have been assigned to ticket {$ticket['ticket_number']} ({$ticket['subject']}).", [$technicianId]);
@@ -534,6 +535,7 @@ class MisoTicketService
 
         $this->sla->handleStatusChange($ticketId, $fromStatus, $toStatus, $actorId);
         $this->audit->log($actorId, 'ticket.status_changed', 'miso_ticket', $ticketId, ['status' => $fromStatus], ['status' => $toStatus, 'reason' => $reason], $ip);
+        $this->syncToTdmsAndIms($ticket, $toStatus, $reason !== '' ? $reason : 'MISO status updated to ' . $toStatus, $actorId);
 
         $this->db->transComplete();
 
@@ -746,12 +748,30 @@ class MisoTicketService
             ->get()
             ->getResultArray();
 
+        $totalEquipment = $this->db->tableExists('ims_equipment') ? $this->db->table('ims_equipment')->where('status !=', 'archived')->countAllResults() : 0;
+        $operationalEquipment = $this->db->tableExists('ims_equipment') ? $this->db->table('ims_equipment')->where('status', 'operational')->countAllResults() : 0;
+        $underRepairEquipment = $this->db->tableExists('ims_equipment') ? $this->db->table('ims_equipment')->where('status', 'under_repair')->countAllResults() : 0;
+        $activeSupplies = $this->db->tableExists('ims_supplies') ? $this->db->table('ims_supplies')->where('status', 'active')->countAllResults() : 0;
+        $lowStockSupplies = $this->db->tableExists('ims_supplies')
+            ? $this->db->table('ims_supplies')->where('status', 'active')->where('current_stock <= reorder_level', null, false)->orderBy('current_stock', 'ASC')->get()->getResultArray()
+            : [];
+        $dueMaintenanceCount = $this->db->tableExists('miso_maintenance_work_orders')
+            ? $this->db->table('miso_maintenance_work_orders')->whereIn('status', ['scheduled', 'overdue'])->where('due_date <=', gmdate('Y-m-d', strtotime('+7 days')))->countAllResults()
+            : 0;
+
         return [
             'total_tickets' => $total,
             'open_tickets' => $open,
             'overdue_tickets' => $overdue,
             'pending_approvals' => $pendingApprovals,
             'sla_compliance' => $slaCompliance,
+            'total_equipment' => $totalEquipment,
+            'operational_equipment' => $operationalEquipment,
+            'under_repair_equipment' => $underRepairEquipment,
+            'active_supplies' => $activeSupplies,
+            'low_stock_count' => count($lowStockSupplies),
+            'low_stock_supplies' => $lowStockSupplies,
+            'due_maintenance_count' => $dueMaintenanceCount,
             'workload' => $workload,
             'recent_tickets' => $recent,
         ];
@@ -861,6 +881,48 @@ class MisoTicketService
                 'send_email' => true,
             ]);
         } catch (Throwable) {
+        }
+    }
+
+    private function syncToTdmsAndIms(array $ticket, string $misoStatus, string $remarks, int $actorId): void
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        if (! empty($ticket['ims_request_id']) && $this->db->tableExists('ims_service_requests')) {
+            $imsStatus = match ($misoStatus) {
+                'submitted', 'under_review' => 'pending',
+                'assigned' => 'assigned',
+                'in_progress', 'on_hold', 'pending_approval', 'reopened' => 'in_progress',
+                'awaiting_parts' => 'waiting_parts',
+                'resolved' => 'resolved',
+                'acknowledged', 'closed' => 'closed',
+                'cancelled' => 'cancelled',
+                default => 'in_progress',
+            };
+            $this->db->table('ims_service_requests')->where('id', (int) $ticket['ims_request_id'])->update([
+                'status' => $imsStatus,
+                'updated_at' => $now,
+            ]);
+        }
+
+        if (! empty($ticket['tdms_transaction_id']) && $this->db->tableExists('tdms_transactions')) {
+            $tdmsStatus = match ($misoStatus) {
+                'resolved', 'acknowledged', 'closed' => 'completed',
+                'cancelled' => 'cancelled',
+                default => 'in_progress',
+            };
+            $this->db->table('tdms_transactions')->where('id', (int) $ticket['tdms_transaction_id'])->update([
+                'status' => $tdmsStatus,
+                'updated_at' => $now,
+            ]);
+            if ($this->db->tableExists('tdms_transaction_history')) {
+                $this->db->table('tdms_transaction_history')->insert([
+                    'transaction_id' => (int) $ticket['tdms_transaction_id'],
+                    'status' => $tdmsStatus,
+                    'remarks' => mb_substr($remarks, 0, 240),
+                    'actor_id' => $actorId > 0 ? $actorId : null,
+                    'created_at' => $now,
+                ]);
+            }
         }
     }
 }

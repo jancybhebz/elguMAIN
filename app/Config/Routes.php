@@ -693,6 +693,13 @@ $routes->group('miso', static function ($routes) {
 
         $routes->post('approvals/(:num)/decision', 'Miso\OperationsController::apiApprovalDecision/$1', ['filter' => 'misoPermission:miso.approval.review']);
         $routes->get('assets', 'Miso\OperationsController::apiAssets', ['filter' => 'misoPermission:miso.asset.manage,miso.ticket.view_all']);
+        $routes->post('assets/save', 'Miso\OperationsController::apiSaveAsset', ['filter' => 'misoPermission:miso.asset.manage']);
+        $routes->post('assets/(:num)/assign', 'Miso\OperationsController::apiAssignAsset/$1', ['filter' => 'misoPermission:miso.asset.manage']);
+        $routes->post('assets/(:num)/return', 'Miso\OperationsController::apiReturnAsset/$1', ['filter' => 'misoPermission:miso.asset.manage']);
+        $routes->post('assets/(:num)/archive', 'Miso\OperationsController::apiArchiveAsset/$1', ['filter' => 'misoPermission:miso.asset.manage']);
+        $routes->post('supplies/save', 'Miso\OperationsController::apiSaveSupply', ['filter' => 'misoPermission:miso.parts.manage']);
+        $routes->post('supplies/(:num)/stock', 'Miso\OperationsController::apiAdjustSupplyStock/$1', ['filter' => 'misoPermission:miso.parts.manage']);
+        $routes->post('supplies/(:num)/archive', 'Miso\OperationsController::apiArchiveSupply/$1', ['filter' => 'misoPermission:miso.parts.manage']);
         $routes->post('maintenance-plans', 'Miso\OperationsController::apiCreateMaintenancePlan', ['filter' => 'misoPermission:miso.maintenance.manage']);
         $routes->post('work-orders/(:num)/complete', 'Miso\OperationsController::apiCompleteWorkOrder/$1', ['filter' => 'misoPermission:miso.maintenance.manage']);
         $routes->post('network-incidents', 'Miso\OperationsController::apiCreateNetworkIncident', ['filter' => 'misoPermission:miso.network.manage']);
