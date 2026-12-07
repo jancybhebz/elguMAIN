@@ -34,6 +34,7 @@
 </head>
 
 <body data-theme="light" class="admin-shell">
+	<div id="sidebarFloatingBackdrop" class="admin-sidebar-backdrop" aria-hidden="true"></div>
 	<div class="wrapper admin-shell__wrapper">
 		<?= $this->include('layouts/sidebar'); ?>
 		<div class="main admin-shell__main">
@@ -199,6 +200,64 @@
 						adjustTables();
 					});
 				}
+			})();
+
+			(function () {
+				var sidebar = document.getElementById('sidebar');
+				var backdrop = document.getElementById('sidebarFloatingBackdrop');
+				if (!sidebar) return;
+
+				// Always start hidden on page load
+				sidebar.classList.remove('collapsed');
+
+				function syncSidebarState() {
+					var isOpen = sidebar.classList.contains('collapsed');
+					if (backdrop) {
+						backdrop.classList.toggle('is-open', isOpen);
+					}
+					document.querySelectorAll('.js-sidebar-toggle').forEach(function (btn) {
+						btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+					});
+				}
+
+				function hideSidebar() {
+					if (sidebar.classList.contains('collapsed')) {
+						sidebar.classList.remove('collapsed');
+						syncSidebarState();
+					}
+				}
+
+				if (typeof MutationObserver !== 'undefined') {
+					new MutationObserver(syncSidebarState).observe(sidebar, {
+						attributes: true,
+						attributeFilter: ['class']
+					});
+				}
+
+				if (backdrop) {
+					backdrop.addEventListener('click', hideSidebar);
+				}
+
+				document.addEventListener('click', function (e) {
+					if (!sidebar.classList.contains('collapsed')) return;
+					if (sidebar.contains(e.target) || e.target.closest('.js-sidebar-toggle')) return;
+					hideSidebar();
+				});
+
+				document.addEventListener('keydown', function (e) {
+					if (e.key === 'Escape') {
+						hideSidebar();
+					}
+				});
+
+				sidebar.addEventListener('click', function (e) {
+					var link = e.target.closest('a.sidebar-link');
+					if (link && !link.hasAttribute('data-bs-toggle')) {
+						hideSidebar();
+					}
+				});
+
+				syncSidebarState();
 			})();
 		});
 	</script>

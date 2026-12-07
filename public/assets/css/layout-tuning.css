@@ -33,28 +33,53 @@ body.admin-shell {
 }
 
 .admin-sidebar {
-  z-index: 1040;
+  z-index: 1045;
   position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
+  top: 16px;
+  bottom: 16px;
+  left: 16px;
   flex: 0 0 272px;
+  width: 272px;
   min-width: 272px;
-  max-width: 272px;
-  height: 100dvh;
-  margin-left: -272px;
+  max-width: calc(100vw - 32px);
+  height: calc(100dvh - 32px);
+  margin-left: 0 !important;
+  border-radius: 14px;
   background: #fff !important;
-  border-right: 1px solid var(--admin-line);
-  box-shadow: 8px 0 24px rgba(31, 48, 64, 0.12);
-  transition: margin-left 0.25s ease-in-out;
+  border: 1px solid var(--admin-line);
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+  transform: translateX(calc(-100% - 32px));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0.24s ease;
 }
 
 .admin-sidebar .sidebar-content {
   position: relative;
-  height: 100dvh;
-  min-height: 100dvh;
+  height: 100%;
+  min-height: 100%;
   overflow-y: auto;
   background: #fff !important;
+}
+
+.admin-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.admin-sidebar-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .admin-sidebar__brand {
@@ -514,6 +539,10 @@ body.admin-shell {
 
 body:not([data-sidebar-position="right"]) .admin-sidebar.collapsed,
 .admin-sidebar.collapsed {
+  transform: translateX(0) !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
   margin-left: 0 !important;
 }
 @media (max-width: 991.98px) {
