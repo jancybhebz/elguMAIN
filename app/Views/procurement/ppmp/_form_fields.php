@@ -99,100 +99,105 @@ $actionUrl        = $isEdit ? base_url('procurement/ppmp/' . (int) $ppmp['id'] .
             </div>
         </div>
         <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-bordered table-sm mb-0 ppmp-repeater-table" id="ppmpItemsTable">
-                    <thead class="table-light">
-                        <tr>
-                            <th class="col-desc">1. General Description &amp; Objective</th>
-                            <th>2. Project Type</th>
-                            <th>3. Quantity &amp; Size</th>
-                            <th>4. Procurement Mode</th>
-                            <th class="col-sm text-center">5. Pre-Proc</th>
-                            <th class="col-sm">6. Start (MM/YYYY)</th>
-                            <th class="col-sm">7. End (MM/YYYY)</th>
-                            <th class="col-sm">8. Delivery (MM/YYYY)</th>
-                            <th>9. Source of Funds</th>
-                            <th>10. Est. Budget (PhP)</th>
-                            <th>11. Supporting Docs</th>
-                            <th>12. Remarks</th>
-                            <th class="col-sm text-center">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody id="ppmpItemsBody">
-                        <?php foreach ($items as $idx => $item): ?>
-                            <tr class="ppmp-item-row">
-                                <td class="col-desc">
+            <div class="ppmp-item-list" id="ppmpItemsBody">
+                <?php foreach ($items as $idx => $item): ?>
+                    <div class="ppmp-item-card ppmp-item-row">
+                        <div class="ppmp-item-card__header">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle ppmp-item-number">Item #<?= $idx + 1; ?></span>
+                                <span class="small text-muted">12-Column NGPA Line Item</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary duplicate-row-btn" title="Duplicate Item" aria-label="Duplicate Item">&#x2398; Duplicate</button>
+                                <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove Item" aria-label="Remove Item">&times; Remove</button>
+                            </div>
+                        </div>
+                        <div class="ppmp-item-card__body">
+                            <div class="row g-2 align-items-start">
+                                <div class="col-12 col-lg-5">
+                                    <label class="form-label">1. General Description &amp; Objective <span class="text-danger">*</span></label>
                                     <textarea class="form-control form-control-sm" name="items[<?= $idx; ?>][project_description]" rows="2" required><?= esc((string) ($item['project_description'] ?? '')); ?></textarea>
-                                </td>
-                                <td>
+                                </div>
+                                <div class="col-6 col-md-4 col-lg-2">
+                                    <label class="form-label">2. Project Type <span class="text-danger">*</span></label>
                                     <select class="form-select form-select-sm" name="items[<?= $idx; ?>][project_type]" required>
                                         <?php foreach (['Goods', 'Infrastructure', 'Consulting Services'] as $pt): ?>
                                             <option value="<?= esc($pt, 'attr'); ?>"<?= (($item['project_type'] ?? 'Goods') === $pt) ? ' selected' : ''; ?>><?= esc($pt); ?></option>
                                         <?php endforeach; ?>
                                     </select>
-                                </td>
-                                <td>
+                                </div>
+                                <div class="col-6 col-md-4 col-lg-2">
+                                    <label class="form-label">3. Quantity &amp; Size <span class="text-danger">*</span></label>
                                     <textarea class="form-control form-control-sm" name="items[<?= $idx; ?>][quantity_size]" rows="2" required placeholder="e.g. 50 units"><?= esc((string) ($item['quantity_size'] ?? '')); ?></textarea>
-                                </td>
-                                <td>
+                                </div>
+                                <div class="col-8 col-md-4 col-lg-2">
+                                    <label class="form-label">4. Procurement Mode <span class="text-danger">*</span></label>
                                     <select class="form-select form-select-sm" name="items[<?= $idx; ?>][procurement_mode]" required>
                                         <?php foreach ($procurementModes as $pm): ?>
                                             <option value="<?= esc($pm, 'attr'); ?>"<?= (($item['procurement_mode'] ?? '') === $pm) ? ' selected' : ''; ?>><?= esc($pm); ?></option>
                                         <?php endforeach; ?>
                                     </select>
-                                </td>
-                                <td class="col-sm text-center">
-                                    <div class="form-check d-inline-block mt-1">
+                                </div>
+                                <div class="col-4 col-md-12 col-lg-1">
+                                    <label class="form-label d-block">5. Pre-Proc</label>
+                                    <div class="form-check form-switch mt-1">
                                         <input class="form-check-input" type="checkbox" name="items[<?= $idx; ?>][pre_proc_conference]" value="1"<?= ! empty($item['pre_proc_conference']) ? ' checked' : ''; ?>>
+                                        <span class="small text-muted d-lg-none">Required</span>
                                     </div>
-                                </td>
-                                <td class="col-sm">
+                                </div>
+
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <label class="form-label">6. Start (MM/YYYY) <span class="text-danger">*</span></label>
                                     <input type="text" class="form-control form-control-sm" name="items[<?= $idx; ?>][start_procurement]" value="<?= esc((string) ($item['start_procurement'] ?? ''), 'attr'); ?>" pattern="(0[1-9]|1[0-2])\/\d{4}" placeholder="MM/YYYY" required>
-                                </td>
-                                <td class="col-sm">
+                                </div>
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <label class="form-label">7. End (MM/YYYY) <span class="text-danger">*</span></label>
                                     <input type="text" class="form-control form-control-sm" name="items[<?= $idx; ?>][end_procurement]" value="<?= esc((string) ($item['end_procurement'] ?? ''), 'attr'); ?>" pattern="(0[1-9]|1[0-2])\/\d{4}" placeholder="MM/YYYY" required>
-                                </td>
-                                <td class="col-sm">
+                                </div>
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <label class="form-label">8. Delivery (MM/YYYY) <span class="text-danger">*</span></label>
                                     <input type="text" class="form-control form-control-sm" name="items[<?= $idx; ?>][delivery_period]" value="<?= esc((string) ($item['delivery_period'] ?? ''), 'attr'); ?>" pattern="(0[1-9]|1[0-2])\/\d{4}" placeholder="MM/YYYY" required>
-                                </td>
-                                <td>
+                                </div>
+                                <div class="col-6 col-sm-6 col-lg-3">
+                                    <label class="form-label">9. Source of Funds <span class="text-danger">*</span></label>
                                     <select class="form-select form-select-sm" name="items[<?= $idx; ?>][source_of_funds]" required>
                                         <?php foreach ($fundSources as $fs): ?>
                                             <option value="<?= esc($fs, 'attr'); ?>"<?= (($item['source_of_funds'] ?? '') === $fs) ? ' selected' : ''; ?>><?= esc($fs); ?></option>
                                         <?php endforeach; ?>
                                     </select>
-                                </td>
-                                <td>
-                                    <input type="number" step="0.01" min="0.01" class="form-control form-control-sm text-end budget-input" name="items[<?= $idx; ?>][estimated_budget]" value="<?= esc(number_format((float) ($item['estimated_budget'] ?? 0), 2, '.', ''), 'attr'); ?>" required>
-                                </td>
-                                <td>
+                                </div>
+                                <div class="col-12 col-sm-6 col-lg-3">
+                                    <label class="form-label">10. Est. Budget (PhP) <span class="text-danger">*</span></label>
+                                    <input type="number" step="0.01" min="0.01" class="form-control form-control-sm text-end fw-semibold budget-input" name="items[<?= $idx; ?>][estimated_budget]" value="<?= esc(number_format((float) ($item['estimated_budget'] ?? 0), 2, '.', ''), 'attr'); ?>" required>
+                                </div>
+
+                                <div class="col-12 col-lg-6">
+                                    <label class="form-label">11. Supporting Docs (Market Scoping)</label>
                                     <input type="hidden" class="scoping-id-input" name="items[<?= $idx; ?>][market_scoping_id]" value="<?= esc((string) ($item['market_scoping_id'] ?? ''), 'attr'); ?>">
                                     <input type="hidden" class="supporting-docs-input" name="items[<?= $idx; ?>][supporting_docs]" value="<?= esc((string) ($item['supporting_docs'] ?? ''), 'attr'); ?>">
-                                    <div class="scoping-label small text-muted mb-1">
-                                        <?= ! empty($item['supporting_docs']) ? esc($item['supporting_docs']) : 'No Market Scoping attached'; ?>
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border rounded px-2 py-1 bg-light">
+                                        <span class="scoping-label small text-muted">
+                                            <?= ! empty($item['supporting_docs']) ? esc($item['supporting_docs']) : 'No Market Scoping attached'; ?>
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-outline-primary attach-scoping-btn text-nowrap">
+                                            Attach Market Scoping
+                                        </button>
                                     </div>
-                                    <button type="button" class="btn btn-sm btn-outline-primary attach-scoping-btn text-nowrap">
-                                        Attach Market Scoping
-                                    </button>
-                                </td>
-                                <td>
-                                    <input type="text" class="form-control form-control-sm" name="items[<?= $idx; ?>][remarks]" value="<?= esc((string) ($item['remarks'] ?? ''), 'attr'); ?>">
-                                </td>
-                                <td class="col-sm text-center text-nowrap">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary duplicate-row-btn" title="Duplicate Row" aria-label="Duplicate Row">&#x2398;</button>
-                                    <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove Row" aria-label="Remove Row">&times;</button>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                    <tfoot class="table-light">
-                        <tr>
-                            <td colspan="9" class="text-end fw-bold">Total Estimated Budget (PhP):</td>
-                            <td class="text-end fw-bold" id="ppmpGrandTotal">&#8369;0.00</td>
-                            <td colspan="3"></td>
-                        </tr>
-                    </tfoot>
-                </table>
+                                </div>
+                                <div class="col-12 col-lg-6">
+                                    <label class="form-label">12. Remarks</label>
+                                    <input type="text" class="form-control form-control-sm" name="items[<?= $idx; ?>][remarks]" value="<?= esc((string) ($item['remarks'] ?? ''), 'attr'); ?>" placeholder="Optional remarks">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-top bg-light">
+                <span class="small text-muted">All 12 NGPA (RA 12009) columns are arranged per line item without horizontal scrolling.</span>
+                <div class="fw-bold">
+                    Total Estimated Budget (PhP): <span class="text-primary ms-1" id="ppmpGrandTotal">&#8369;0.00</span>
+                </div>
             </div>
         </div>
         <div class="card-footer d-flex justify-content-end gap-2">

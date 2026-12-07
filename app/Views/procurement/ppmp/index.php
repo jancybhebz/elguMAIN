@@ -44,16 +44,6 @@
     padding: 0.28rem 0.65rem;
     font-size: 0.8rem;
 }
-.ppmp-repeater-table th { font-size: .78rem; white-space: nowrap; vertical-align: middle; }
-.ppmp-repeater-table td { min-width: 130px; vertical-align: top; }
-.ppmp-repeater-table td.col-desc { min-width: 240px; }
-.ppmp-repeater-table td.col-sm { min-width: 95px; }
-@media (min-width: 1200px) {
-    .modal-xxl {
-        --bs-modal-width: 96vw;
-        max-width: 1800px;
-    }
-}
 .ppmp-submodal {
     z-index: 1065;
 }
@@ -295,7 +285,7 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
 
 <!-- Small Modal for PPMP Filters -->
 <div class="modal fade" id="ppmpFilterModal" tabindex="-1" aria-labelledby="ppmpFilterModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-sm modal-dialog-centered">
+    <div class="modal-dialog modal-sm modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content">
             <form method="get" action="<?= base_url('procurement/ppmp'); ?>" id="ppmpFilterForm">
                 <div class="modal-header py-2">
@@ -316,7 +306,7 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
                     </div>
                     <div class="mb-2">
                         <label class="form-label form-label-sm mb-1" for="filter_office">Office / End-User Unit</label>
-                        <select class="form-select form-select-sm" id="filter_office" name="office_id">
+                        <select class="form-select form-select-sm mw-100" id="filter_office" name="office_id">
                             <option value="">All Offices</option>
                             <?php foreach ($offices as $office): ?>
                                 <option value="<?= (int) $office['id']; ?>"<?= ((string) ($filters['office_id'] ?? '') === (string) $office['id']) ? ' selected' : ''; ?>>
@@ -357,9 +347,9 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
     </div>
 </div>
 
-<!-- Large Scrollable Modal for PPMP Create, View & Edit -->
-<div class="modal fade" id="ppmpActionModal" tabindex="-1" aria-labelledby="ppmpActionModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xxl modal-dialog-scrollable">
+<!-- Extra-Extra-Large Scrollable Modal for PPMP Create, View & Edit -->
+<div class="modal fade app-form-modal" id="ppmpActionModal" tabindex="-1" aria-labelledby="ppmpActionModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xxl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
         <div class="modal-content">
             <div class="modal-header">
                 <div>

@@ -232,7 +232,7 @@
                     parsedImportData.items.forEach(function (item, idx) {
                         const tr = document.createElement('tr');
                         tr.innerHTML = '<td class="text-center"><input type="checkbox" class="import-row-chk" value="' + idx + '" checked></td>'
-                            + '<td class="small"></td><td class="small"></td><td class="small"></td><td class="small"></td><td class="small text-nowrap"></td><td class="small"></td><td class="small text-end fw-semibold"></td>';
+                            + '<td class="small"></td><td class="small"></td><td class="small"></td><td class="small"></td><td class="small"></td><td class="small"></td><td class="small text-end fw-semibold"></td>';
                         const cells = tr.querySelectorAll('td');
                         cells[1].textContent = item.project_description;
                         cells[2].textContent = item.project_type;
@@ -330,16 +330,21 @@
     window.initPpmpItemSearch = function (container) {
         const root = container || document;
         const searchInput = root.querySelector('.ppmp-item-search');
-        const table = root.querySelector('#ppmpItemsTable, .ppmp-view-items-table');
+        const itemsBody = root.querySelector('#ppmpItemsBody');
+        const viewTable = root.querySelector('.ppmp-view-items-table tbody');
         const badge = root.querySelector('.ppmp-item-count-badge');
-        if (!searchInput || !table) return;
+        const itemRoot = itemsBody || viewTable;
+        if (!searchInput || !itemRoot) return;
 
-        const tbody = table.querySelector('tbody');
-        if (!tbody) return;
+        function getRows() {
+            return itemsBody
+                ? Array.from(itemsBody.querySelectorAll('.ppmp-item-row'))
+                : Array.from(viewTable.querySelectorAll('tr'));
+        }
 
         function applyFilter() {
             const q = (searchInput.value || '').trim().toLowerCase();
-            const rows = Array.from(tbody.querySelectorAll('tr'));
+            const rows = getRows();
             let visible = 0;
             rows.forEach(function (row) {
                 if (!q) {
@@ -407,6 +412,10 @@
 
         function reindexRows() {
             tbody.querySelectorAll('.ppmp-item-row').forEach(function (row, idx) {
+                const badgeEl = row.querySelector('.ppmp-item-number');
+                if (badgeEl) {
+                    badgeEl.textContent = 'Item #' + (idx + 1);
+                }
                 row.querySelectorAll('[name]').forEach(function (el) {
                     el.name = el.name.replace(/items\[\d+\]/, 'items[' + idx + ']');
                 });

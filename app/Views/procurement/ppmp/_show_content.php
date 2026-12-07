@@ -86,18 +86,18 @@ $badgeMap = [
             <table class="table table-bordered table-sm align-middle mb-0 ppmp-view-items-table">
                 <thead class="table-light">
                     <tr>
-                        <th>1. Description &amp; Objective</th>
-                        <th>2. Type</th>
-                        <th>3. Qty &amp; Size</th>
-                        <th>4. Mode</th>
-                        <th class="text-center">5. Pre-Proc</th>
-                        <th class="text-center">6. Start</th>
-                        <th class="text-center">7. End</th>
-                        <th class="text-center">8. Delivery</th>
-                        <th>9. Source of Funds</th>
-                        <th class="text-end">10. Est. Budget</th>
-                        <th>11. Supporting Docs</th>
-                        <th>12. Remarks</th>
+                        <th style="width: 16%;">1. Description &amp; Objective</th>
+                        <th style="width: 7%;">2. Type</th>
+                        <th style="width: 8%;">3. Qty &amp; Size</th>
+                        <th style="width: 9%;">4. Mode</th>
+                        <th class="text-center" style="width: 5%;">5. Pre-Proc</th>
+                        <th class="text-center" style="width: 6%;">6. Start</th>
+                        <th class="text-center" style="width: 6%;">7. End</th>
+                        <th class="text-center" style="width: 6%;">8. Delivery</th>
+                        <th style="width: 8%;">9. Source of Funds</th>
+                        <th class="text-end" style="width: 9%;">10. Est. Budget</th>
+                        <th style="width: 11%;">11. Supporting Docs</th>
+                        <th style="width: 9%;">12. Remarks</th>
                     </tr>
                 </thead>
                 <tbody>

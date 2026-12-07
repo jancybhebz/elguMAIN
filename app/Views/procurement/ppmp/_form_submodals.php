@@ -6,7 +6,7 @@ $suggestedCode      = (string) ($suggestedCode ?? ('MS-' . date('Y') . '-001'));
 ?>
 <!-- Attach / Create Market Scoping Modal (Col 11) -->
 <div class="modal fade ppmp-submodal" id="attachMarketScopingModal" tabindex="-1" aria-labelledby="attachMarketScopingLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="attachMarketScopingLabel">Attach Market Scoping (Col 11: Supporting Docs)</h5>
@@ -75,7 +75,7 @@ $suggestedCode      = (string) ($suggestedCode ?? ('MS-' . date('Y') . '-001'));
                             <?php endif; ?>
                             <?php foreach ($existingScopings as $sc): ?>
                                 <?php $lbl = $sc['scoping_code'] . ' — ' . $sc['doc_type'] . ' (' . $sc['scoping_title'] . ')'; ?>
-                                <button type="button" class="list-group-item list-group-item-action select-existing-scoping"
+                                <button type="button" class="list-group-item list-group-item-action select-existing-scoping text-break"
                                     data-id="<?= (int) $sc['id']; ?>"
                                     data-label="<?= esc(mb_substr($lbl, 0, 255), 'attr'); ?>">
                                     <div class="fw-semibold"><?= esc($sc['scoping_code']); ?> &bull; <?= esc($sc['doc_type']); ?></div>
@@ -92,7 +92,7 @@ $suggestedCode      = (string) ($suggestedCode ?? ('MS-' . date('Y') . '-001'));
 
 <!-- Import Items from Excel Modal -->
 <div class="modal fade ppmp-submodal" id="importExcelItemsModal" tabindex="-1" aria-labelledby="importExcelItemsLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="importExcelItemsLabel">Import 12-Column NGPA PPMP Items from Excel</h5>
@@ -101,30 +101,30 @@ $suggestedCode      = (string) ($suggestedCode ?? ('MS-' . date('Y') . '-001'));
             <div class="modal-body">
                 <div id="importExcelAlert" class="alert alert-danger d-none"></div>
 
-                <form id="importExcelUploadForm" enctype="multipart/form-data" class="row g-3 align-items-end mb-3">
-                    <div class="col-md-4">
+                <form id="importExcelUploadForm" enctype="multipart/form-data" class="row g-2 align-items-end mb-3">
+                    <div class="col-12 col-md-6">
                         <label class="form-label" for="import_excel_file">Excel / CSV File (.xlsx, .xls, .csv) <span class="text-danger">*</span></label>
                         <input type="file" class="form-control form-control-sm" id="import_excel_file" name="excel_file" accept=".xlsx,.xls,.csv" required>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-12 col-md-6">
                         <label class="form-label" for="import_sheet_index">Worksheet</label>
                         <select class="form-select form-select-sm" id="import_sheet_index" name="sheet_index" disabled>
                             <option value="">Auto-detect</option>
                         </select>
                     </div>
-                    <div class="col-md-1">
+                    <div class="col-4 col-md-3">
                         <label class="form-label" for="import_def_start">Start</label>
                         <input type="text" class="form-control form-control-sm" id="import_def_start" name="default_start" value="01/<?= esc((string) ($ppmp['fiscal_year'] ?? date('Y')), 'attr'); ?>" placeholder="MM/YYYY">
                     </div>
-                    <div class="col-md-1">
+                    <div class="col-4 col-md-3">
                         <label class="form-label" for="import_def_end">End</label>
                         <input type="text" class="form-control form-control-sm" id="import_def_end" name="default_end" value="03/<?= esc((string) ($ppmp['fiscal_year'] ?? date('Y')), 'attr'); ?>" placeholder="MM/YYYY">
                     </div>
-                    <div class="col-md-1">
+                    <div class="col-4 col-md-3">
                         <label class="form-label" for="import_def_delivery">Delivery</label>
                         <input type="text" class="form-control form-control-sm" id="import_def_delivery" name="default_delivery" value="04/<?= esc((string) ($ppmp['fiscal_year'] ?? date('Y')), 'attr'); ?>" placeholder="MM/YYYY">
                     </div>
-                    <div class="col-md-3 d-flex gap-2">
+                    <div class="col-12 col-md-3 d-flex gap-2">
                         <button type="submit" class="btn btn-sm btn-primary w-100" id="parseExcelBtn">Parse &amp; Map Columns</button>
                     </div>
                 </form>
@@ -145,17 +145,17 @@ $suggestedCode      = (string) ($suggestedCode ?? ('MS-' . date('Y') . '-001'));
                     </div>
 
                     <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
-                        <table class="table table-bordered table-sm align-middle mb-0">
+                        <table class="table table-bordered table-sm align-middle mb-0 ppmp-import-preview-table">
                             <thead class="table-light sticky-top">
                                 <tr>
-                                    <th class="text-center" style="width:34px;"><input type="checkbox" id="importSelectAll" checked></th>
-                                    <th>1. Description</th>
-                                    <th>2. Type</th>
-                                    <th>3. Qty &amp; Size</th>
-                                    <th>4. Mode</th>
-                                    <th>6-8. Timeline</th>
-                                    <th>9. Source of Funds</th>
-                                    <th class="text-end">10. Budget (PhP)</th>
+                                    <th class="text-center" style="width: 4%;"><input type="checkbox" id="importSelectAll" checked></th>
+                                    <th style="width: 22%;">1. Description</th>
+                                    <th style="width: 10%;">2. Type</th>
+                                    <th style="width: 12%;">3. Qty &amp; Size</th>
+                                    <th style="width: 12%;">4. Mode</th>
+                                    <th style="width: 16%;">6-8. Timeline</th>
+                                    <th style="width: 12%;">9. Source of Funds</th>
+                                    <th class="text-end" style="width: 12%;">10. Budget (PhP)</th>
                                 </tr>
                             </thead>
                             <tbody id="importPreviewBody"></tbody>

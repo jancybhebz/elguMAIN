@@ -2,10 +2,9 @@
 
 <?= $this->section('styles'); ?>
 <style>
-.ppmp-repeater-table th { font-size: .78rem; white-space: nowrap; vertical-align: middle; }
-.ppmp-repeater-table td { min-width: 130px; vertical-align: top; }
-.ppmp-repeater-table td.col-desc { min-width: 240px; }
-.ppmp-repeater-table td.col-sm { min-width: 95px; }
+.ppmp-submodal {
+    z-index: 1065;
+}
 </style>
 <?= $this->endSection(); ?>
 
