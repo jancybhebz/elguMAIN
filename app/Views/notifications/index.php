@@ -75,8 +75,8 @@
 </div>
 
 <!-- Send Notification Modal -->
-<div class="modal fade" id="sendNotifModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
-    <form method="post" action="<?= base_url('notifications/send'); ?>">
+<div class="modal fade" id="sendNotifModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+    <form method="post" action="<?= base_url('notifications/send'); ?>" id="sendNotifForm">
         <?= csrf_field(); ?>
         <div class="modal-header"><h2 class="modal-title fs-5">Send Notification</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body"><div class="row g-3">
@@ -88,8 +88,14 @@
             <div class="col-md-12"><label class="form-label">Title</label><input class="form-control" type="text" name="title" required maxlength="240"></div>
             <div class="col-md-12"><label class="form-label">Message</label><textarea class="form-control" name="message" rows="3" required></textarea></div>
             <div class="col-md-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="send_email" value="1" id="notifEmailCheck"><label class="form-check-label" for="notifEmailCheck">Also send via Email (when configured)</label></div></div>
+            <div class="col-md-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="send_sms" value="1" id="notifSmsCheck"><label class="form-check-label" for="notifSmsCheck">Also send via SMS (when configured)</label></div></div>
+            <div class="col-md-12 d-none" id="notifSmsMobileWrap">
+                <label class="form-label" for="notifSmsMobile">Mobile Number</label>
+                <input class="form-control" type="tel" name="sms_mobile" id="notifSmsMobile" placeholder="e.g. +639171234567 or 09171234567" pattern="\s*\+?[0-9]{7,18}(\s*,\s*\+?[0-9]{7,18})*\s*">
+                <div class="form-text">Enter one or more mobile numbers (7–18 digits, optional leading +) separated by commas.</div>
+            </div>
         </div></div>
-        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Send</button></div>
+        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="sendNotifSubmitBtn"><span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span><span class="btn-label">Send</span></button></div>
     </form>
 </div></div></div>
 
@@ -115,6 +121,20 @@ $(function () {
     $('#notifTargetType').on('change', function () {
         $('#notifDeptWrap').toggleClass('d-none', this.value !== 'departments');
         $('#notifUserWrap').toggleClass('d-none', this.value !== 'users');
+    });
+    $('#notifSmsCheck').on('change', function () {
+        const checked = this.checked;
+        $('#notifSmsMobileWrap').toggleClass('d-none', !checked);
+        $('#notifSmsMobile').prop('required', checked);
+        if (!checked) {
+            $('#notifSmsMobile').val('');
+        }
+    });
+    $('#sendNotifForm').on('submit', function () {
+        const $btn = $('#sendNotifSubmitBtn');
+        $btn.prop('disabled', true);
+        $btn.find('.spinner-border').removeClass('d-none');
+        $btn.find('.btn-label').text('Sending...');
     });
     $('.btn-edit-tpl').on('click', function () {
         const t = $(this).data('tpl');

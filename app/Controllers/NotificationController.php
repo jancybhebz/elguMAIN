@@ -85,12 +85,23 @@ class NotificationController extends BaseController
         $targetType = (string) $this->request->getPost('target_type');
         $title = trim((string) $this->request->getPost('title'));
         $message = trim((string) $this->request->getPost('message'));
+        $sendSms = (bool) $this->request->getPost('send_sms');
+        $smsNumbers = [];
+        if ($sendSms) {
+            $smsNumbers = $this->parseSmsNumbers((string) $this->request->getPost('sms_mobile'));
+            if ($smsNumbers === null) {
+                $this->session->setFlashdata('notif_error', 'Enter a valid mobile number (7-18 digits, optional leading +).');
+                return redirect()->to(base_url('notifications'))->withInput();
+            }
+        }
         $opts = [
             'title'      => $title,
             'message'    => $message,
             'category'   => (string) ($this->request->getPost('category') ?: 'System'),
             'priority'   => (string) ($this->request->getPost('priority') ?: 'normal'),
             'send_email' => (bool) $this->request->getPost('send_email'),
+            'send_sms'   => $sendSms,
+            'sms_mobile' => $smsNumbers,
             'created_by' => $this->actor(),
         ];
 
@@ -104,6 +115,25 @@ class NotificationController extends BaseController
 
         $this->session->setFlashdata('notif_success', 'Notification dispatched.');
         return redirect()->to(base_url('notifications'));
+    }
+
+    /**
+     * Parses and validates one or more comma-separated mobile numbers.
+     *
+     * @return list<string>|null
+     */
+    private function parseSmsNumbers(string $raw): ?array
+    {
+        $parts = array_values(array_filter(array_map('trim', explode(',', $raw)), static fn (string $v): bool => $v !== ''));
+        if ($parts === []) {
+            return null;
+        }
+        foreach ($parts as $number) {
+            if (preg_match('/\A\+?[0-9]{7,18}\z/', $number) !== 1) {
+                return null;
+            }
+        }
+        return array_values(array_unique($parts));
     }
 
     public function saveTemplate(int $id)

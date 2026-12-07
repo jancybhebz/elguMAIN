@@ -8,10 +8,17 @@ use Throwable;
 class NotificationService
 {
     private BaseConnection $db;
+    private ?SystemMessagingSettings $messagingSettings;
+    private ?HuaweiSmsGateway $smsGateway;
 
-    public function __construct(?BaseConnection $db = null)
-    {
+    public function __construct(
+        ?BaseConnection $db = null,
+        ?SystemMessagingSettings $messagingSettings = null,
+        ?HuaweiSmsGateway $smsGateway = null
+    ) {
         $this->db = $db ?? db_connect();
+        $this->messagingSettings = $messagingSettings;
+        $this->smsGateway = $smsGateway;
     }
 
     public function dispatch(string $typeKey, array $userIds, array $tokens = [], array $options = []): int
@@ -71,7 +78,51 @@ class NotificationService
             }
         }
 
+        if ($sendSms === 1 && ! empty($options['sms_mobile'])) {
+            $this->dispatchSms($options['sms_mobile'], $title, $message);
+        }
+
         return $notifId;
+    }
+
+    /**
+     * Sends SMS to one or more defined mobile numbers when SMS is configured.
+     *
+     * @param string|array<int, string> $recipients
+     */
+    private function dispatchSms(string|array $recipients, string $title, string $message): void
+    {
+        $numbers = is_array($recipients)
+            ? $recipients
+            : array_map('trim', explode(',', $recipients));
+        $numbers = array_values(array_unique(array_filter($numbers, static fn (string $n): bool => $n !== '')));
+        if ($numbers === []) {
+            return;
+        }
+
+        try {
+            $settings = ($this->messagingSettings ?? new SystemMessagingSettings())->get('sms');
+        } catch (Throwable $e) {
+            log_message('error', 'Notification SMS settings load failed: {error}', ['error' => $e->getMessage()]);
+            return;
+        }
+
+        if (empty($settings['provider'])) {
+            return;
+        }
+
+        $smsText = trim($title) !== '' ? trim($title) . ': ' . $message : $message;
+        $gateway = $this->smsGateway ?? new HuaweiSmsGateway();
+        foreach ($numbers as $number) {
+            try {
+                $gateway->send($settings, $number, $smsText);
+            } catch (Throwable $e) {
+                log_message('error', 'Notification SMS delivery failed for {number}: {error}', [
+                    'number' => $number,
+                    'error'  => $e->getMessage(),
+                ]);
+            }
+        }
     }
 
     public function sendToDepartments(string $typeKey, array $officeIds, array $tokens = [], array $options = []): int
