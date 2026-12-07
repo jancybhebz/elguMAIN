@@ -14,7 +14,10 @@ use App\Models\Legislative\CommitteeActionModel;
 use App\Models\Legislative\CommitteeModel;
 use App\Models\Legislative\MeasureModel;
 use App\Models\Legislative\MeasureVersionModel;
+use App\Models\Legislative\SessionModel;
+use App\Models\Legislative\TransmittalModel;
 use CodeIgniter\Database\BaseConnection;
+use DateTimeImmutable;
 use Throwable;
 
 class WorkflowEngineService
@@ -26,7 +29,10 @@ class WorkflowEngineService
     private CommitteeModel $committeeModel;
     private CommitteeActionModel $committeeActionModel;
     private AuditLogModel $auditLogModel;
+    private SessionModel $sessionModel;
+    private TransmittalModel $transmittalModel;
     private DocketGenerator $docketGenerator;
+    private QuorumVoteService $quorumVoteService;
 
     public function __construct(?BaseConnection $db = null)
     {
@@ -37,7 +43,10 @@ class WorkflowEngineService
         $this->committeeModel       = new CommitteeModel();
         $this->committeeActionModel = new CommitteeActionModel();
         $this->auditLogModel        = new AuditLogModel();
+        $this->sessionModel         = new SessionModel();
+        $this->transmittalModel     = new TransmittalModel();
         $this->docketGenerator      = new DocketGenerator($this->db);
+        $this->quorumVoteService    = new QuorumVoteService($this->db);
     }
 
     /**
@@ -281,6 +290,278 @@ class WorkflowEngineService
         }
 
         return $measure;
+    }
+
+    /**
+     * Evaluate RA 7160 3-Day Clean Copy rule for a target session date.
+     *
+     * @return array{satisfied:bool,days_elapsed:?int,is_urgent:bool,message:string}
+     */
+    public function evaluateThreeDayRule(array $measure, string $targetSessionDate): array
+    {
+        if ((int) ($measure['is_urgent'] ?? 0) === 1) {
+            return [
+                'satisfied'    => true,
+                'days_elapsed' => null,
+                'is_urgent'    => true,
+                'message'      => 'Waived via Mayor Certification of Urgency.',
+            ];
+        }
+
+        if (empty($measure['clean_copy_at'])) {
+            return [
+                'satisfied'    => false,
+                'days_elapsed' => 0,
+                'is_urgent'    => false,
+                'message'      => 'Clean Copy has not been frozen yet.',
+            ];
+        }
+
+        $cleanDate   = new DateTimeImmutable(substr((string) $measure['clean_copy_at'], 0, 10));
+        $sessionDate = new DateTimeImmutable(substr($targetSessionDate, 0, 10));
+        $days        = (int) $cleanDate->diff($sessionDate)->format('%r%a');
+
+        return [
+            'satisfied'    => $days >= 3,
+            'days_elapsed' => $days,
+            'is_urgent'    => false,
+            'message'      => $days >= 3
+                ? "3-Day Rule satisfied ({$days} days since Clean Copy)."
+                : "3-Day Rule violation: only {$days} day(s) elapsed since Clean Copy (minimum 3 days required unless certified urgent).",
+        ];
+    }
+
+    public function isSlottedInSession(array $session, int $measureId): bool
+    {
+        $oob = is_string($session['order_of_business_json'] ?? null)
+            ? json_decode((string) $session['order_of_business_json'], true)
+            : ($session['order_of_business_json'] ?? []);
+
+        if (! is_array($oob) || empty($oob['sections']) || ! is_array($oob['sections'])) {
+            return false;
+        }
+
+        foreach ($oob['sections'] as $items) {
+            if (! is_array($items)) {
+                continue;
+            }
+            foreach ($items as $item) {
+                $id = is_array($item) ? (int) ($item['measure_id'] ?? 0) : (int) $item;
+                if ($id === $measureId) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Save a 2nd Reading floor amendment snapshot.
+     */
+    public function saveFloorAmendment(
+        int $sessionId,
+        int $measureId,
+        string $bodyHtml,
+        string $remarks,
+        int $actorUserId,
+        string $ipAddress = '127.0.0.1'
+    ): int {
+        $measure = $this->requireMeasure($measureId);
+        $session = $this->sessionModel->find($sessionId);
+
+        try {
+            if ($session === null || ! in_array($session['status'], ['IN_SESSION', 'VOTING_OPEN'], true)) {
+                throw new StateLockException(LegislativeException::LEG_LOCK_014, 'Session must be IN_SESSION to record floor amendments.');
+            }
+            if ($measure['status'] !== 'SECOND_READING') {
+                throw new StateLockException(LegislativeException::LEG_LOCK_013, 'Floor amendments are only allowed during SECOND_READING.');
+            }
+            if (! LegislativeRoleFilter::hasRole('SB_SECRETARY', $actorUserId) && ! LegislativeRoleFilter::hasRole('VICE_MAYOR', $actorUserId)) {
+                throw new AuthorizationException(LegislativeException::LEG_AUTH_002, 'Only SB Secretary or Vice Mayor may commit floor amendments.');
+            }
+
+            $nextNo = $this->versionModel->getNextVersionNo($measureId);
+            $versionId = (int) $this->versionModel->insert([
+                'measure_id' => $measureId,
+                'version_no' => $nextNo,
+                'stage'      => '2nd_Reading',
+                'body_html'  => $bodyHtml,
+                'remarks'    => $remarks ?: 'Floor amendment during 2nd Reading',
+                'created_by' => $actorUserId,
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+
+            $this->auditLogModel->record($measureId, 'SECOND_READING', 'SECOND_READING', $actorUserId, [
+                'action'     => 'FLOOR_AMENDMENT',
+                'session_id' => $sessionId,
+                'version_no' => $nextNo,
+            ], $ipAddress);
+
+            return $versionId;
+        } catch (LegislativeException $e) {
+            $this->logBlockedAttempt($measureId, (string) $measure['status'], $actorUserId, $e, $ipAddress);
+            throw $e;
+        }
+    }
+
+    /**
+     * Execute plenary floor state transitions under RA 7160.
+     */
+    public function executeFloorTransition(
+        int $sessionId,
+        int $measureId,
+        string $targetStatus,
+        int $actorUserId,
+        string $ipAddress = '127.0.0.1'
+    ): array {
+        $measure = $this->requireMeasure($measureId);
+        $session = $this->sessionModel->find($sessionId);
+        $from    = (string) $measure['status'];
+
+        try {
+            if ($session === null) {
+                throw new StateLockException(LegislativeException::LEG_LOCK_015, 'Session not found.');
+            }
+
+            if (! in_array($session['status'], ['IN_SESSION', 'VOTING_OPEN', 'VOTING_LOCKED'], true)) {
+                throw new StateLockException(LegislativeException::LEG_LOCK_014, 'Session must be active (IN_SESSION) to execute floor transitions.');
+            }
+
+            $isSec = LegislativeRoleFilter::hasRole('SB_SECRETARY', $actorUserId);
+            $isVm  = LegislativeRoleFilter::hasRole('VICE_MAYOR', $actorUserId);
+            if (! $isSec && ! $isVm) {
+                throw new AuthorizationException(
+                    LegislativeException::LEG_AUTH_002,
+                    'Only the Vice Mayor or SB Secretary may execute plenary floor transitions.'
+                );
+            }
+
+            if (! $this->isSlottedInSession($session, $measureId)) {
+                throw new StateLockException(
+                    LegislativeException::LEG_LOCK_015,
+                    'Measure must be slotted in the active session Order of Business.'
+                );
+            }
+
+            $totalMembers   = $this->quorumVoteService->getTotalMembersCount($session);
+            $presentMembers = $this->quorumVoteService->getPresentMembersCount($session);
+            $quorum         = $this->quorumVoteService->computeQuorum($totalMembers, $presentMembers);
+            if (! $quorum['has_quorum']) {
+                throw new \App\Exceptions\Legislative\StatutoryRuleException(
+                    LegislativeException::LEG_RA7160_010,
+                    "Quorum not met (RA 7160 Sec. 53): {$presentMembers} present, {$quorum['quorum_required']} required."
+                );
+            }
+
+            $this->db->transException(true)->transStart();
+
+            if ($from === 'DOCKETED' && $targetStatus === 'FIRST_READING') {
+                $this->measureModel->update($measureId, ['status' => 'FIRST_READING']);
+            } elseif ($from === 'FIRST_READING' && $targetStatus === 'IN_COMMITTEE') {
+                $refCount = $this->committeeActionModel->where('measure_id', $measureId)->countAllResults();
+                if ($refCount < 1) {
+                    throw new ValidationException(
+                        LegislativeException::LEG_VAL_006,
+                        'At least 1 committee referral is required to transition FIRST_READING -> IN_COMMITTEE.'
+                    );
+                }
+                $this->measureModel->update($measureId, ['status' => 'IN_COMMITTEE']);
+            } elseif ($from === 'CALENDARED_2ND' && $targetStatus === 'SECOND_READING') {
+                $this->measureModel->update($measureId, ['status' => 'SECOND_READING']);
+            } elseif ($from === 'SECOND_READING' && $targetStatus === 'ADOPTED') {
+                if ($measure['type'] !== 'Resolution'
+                    || (int) $measure['is_appropriation'] === 1
+                    || (int) $measure['is_penal'] === 1) {
+                    throw new \App\Exceptions\Legislative\StatutoryRuleException(
+                        LegislativeException::LEG_RA7160_011,
+                        'Direct 2nd Reading adoption is only permitted for non-appropriation, non-penal Resolutions.'
+                    );
+                }
+                $eval = $this->quorumVoteService->evaluateVotes($sessionId, $measureId, '2nd');
+                if (! $eval['passed']) {
+                    throw new \App\Exceptions\Legislative\StatutoryRuleException(
+                        LegislativeException::LEG_RA7160_011,
+                        "2nd Reading vote threshold not met ({$eval['effective_yes']} Yes / {$eval['required_yes']} required)."
+                    );
+                }
+                $this->quorumVoteService->lockVotes($sessionId, $measureId, '2nd', $actorUserId);
+                $this->measureModel->update($measureId, ['status' => 'ADOPTED']);
+            } elseif ($from === 'SECOND_READING' && $targetStatus === 'THIRD_READING') {
+                $now    = date('Y-m-d H:i:s');
+                $latest = $this->versionModel->getLatestForMeasure($measureId);
+                $nextNo = $this->versionModel->getNextVersionNo($measureId);
+                $this->versionModel->insert([
+                    'measure_id' => $measureId,
+                    'version_no' => $nextNo,
+                    'stage'      => 'Clean_Copy',
+                    'body_html'  => (string) ($latest['body_html'] ?? ''),
+                    'remarks'    => 'Clean Copy frozen upon approval on 2nd Reading',
+                    'created_by' => $actorUserId,
+                    'created_at' => $now,
+                ]);
+                $this->measureModel->update($measureId, [
+                    'status'        => 'THIRD_READING',
+                    'clean_copy_at' => $now,
+                ]);
+            } elseif ($from === 'THIRD_READING' && $targetStatus === 'TRANSMITTED_MAYOR') {
+                $threeDay = $this->evaluateThreeDayRule($measure, (string) $session['session_date']);
+                if (! $threeDay['satisfied']) {
+                    throw new \App\Exceptions\Legislative\StatutoryRuleException(
+                        LegislativeException::LEG_RA7160_009,
+                        $threeDay['message']
+                    );
+                }
+                $eval = $this->quorumVoteService->evaluateVotes($sessionId, $measureId, '3rd');
+                if (! $eval['passed']) {
+                    throw new \App\Exceptions\Legislative\StatutoryRuleException(
+                        LegislativeException::LEG_RA7160_011,
+                        "3rd Reading vote threshold not met ({$eval['effective_yes']} Yes / {$eval['required_yes']} required)."
+                    );
+                }
+                $this->quorumVoteService->lockVotes($sessionId, $measureId, '3rd', $actorUserId);
+                $this->measureModel->update($measureId, ['status' => 'TRANSMITTED_MAYOR']);
+
+                $receivedDate = date('Y-m-d');
+                $deadlineDate = (new DateTimeImmutable($receivedDate))->modify('+10 days')->format('Y-m-d');
+                $existingTx   = $this->transmittalModel->where(['measure_id' => $measureId, 'target' => 'Mayor'])->first();
+                if ($existingTx === null) {
+                    $this->transmittalModel->insert([
+                        'measure_id'    => $measureId,
+                        'target'        => 'Mayor',
+                        'date_received' => $receivedDate,
+                        'deadline_date' => $deadlineDate,
+                        'action_taken'  => 'Pending',
+                    ]);
+                }
+            } elseif ($from === 'VETOED' && $targetStatus === 'VETO_OVERRIDE_PASSED') {
+                $eval = $this->quorumVoteService->evaluateVotes($sessionId, $measureId, 'Veto_Override');
+                if (! $eval['passed']) {
+                    throw new \App\Exceptions\Legislative\StatutoryRuleException(
+                        LegislativeException::LEG_RA7160_011,
+                        "2/3 Supermajority required to override veto ({$eval['effective_yes']} Yes / {$eval['required_yes']} required)."
+                    );
+                }
+                $this->quorumVoteService->lockVotes($sessionId, $measureId, 'Veto_Override', $actorUserId);
+                $this->measureModel->update($measureId, ['status' => 'VETO_OVERRIDE_PASSED']);
+            } else {
+                throw new StateLockException(
+                    LegislativeException::LEG_LOCK_013,
+                    "Transition {$from} -> {$targetStatus} is not permitted in plenary floor."
+                );
+            }
+
+            $this->auditLogModel->record($measureId, $from, $targetStatus, $actorUserId, [
+                'session_id' => $sessionId,
+            ], $ipAddress);
+
+            $this->db->transComplete();
+
+            return $this->requireMeasure($measureId);
+        } catch (LegislativeException $e) {
+            $this->logBlockedAttempt($measureId, $from, $actorUserId, $e, $ipAddress);
+            throw $e;
+        }
     }
 
     protected function logBlockedAttempt(
