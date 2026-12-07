@@ -1,6 +1,4 @@
 <?php
-$uri = service('uri');
-$seg2 = $uri->getSegment(2) ?: 'dashboard';
 $roles = $legisRoles ?? [];
 ?>
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
@@ -15,24 +13,7 @@ $roles = $legisRoles ?? [];
             <?php endif; ?>
         </div>
     </div>
-    <ul class="nav nav-pills gap-1">
-        <li class="nav-item">
-            <a class="nav-link <?= $seg2 === 'dashboard' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/dashboard') ?>">Dashboard</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link <?= $seg2 === 'measures' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/measures') ?>">Measures</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link <?= $seg2 === 'committees' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/committees') ?>">Committees</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link <?= $seg2 === 'sessions' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/sessions') ?>">Sessions &amp; Plenary</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link <?= $seg2 === 'transmittals' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/transmittals') ?>">Transmittals &amp; SLA</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" href="<?= site_url('ordinances') ?>" target="_blank" rel="noopener">Public Portal</a>
-        </li>
-    </ul>
+    <div>
+        <a class="btn btn-sm btn-outline-secondary" href="<?= site_url('ordinances') ?>" target="_blank" rel="noopener">Public Ordinances Portal</a>
+    </div>
 </div>

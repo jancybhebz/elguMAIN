@@ -18,6 +18,11 @@ $routes->group('ordinances', static function (RouteCollection $routes) {
 $routes->group('sb-legislative', ['filter' => 'legislativeRole'], static function (RouteCollection $routes) {
     $routes->get('/', 'Legislative\DashboardController::index');
     $routes->get('dashboard', 'Legislative\DashboardController::index');
+    $routes->get('sb-dashboard', 'Legislative\DashboardController::index');
+    $routes->get('sb-measures', 'Legislative\MeasureController::index');
+    $routes->get('sb-committees', 'Legislative\CommitteeController::index');
+    $routes->get('sb-sessions', 'Legislative\SessionController::index');
+    $routes->get('sb-transmittals', 'Legislative\TransmittalController::index');
 
     // Measures, Versioning & Diff
     $routes->get('measures', 'Legislative\MeasureController::index');

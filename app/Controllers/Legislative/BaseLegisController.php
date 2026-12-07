@@ -30,11 +30,13 @@ abstract class BaseLegisController extends BaseController
      */
     protected function renderLegis(string $view, array $data = []): string
     {
-        $data['legisRoles'] = $this->currentLegislativeRoles();
-        $data['isSysAdmin'] = LegislativeRoleFilter::isSystemAdmin($this->currentUserId());
-        $data['currentUserId'] = $this->currentUserId();
+        $merged = array_merge($this->data, $data, [
+            'legisRoles'    => $this->currentLegislativeRoles(),
+            'isSysAdmin'    => LegislativeRoleFilter::isSystemAdmin($this->currentUserId()),
+            'currentUserId' => $this->currentUserId(),
+        ]);
 
-        return view($view, $data);
+        return view($view, $merged);
     }
 
     /**
