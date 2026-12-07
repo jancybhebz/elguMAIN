@@ -21,6 +21,133 @@ class CimsAdminController extends BaseController
         $this->service = new CimsRegistryService();
     }
 
+    public function index(): string
+    {
+        $allFeatures = [
+            [
+                'key'         => 'dashboard',
+                'stage'       => '01 · Overview',
+                'title'       => 'CIMS Dashboard',
+                'description' => 'Monitor citizen totals, verification status, household counts, and barangay distribution.',
+                'url'         => 'cims/dashboard',
+                'tone'        => 'primary',
+                'permission'  => 'cims.dashboard.view',
+            ],
+            [
+                'key'         => 'citizens',
+                'stage'       => '02 · Registry',
+                'title'       => 'Citizen Registry',
+                'description' => 'Search, register, update, and print identification cards for municipal citizen records.',
+                'url'         => 'cims/citizens',
+                'tone'        => 'primary',
+                'permission'  => 'cims.citizens.view',
+            ],
+            [
+                'key'         => 'households',
+                'stage'       => '03 · Families',
+                'title'       => 'Household Registry',
+                'description' => 'Manage household profiles, family memberships, head-of-family changes, and transfers.',
+                'url'         => 'cims/households',
+                'tone'        => 'info',
+                'permission'  => 'cims.households.view',
+            ],
+            [
+                'key'         => 'classifications',
+                'stage'       => '04 · Sectors',
+                'title'       => 'Classifications',
+                'description' => 'Organize and assign sectoral classifications such as senior citizen, PWD, and indigent groups.',
+                'url'         => 'cims/classifications',
+                'tone'        => 'secondary',
+                'permission'  => 'cims.classifications.view',
+            ],
+            [
+                'key'         => 'verification',
+                'stage'       => '05 · Identity',
+                'title'       => 'Identity Verification',
+                'description' => 'Review submitted citizen identity verification requests and approve or reject applications.',
+                'url'         => 'cims/verification',
+                'tone'        => 'success',
+                'permission'  => 'cims.verification.view',
+            ],
+            [
+                'key'         => 'documents',
+                'stage'       => '06 · Records',
+                'title'       => 'Citizen Documents',
+                'description' => 'Inspect uploaded supporting documents, scan statuses, and document approval workflows.',
+                'url'         => 'cims/documents',
+                'tone'        => 'info',
+                'permission'  => 'cims.documents.view',
+            ],
+            [
+                'key'         => 'duplicates',
+                'stage'       => '07 · Integrity',
+                'title'       => 'Duplicate Review',
+                'description' => 'Scan citizen records for potential duplicate profiles and resolve flagged matches.',
+                'url'         => 'cims/duplicates',
+                'tone'        => 'warning',
+                'permission'  => 'cims.identity.duplicates.view',
+            ],
+            [
+                'key'         => 'merges',
+                'stage'       => '08 · Consolidation',
+                'title'       => 'Merge Requests',
+                'description' => 'Approve and execute citizen record merge requests to keep registry identities unified.',
+                'url'         => 'cims/merges',
+                'tone'        => 'warning',
+                'permission'  => 'cims.identity.merge.approve',
+            ],
+            [
+                'key'         => 'cbms',
+                'stage'       => '09 · Survey',
+                'title'       => 'CBMS Rounds',
+                'description' => 'Manage Community-Based Monitoring System survey rounds and review field observations.',
+                'url'         => 'cims/cbms',
+                'tone'        => 'primary',
+                'permission'  => 'cims.cbms.view',
+            ],
+            [
+                'key'         => 'imports',
+                'stage'       => '10 · Ingestion',
+                'title'       => 'Data Imports',
+                'description' => 'Stage CSV and CBMS imports, sync connected modules, and post validated citizen batches.',
+                'url'         => 'cims/imports',
+                'tone'        => 'secondary',
+                'permission'  => 'cims.citizens.view',
+            ],
+            [
+                'key'         => 'reports',
+                'stage'       => '11 · Analytics',
+                'title'       => 'Reports & Exports',
+                'description' => 'Generate demographic summaries, registry analytics, and exportable municipal reports.',
+                'url'         => 'cims/reports',
+                'tone'        => 'success',
+                'permission'  => 'cims.reports.view',
+            ],
+            [
+                'key'         => 'preferences',
+                'stage'       => '12 · Configuration',
+                'title'       => 'CIMS Preferences',
+                'description' => 'Configure classification groups, certificate types, appointment services, and role access.',
+                'url'         => 'cims/preferences',
+                'tone'        => 'dark',
+                'permission'  => null,
+            ],
+        ];
+
+        $features = [];
+        foreach ($allFeatures as $feature) {
+            $permission = $feature['permission'];
+            if ($permission === null || $this->hasPermission($permission)) {
+                $features[] = $feature;
+            }
+        }
+
+        return view('cims/index', array_merge($this->data, [
+            'title'    => 'Citizens Information Management System',
+            'features' => $features,
+        ]));
+    }
+
     public function dashboard()
     {
         return view('cims/dashboard', array_merge($this->data, [

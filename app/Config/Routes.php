@@ -272,6 +272,7 @@ $routes->group('ims', static function ($routes) {
 });
 
 $routes->group('cims', static function ($routes) {
+    $routes->get('/', 'CimsAdminController::index', ['filter' => 'cimsEnabled']);
     $routes->get('dashboard', 'CimsAdminController::dashboard', ['filter' => 'cimsPermission:cims.dashboard.view']);
     $routes->get('citizens', 'CimsAdminController::citizens', ['filter' => 'cimsPermission:cims.citizens.view']);
     $routes->get('citizens/export', 'CimsRegistryToolsController::exportCitizens', ['filter' => 'cimsPermission:cims.exports.manage']);
