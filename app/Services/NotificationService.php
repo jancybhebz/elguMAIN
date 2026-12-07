@@ -77,7 +77,26 @@ class NotificationService
         ]);
         $notifId = (int) $this->db->insertID();
 
-        $users = $this->db->table('users')->select('id, office_id, email')->whereIn('id', $userIds)->get()->getResultArray();
+        $hasHrEmail = $this->db->fieldExists('emp_number', 'users') && $this->db->tableExists('tblemppersonal');
+        $userBuilder = $this->db->table('users u');
+        if ($hasHrEmail) {
+            $userBuilder->select('u.id, u.office_id, u.username, p.email AS hr_email')
+                ->join('tblemppersonal p', 'p.empNumber = u.emp_number', 'left');
+        } else {
+            $userBuilder->select('u.id, u.office_id, u.username');
+        }
+        $users = $userBuilder->whereIn('u.id', $userIds)->get()->getResultArray();
+
+        $emailSettings = [];
+        if ($sendEmail === 1 && class_exists(SmtpDeliveryService::class)) {
+            try {
+                $emailSettings = ($this->messagingSettings ?? new SystemMessagingSettings())->get('email');
+            } catch (Throwable $e) {
+                log_message('error', 'Notification email settings load failed: {error}', ['error' => $e->getMessage()]);
+            }
+        }
+        $smtp = (! empty($emailSettings['provider']) && class_exists(SmtpDeliveryService::class)) ? new SmtpDeliveryService() : null;
+
         foreach ($users as $u) {
             $this->db->table('sys_notification_recipients')->insert([
                 'notification_id' => $notifId,
@@ -87,11 +106,21 @@ class NotificationService
                 'is_archived'     => 0,
             ]);
 
-            if ($sendEmail === 1 && ! empty($u['email']) && class_exists(SmtpDeliveryService::class)) {
-                try {
-                    (new SmtpDeliveryService())->send((string) $u['email'], $title, '<p>' . esc($message) . '</p>');
-                } catch (Throwable) {
-                    // Log-only; do not fail in-app notification
+            if ($smtp !== null) {
+                $recipientEmail = '';
+                foreach ([$u['hr_email'] ?? '', $u['username'] ?? ''] as $candidate) {
+                    $candidate = trim((string) $candidate);
+                    if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_EMAIL) !== false) {
+                        $recipientEmail = $candidate;
+                        break;
+                    }
+                }
+                if ($recipientEmail !== '') {
+                    try {
+                        $smtp->send($emailSettings, $recipientEmail, $title, '<p>' . esc($message) . '</p>', true);
+                    } catch (Throwable $e) {
+                        log_message('error', 'Notification email delivery failed: {error}', ['error' => $e->getMessage()]);
+                    }
                 }
             }
         }

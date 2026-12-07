@@ -77,17 +77,17 @@ final class NotificationSmsTest extends CIUnitTestCase
             username TEXT,
             office_id INTEGER,
             role INTEGER,
-            emp_number TEXT,
-            email TEXT
+            emp_number TEXT
         )');
-        $db->query("INSERT INTO users (id, fullname, username, office_id, role, emp_number, email) VALUES (1, 'Test User', 'test@paete.gov.ph', 2, 1, 'EMP-001', 'test@paete.gov.ph')");
-        $db->query("INSERT INTO users (id, fullname, username, office_id, role, emp_number, email) VALUES (2, 'No Mobile User', 'nomobile@paete.gov.ph', 2, 1, NULL, 'nomobile@paete.gov.ph')");
+        $db->query("INSERT INTO users (id, fullname, username, office_id, role, emp_number) VALUES (1, 'Test User', 'test@paete.gov.ph', 2, 1, 'EMP-001')");
+        $db->query("INSERT INTO users (id, fullname, username, office_id, role, emp_number) VALUES (2, 'No Mobile User', 'nomobile@paete.gov.ph', 2, 1, NULL)");
 
         $db->query('CREATE TABLE tblemppersonal (
             empNumber TEXT PRIMARY KEY,
-            Mobile TEXT
+            Mobile TEXT,
+            email TEXT
         )');
-        $db->query("INSERT INTO tblemppersonal (empNumber, Mobile) VALUES ('EMP-001', '0917-123-4567')");
+        $db->query("INSERT INTO tblemppersonal (empNumber, Mobile, email) VALUES ('EMP-001', '0917-123-4567', 'hr-test@paete.gov.ph')");
 
         return $db;
     }
