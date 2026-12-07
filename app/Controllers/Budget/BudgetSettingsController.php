@@ -76,8 +76,10 @@ class BudgetSettingsController extends BaseBudgetController
 
     public function storeUacs()
     {
+        $uacsCode = str_replace('-', '', trim((string) $this->request->getPost('uacs_object_code')));
+
         (new AccountCodeModel())->insert([
-            'uacs_object_code'    => (string) $this->request->getPost('uacs_object_code'),
+            'uacs_object_code'    => $uacsCode,
             'account_title'       => (string) $this->request->getPost('account_title'),
             'expense_class'       => (string) $this->request->getPost('expense_class'),
             'major_account_group' => (string) $this->request->getPost('major_account_group'),

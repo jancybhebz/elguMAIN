@@ -79,10 +79,10 @@ class AipUacsValidationService
             }
         }
 
-        // Rule 3a: COA ₱50,000 Capitalization Threshold for CO (1-07-*)
+        // Rule 3a: COA ₱50,000 Capitalization Threshold for CO (107*)
         if ($account['expense_class'] === 'CO' && $proposedAmt > 0 && $proposedAmt < self::COA_CAPITALIZATION_THRESHOLD) {
             $errors[] = sprintf(
-                'COA Capitalization Threshold: Capital Outlay (%s) under ₱%s must be reclassified to MOOE Semi-Expendable (5-02-03-210 / 5-02-03-220).',
+                'COA Capitalization Threshold: Capital Outlay (%s) under ₱%s must be reclassified to MOOE Semi-Expendable (50203210 / 50203220).',
                 $account['uacs_object_code'],
                 number_format(self::COA_CAPITALIZATION_THRESHOLD, 2)
             );

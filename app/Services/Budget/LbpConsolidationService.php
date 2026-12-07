@@ -29,10 +29,10 @@ class LbpConsolidationService
         return [
             'fiscal_year'    => $fy,
             'receipts'       => [
-                ['particulars' => 'Beginning Cash Balance / Unappropriated Surplus', 'uacs' => '3-01-01-010', 'past_year' => 0.0, 'sem1' => 0.0, 'sem2' => 0.0, 'proposed' => 0.0],
-                ['particulars' => 'Real Property Tax (Basic + Special)', 'uacs' => '4-01-02-040', 'past_year' => (float) ($fy['prior_year_actual_rpt'] ?? 0), 'sem1' => 0.0, 'sem2' => 0.0, 'proposed' => (float) ($fy['prior_year_actual_rpt'] ?? 0)],
-                ['particulars' => 'National Tax Allotment (NTA)', 'uacs' => '4-01-06-010', 'past_year' => (float) ($fy['nta_share_amount'] ?? 0), 'sem1' => 0.0, 'sem2' => 0.0, 'proposed' => (float) ($fy['nta_share_amount'] ?? 0)],
-                ['particulars' => 'Other Local Taxes, Fees & Charges', 'uacs' => '4-02-01-010', 'past_year' => max(0.0, (float) ($fy['prior_year_regular_income'] ?? 0) - (float) ($fy['prior_year_actual_rpt'] ?? 0) - (float) ($fy['nta_share_amount'] ?? 0)), 'sem1' => 0.0, 'sem2' => 0.0, 'proposed' => max(0.0, (float) ($fy['prior_year_regular_income'] ?? 0) - (float) ($fy['prior_year_actual_rpt'] ?? 0) - (float) ($fy['nta_share_amount'] ?? 0))],
+                ['particulars' => 'Beginning Cash Balance / Unappropriated Surplus', 'uacs' => '30101010', 'past_year' => 0.0, 'sem1' => 0.0, 'sem2' => 0.0, 'proposed' => 0.0],
+                ['particulars' => 'Real Property Tax (Basic + Special)', 'uacs' => '40102040', 'past_year' => (float) ($fy['prior_year_actual_rpt'] ?? 0), 'sem1' => 0.0, 'sem2' => 0.0, 'proposed' => (float) ($fy['prior_year_actual_rpt'] ?? 0)],
+                ['particulars' => 'National Tax Allotment (NTA)', 'uacs' => '40106010', 'past_year' => (float) ($fy['nta_share_amount'] ?? 0), 'sem1' => 0.0, 'sem2' => 0.0, 'proposed' => (float) ($fy['nta_share_amount'] ?? 0)],
+                ['particulars' => 'Other Local Taxes, Fees & Charges', 'uacs' => '40201010', 'past_year' => max(0.0, (float) ($fy['prior_year_regular_income'] ?? 0) - (float) ($fy['prior_year_actual_rpt'] ?? 0) - (float) ($fy['nta_share_amount'] ?? 0)), 'sem1' => 0.0, 'sem2' => 0.0, 'proposed' => max(0.0, (float) ($fy['prior_year_regular_income'] ?? 0) - (float) ($fy['prior_year_actual_rpt'] ?? 0) - (float) ($fy['nta_share_amount'] ?? 0))],
             ],
             'expenditure_sectors' => $sectors,
             'total_proposed'      => round($totalProposed, 2),

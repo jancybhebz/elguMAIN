@@ -111,7 +111,7 @@
             <?= csrf_field(); ?>
             <div class="modal-header"><h5 class="modal-title" id="modalNewUacsLabel">Add UACS Object Code</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body">
-                <div class="mb-2"><label class="form-label">UACS Object Code</label><input type="text" name="uacs_object_code" class="form-control" required placeholder="5-02-99-990"></div>
+                <div class="mb-2"><label class="form-label">UACS Object Code</label><input type="text" name="uacs_object_code" class="form-control" required placeholder="50299990"></div>
                 <div class="mb-2"><label class="form-label">Account Title</label><input type="text" name="account_title" class="form-control" required></div>
                 <div class="mb-2"><label class="form-label">Expense Class</label><select name="expense_class" class="form-select"><option value="PS">PS</option><option value="MOOE">MOOE</option><option value="CO">CO</option><option value="FE">FE</option></select></div>
                 <div class="mb-2"><label class="form-label">Major Account Group</label><input type="text" name="major_account_group" class="form-control" required></div>
