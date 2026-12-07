@@ -499,6 +499,7 @@ $routes->group('transaction-documents', static function ($routes) {
     $routes->get('permissions', 'TransactionDocumentController::permissions', ['filter'=>'tdmsPermission:permissions.manage']);
     $routes->post('permissions', 'TransactionDocumentController::savePermissions', ['filter'=>'tdmsPermission:permissions.manage']);
 });
+$routes->get('procurement', 'Procurement\ProcurementDashboardController::index', ['filter' => 'roleFilter:end_user,dept_head,budget_officer,treasurer,bac_secretariat,hope']);
 $routes->group('procurement/ppmp', ['filter' => 'roleFilter:end_user,dept_head,budget_officer,bac_secretariat,hope'], static function ($routes) {
     $routes->get('/', 'Procurement\PpmpController::index');
     $routes->get('create', 'Procurement\PpmpController::create', ['filter' => 'roleFilter:end_user,dept_head']);
