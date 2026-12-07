@@ -2,6 +2,7 @@
 (function () {
     let activeRow = null;
     let submodalsBound = false;
+    let parentModalToRestore = null;
 
     function formatPeso(val) {
         return '\u20B1' + Number(val || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -9,9 +10,40 @@
 
     function applyScopingToRow(row, id, label) {
         if (!row) return;
-        row.querySelector('.scoping-id-input').value = id;
-        row.querySelector('.supporting-docs-input').value = label;
-        row.querySelector('.scoping-label').textContent = label;
+        const idInput = row.querySelector('.scoping-id-input');
+        const docsInput = row.querySelector('.supporting-docs-input');
+        const labelElement = row.querySelector('.scoping-label');
+        if (idInput) idInput.value = id;
+        if (docsInput) docsInput.value = label;
+        if (labelElement) labelElement.textContent = label;
+    }
+
+    function closeScopingModal() {
+        const modalEl = document.getElementById('attachMarketScopingModal');
+        const modal = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+        if (modal) modal.hide();
+    }
+
+    function openScopingModal() {
+        const modalEl = document.getElementById('attachMarketScopingModal');
+        if (!modalEl) return;
+
+        const parentModal = activeRow ? activeRow.closest('.modal.show') : null;
+        if (parentModal && parentModal !== modalEl && !parentModalToRestore) {
+            parentModalToRestore = parentModal;
+            parentModal.addEventListener('hidden.bs.modal', function showScopingAfterParentCloses() {
+                if (!parentModalToRestore) return;
+                (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl)).show();
+            }, { once: true });
+            const parentInstance = bootstrap.Modal.getInstance(parentModal);
+            if (parentInstance) {
+                parentInstance.hide();
+                return;
+            }
+            parentModalToRestore = null;
+        }
+
+        (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl)).show();
     }
 
     function ensureSelectOption(selectEl, value) {
@@ -35,12 +67,22 @@
         const createForm = document.getElementById('createMarketScopingForm');
         const existingList = document.getElementById('existingScopingList');
 
+        if (modalEl) {
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                const parentModal = parentModalToRestore;
+                parentModalToRestore = null;
+                if (parentModal) {
+                    (bootstrap.Modal.getInstance(parentModal) || new bootstrap.Modal(parentModal)).show();
+                }
+            });
+        }
+
         if (existingList) {
             existingList.addEventListener('click', function (e) {
                 const btn = e.target.closest('.select-existing-scoping');
                 if (!btn) return;
                 applyScopingToRow(activeRow, btn.getAttribute('data-id'), btn.getAttribute('data-label'));
-                bootstrap.Modal.getInstance(modalEl).hide();
+                closeScopingModal();
             });
         }
 
@@ -86,7 +128,7 @@
                     existingList.prepend(itemBtn);
 
                     createForm.reset();
-                    bootstrap.Modal.getInstance(modalEl).hide();
+                    closeScopingModal();
                 })
                 .catch(function () {
                     modalAlert.textContent = 'Network or server error while saving Market Scoping item.';
@@ -424,7 +466,6 @@
             }
             if (e.target.classList.contains('attach-scoping-btn')) {
                 activeRow = e.target.closest('.ppmp-item-row');
-                const modalEl = document.getElementById('attachMarketScopingModal');
                 const modalAlert = document.getElementById('scopingModalAlert');
                 if (modalAlert) modalAlert.classList.add('d-none');
                 const descInput = activeRow.querySelector('textarea[name*="[project_description]"]');
@@ -432,8 +473,7 @@
                 if (descInput && titleInput && !titleInput.value.trim()) {
                     titleInput.value = descInput.value.trim().slice(0, 180);
                 }
-                const modal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
-                modal.show();
+                openScopingModal();
             }
         });
 
