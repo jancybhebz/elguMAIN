@@ -12,7 +12,7 @@ class RoleFilter implements FilterInterface
     /**
      * Enforces role-based access control for the NGPA PPMP & APP module.
      *
-     * Supports role slugs: end_user, dept_head, budget_officer, bac_secretariat, hope.
+     * Supports role slugs: end_user, dept_head, budget_officer, treasurer, bac_secretariat, hope.
      * Administrator (role_id = 1 or role_name = 'administrator') always has access.
      *
      * @param RequestInterface $request
@@ -83,6 +83,26 @@ class RoleFilter implements FilterInterface
             }
 
             $path = trim($request->getUri()->getPath(), '/');
+            if (str_contains($path, 'procurement/pr')) {
+                if (str_contains($path, '/submit')) {
+                    return in_array('pr.submit', $codes, true) || in_array('pr.manage', $codes, true);
+                }
+                if (str_contains($path, '/transition')) {
+                    return in_array('pr.submit', $codes, true)
+                        || in_array('pr.budget_certify', $codes, true)
+                        || in_array('pr.cash_verify', $codes, true)
+                        || in_array('pr.approve', $codes, true)
+                        || in_array('pr.return', $codes, true);
+                }
+                if (str_contains($path, 'export-excel') || str_contains($path, 'export-pdf')) {
+                    return in_array('pr.export', $codes, true);
+                }
+                if (preg_match('~procurement/pr/(?:create|store|\d+/edit|\d+/update)~', $path) === 1) {
+                    return in_array('pr.manage', $codes, true);
+                }
+
+                return in_array('pr.view', $codes, true) || in_array('pr.manage', $codes, true);
+            }
             if (str_contains($path, 'procurement/preferences')) {
                 return in_array('preferences.manage', $codes, true);
             }
@@ -147,6 +167,9 @@ class RoleFilter implements FilterInterface
             'depthead'                => 'dept_head',
             'lgu_budget_officer'      => 'budget_officer',
             'budget'                  => 'budget_officer',
+            'municipal_treasurer'     => 'treasurer',
+            'city_treasurer'          => 'treasurer',
+            'lgu_treasurer'           => 'treasurer',
             'bac'                     => 'bac_secretariat',
             'bac_sec'                 => 'bac_secretariat',
             'head_of_procuring_entity'=> 'hope',

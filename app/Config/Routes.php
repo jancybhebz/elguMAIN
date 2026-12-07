@@ -531,6 +531,19 @@ $routes->group('procurement/preferences', ['filter' => 'roleFilter:bac_secretari
     $routes->post('upload-template', 'Procurement\PreferencesController::uploadTemplate');
 });
 
+$routes->group('procurement/pr', ['filter' => 'roleFilter:end_user,dept_head,budget_officer,treasurer,bac_secretariat,hope'], static function ($routes) {
+    $routes->get('/', 'Procurement\PurchaseRequestController::index');
+    $routes->get('create', 'Procurement\PurchaseRequestController::create', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->get('ppmp-items/(:num)', 'Procurement\PurchaseRequestController::getApprovedPpmpItems/$1');
+    $routes->post('store', 'Procurement\PurchaseRequestController::store', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->get('(:num)', 'Procurement\PurchaseRequestController::show/$1');
+    $routes->get('(:num)/edit', 'Procurement\PurchaseRequestController::edit/$1', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->post('(:num)/update', 'Procurement\PurchaseRequestController::update/$1', ['filter' => 'roleFilter:end_user,dept_head']);
+    $routes->post('(:num)/transition', 'Procurement\PurchaseRequestController::transitionStatus/$1');
+    $routes->get('(:num)/export-pdf', 'Procurement\PurchaseRequestExportController::exportPdf/$1');
+    $routes->get('(:num)/export-excel', 'Procurement\PurchaseRequestExportController::exportExcel/$1');
+});
+
 $routes->get('social-welfare', 'SocialWelfare\Dashboard::index', ['filter' => 'swPermission:sw.dashboard.view']);
 $routes->group('social-welfare', static function ($routes) {
     $routes->get('dashboard', 'SocialWelfare\Dashboard::index', ['filter' => 'swPermission:sw.dashboard.view']);
