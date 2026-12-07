@@ -3,7 +3,9 @@
 <?= $this->section('content'); ?>
 <?php
 $ppmp     = is_array($ppmp ?? null) ? $ppmp : [];
-$roleSlug = (string) ($roleSlug ?? '');
+$permissions = is_array($procurementPermissions ?? null) ? $procurementPermissions : [];
+$canManagePpmp = in_array('ppmp.manage', $permissions, true);
+$canExport = in_array('ppmp.export', $permissions, true);
 $status   = (string) ($ppmp['status'] ?? 'draft');
 
 $badgeMap = [
@@ -25,9 +27,9 @@ $badgeMap = [
         </div>
         <div class="app-header__actions d-flex flex-wrap gap-2">
             <a class="btn btn-outline-secondary" href="<?= base_url('procurement/ppmp'); ?>">Back to List</a>
-            <a class="btn btn-outline-success" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/export-excel'); ?>">Export Excel (.xlsx)</a>
-            <a class="btn btn-outline-danger" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/export-pdf'); ?>" target="_blank">Print NGPA PDF</a>
-            <?php if ($status === 'draft' && in_array($roleSlug, ['administrator', 'end_user', 'dept_head'], true)): ?>
+            <?php if ($canExport): ?><a class="btn btn-outline-success" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/export-excel'); ?>">Export Excel (.xlsx)</a>
+            <a class="btn btn-outline-danger" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/export-pdf'); ?>" target="_blank">Print NGPA PDF</a><?php endif; ?>
+            <?php if ($status === 'draft' && $canManagePpmp): ?>
                 <a class="btn btn-primary" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/edit'); ?>">Edit Draft</a>
             <?php endif; ?>
         </div>

@@ -77,7 +77,7 @@ class PpmpController extends BaseController
             'filters'            => $filters,
             'totalBudget'        => $totalBudget,
             'statusCounts'       => $statusCounts,
-            'roleSlug'           => $this->currentRoleSlug(),
+            'procurementPermissions' => $this->currentProcurementPermissions(),
             'supportingDocTypes' => $settings['supporting_doc_types'] ?? ['Market Scoping Checklist'],
             'existingScopings'   => $scopingModel->getRecentList(null, 50),
         ]));
@@ -156,7 +156,7 @@ class PpmpController extends BaseController
         $viewData = array_merge($this->data, [
             'title'      => 'PPMP ' . $ppmp['ppmp_no'],
             'ppmp'       => $ppmp,
-            'roleSlug'   => $this->currentRoleSlug(),
+            'procurementPermissions' => $this->currentProcurementPermissions(),
             'isModal'    => $this->isModalRequest(),
             'returnTo'   => $this->isModalRequest() ? 'index' : '',
         ]);
@@ -685,13 +685,33 @@ class PpmpController extends BaseController
         ];
     }
 
-    private function currentRoleSlug(): string
+    /** @return list<string> */
+    private function currentProcurementPermissions(): array
     {
-        $roleId = (int) $this->session->get('role');
-        if ($roleId === 1) {
-            return 'administrator';
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        $db = db_connect();
+        if ($roleIds === [] || ! $db->tableExists('procurement_role_permissions') || ! $db->tableExists('procurement_permissions')) {
+            return [];
         }
-        $row = db_connect()->table('user_role')->select('role_name')->where('id', $roleId)->get()->getRowArray();
-        return RoleFilter::normalizeRole((string) ($row['role_name'] ?? ''));
+
+        $roleNames = $db->table('user_role')->select('role_name')->whereIn('id', $roleIds)->get()->getResultArray();
+        foreach ($roleNames as $role) {
+            if (RoleFilter::normalizeRole((string) ($role['role_name'] ?? '')) === 'administrator') {
+                return array_values(array_column(
+                    $db->table('procurement_permissions')->select('permission_code')->get()->getResultArray(),
+                    'permission_code'
+                ));
+            }
+        }
+
+        return array_values(array_unique(array_column(
+            $db->table('procurement_role_permissions rp')
+                ->select('p.permission_code')
+                ->join('procurement_permissions p', 'p.id = rp.permission_id')
+                ->whereIn('rp.role_id', $roleIds)
+                ->get()
+                ->getResultArray(),
+            'permission_code'
+        )));
     }
 }

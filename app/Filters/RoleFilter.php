@@ -34,23 +34,27 @@ class RoleFilter implements FilterInterface
             return;
         }
 
-        $allowedRoles = array_values(array_filter(array_map(
-            static fn ($arg) => self::normalizeRole((string) $arg),
-            is_array($arguments) ? $arguments : []
-        )));
-
-        if ($allowedRoles === []) {
+        if (in_array('administrator', $this->resolveUserRoleSlugs($roleIds), true)) {
             return;
-        }
-
-        foreach ($this->resolveUserRoleSlugs($roleIds) as $roleSlug) {
-            if ($roleSlug === 'administrator' || in_array($roleSlug, $allowedRoles, true)) {
-                return;
-            }
         }
 
         if ($this->hasProcurementModulePermission($roleIds, $request)) {
             return;
+        }
+
+        // Preserve legacy role-based access only until the centralized
+        // procurement permission tables are installed.
+        if (! $this->procurementPermissionsAvailable()) {
+            $allowedRoles = array_values(array_filter(array_map(
+                static fn ($arg) => self::normalizeRole((string) $arg),
+                is_array($arguments) ? $arguments : []
+            )));
+
+            foreach ($this->resolveUserRoleSlugs($roleIds) as $roleSlug) {
+                if (in_array($roleSlug, $allowedRoles, true)) {
+                    return;
+                }
+            }
         }
 
         return $this->denied();
@@ -60,7 +64,7 @@ class RoleFilter implements FilterInterface
     {
         try {
             $db = db_connect();
-            if (! $db->tableExists('procurement_role_permissions') || ! $db->tableExists('procurement_permissions')) {
+            if (! $this->procurementPermissionsAvailable()) {
                 return false;
             }
 
@@ -103,7 +107,7 @@ class RoleFilter implements FilterInterface
             if (str_contains($path, '/submit')) {
                 return in_array('ppmp.submit', $codes, true);
             }
-            if (str_contains($path, 'export-excel') || str_contains($path, 'export-pdf')) {
+            if (str_contains($path, 'export-excel') || str_contains($path, 'export-pdf') || str_contains($path, 'batch-export-excel')) {
                 return in_array('ppmp.export', $codes, true);
             }
             if (preg_match('~procurement/ppmp/(?:create|store|\d+/edit|\d+/update|import-preview|market-scoping/create)~', $path) === 1) {
@@ -111,6 +115,16 @@ class RoleFilter implements FilterInterface
             }
 
             return in_array('ppmp.view', $codes, true) || in_array('ppmp.manage', $codes, true);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function procurementPermissionsAvailable(): bool
+    {
+        try {
+            $db = db_connect();
+            return $db->tableExists('procurement_role_permissions') && $db->tableExists('procurement_permissions');
         } catch (\Throwable) {
             return false;
         }

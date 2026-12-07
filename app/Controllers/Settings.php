@@ -819,14 +819,64 @@ class Settings extends BaseController
             }
         }
 
+        $roles = $this->ApplicationModel->getUserRole();
         $data = array_merge($this->data, [
             'title'       => 'Users Page',
             'Users'       => $this->ApplicationModel->getUser(),
-            'UserRole'    => $this->ApplicationModel->getUserRole(),
+            'UserRole'    => $roles,
+            'RoleModules' => $this->assignedModulesByRole($roles),
             'Offices'     => $this->ApplicationModel->getOffices(true),
             'HrEmployees' => $hrEmployees,
         ]);
         return view('pages/settings/users', $data);
+    }
+
+    /** @param array<int, array<string, mixed>> $roles
+     *  @return array<int, list<string>>
+     */
+    private function assignedModulesByRole(array $roles): array
+    {
+        $db = db_connect();
+        $roleIds = array_values(array_filter(array_map(static fn (array $role): int => (int) ($role['id'] ?? 0), $roles)));
+        $modulesByRole = array_fill_keys($roleIds, []);
+        $administratorRoleIds = [];
+        foreach ($roles as $role) {
+            if (\App\Filters\RoleFilter::normalizeRole((string) ($role['role_name'] ?? '')) === 'administrator') {
+                $administratorRoleIds[] = (int) $role['id'];
+            }
+        }
+
+        foreach (self::MODULE_PERMISSION_TABLES as $module) {
+            if (! $db->tableExists($module['permissions']) || ! $db->tableExists($module['grants'])) {
+                continue;
+            }
+
+            foreach ($administratorRoleIds as $roleId) {
+                $modulesByRole[$roleId][] = $module['label'];
+            }
+
+            $nonAdminRoleIds = array_values(array_diff($roleIds, $administratorRoleIds));
+            if ($nonAdminRoleIds === []) {
+                continue;
+            }
+
+            $query = $db->table($module['grants'] . ' rp')
+                ->select('rp.role_id')
+                ->join($module['permissions'] . ' perms', 'perms.id = rp.permission_id')
+                ->whereIn('rp.role_id', $nonAdminRoleIds)
+                ->groupBy('rp.role_id')
+                ->get()
+                ->getResultArray();
+
+            foreach ($query as $grant) {
+                $roleId = (int) $grant['role_id'];
+                if (array_key_exists($roleId, $modulesByRole)) {
+                    $modulesByRole[$roleId][] = $module['label'];
+                }
+            }
+        }
+
+        return $modulesByRole;
     }
 
     public function userProfile($userID)

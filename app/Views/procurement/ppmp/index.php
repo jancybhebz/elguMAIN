@@ -66,7 +66,11 @@ $ppmps        = is_array($ppmps ?? null) ? $ppmps : [];
 $offices      = is_array($offices ?? null) ? $offices : [];
 $filters      = is_array($filters ?? null) ? $filters : [];
 $statusCounts = is_array($statusCounts ?? null) ? $statusCounts : [];
-$roleSlug     = (string) ($roleSlug ?? '');
+$permissions  = is_array($procurementPermissions ?? null) ? $procurementPermissions : [];
+$canApp       = in_array('app.view', $permissions, true) || in_array('app.manage', $permissions, true);
+$canManagePpmp = in_array('ppmp.manage', $permissions, true);
+$canExport    = in_array('ppmp.export', $permissions, true);
+$canManagePreferences = in_array('preferences.manage', $permissions, true);
 
 $badgeMap = [
     'draft'           => 'secondary',
@@ -93,17 +97,19 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
             <h1 class="app-header__title">Project Procurement Management Plans (PPMP)</h1>
         </div>
         <div class="app-header__actions d-flex flex-wrap gap-2">
-            <?php if (in_array($roleSlug, ['administrator', 'bac_secretariat', 'budget_officer', 'hope'], true)): ?>
+            <?php if ($canApp): ?>
                 <a class="btn btn-outline-primary" href="<?= base_url('procurement/app'); ?>">
                     <i data-feather="layers" aria-hidden="true"></i>
                     <span>APP Consolidation</span>
                 </a>
+            <?php endif; ?>
+            <?php if ($canManagePreferences): ?>
                 <a class="btn btn-outline-secondary" href="<?= base_url('procurement/preferences'); ?>">
                     <i data-feather="settings" aria-hidden="true"></i>
                     <span>Preferences</span>
                 </a>
             <?php endif; ?>
-            <?php if (in_array($roleSlug, ['administrator', 'end_user', 'dept_head'], true)): ?>
+            <?php if ($canManagePpmp): ?>
                 <a class="btn btn-primary js-ppmp-create"
                    href="<?= base_url('procurement/ppmp/create'); ?>"
                    data-url="<?= base_url('procurement/ppmp/create?modal=1'); ?>"
@@ -182,8 +188,8 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
 
                 <div id="ppmpBulkActionBar" class="d-none d-flex flex-wrap align-items-center gap-2 bg-light border rounded px-2 py-1">
                     <span class="small fw-semibold"><span id="ppmpSelectedCount">0</span> selected</span>
-                    <button type="button" class="btn btn-sm btn-success" id="ppmpBatchExportBtn">Batch Export XLSX</button>
-                    <?php if (in_array($roleSlug, ['administrator', 'bac_secretariat', 'budget_officer', 'hope'], true)): ?>
+                    <?php if ($canExport): ?><button type="button" class="btn btn-sm btn-success" id="ppmpBatchExportBtn">Batch Export XLSX</button><?php endif; ?>
+                    <?php if ($canApp): ?>
                         <a href="<?= base_url('procurement/app'); ?>" class="btn btn-sm btn-outline-primary">APP Consolidation</a>
                     <?php endif; ?>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="ppmpClearSelectionBtn">Clear</button>
@@ -212,9 +218,9 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
                 <table class="table table-hover align-middle data-table" id="ppmpListTable">
                     <thead>
                         <tr>
-                            <th class="actions-column text-center" style="width: 32px;">
+                            <?php if ($canExport): ?><th class="actions-column text-center" style="width: 32px;">
                                 <input type="checkbox" class="form-check-input" id="ppmpSelectAll" aria-label="Select all visible PPMPs">
-                            </th>
+                            </th><?php endif; ?>
                             <th>PPMP No.</th>
                             <th>FY</th>
                             <th>Plan Type</th>
@@ -230,9 +236,9 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
                         <?php foreach ($ppmps as $row): ?>
                             <?php $st = (string) ($row['status'] ?? 'draft'); ?>
                             <tr>
-                                <td class="text-center">
+                                <?php if ($canExport): ?><td class="text-center">
                                     <input type="checkbox" class="form-check-input ppmp-row-chk" value="<?= (int) $row['id']; ?>" aria-label="Select <?= esc($row['ppmp_no'], 'attr'); ?>">
-                                </td>
+                                </td><?php endif; ?>
                                 <td class="fw-semibold">
                                     <a href="<?= base_url('procurement/ppmp/' . (int) $row['id']); ?>"
                                        class="js-ppmp-view"
@@ -259,7 +265,7 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
                                        data-ppmp-no="<?= esc($row['ppmp_no'], 'attr'); ?>"
                                        data-url="<?= base_url('procurement/ppmp/' . (int) $row['id'] . '?modal=1'); ?>"
                                        title="View">View</a>
-                                    <?php if ($st === 'draft' && in_array($roleSlug, ['administrator', 'end_user', 'dept_head'], true)): ?>
+                                    <?php if ($st === 'draft' && $canManagePpmp): ?>
                                         <a class="btn btn-sm btn-outline-secondary js-ppmp-edit"
                                            href="<?= base_url('procurement/ppmp/' . (int) $row['id'] . '/edit'); ?>"
                                            data-ppmp-id="<?= (int) $row['id']; ?>"
@@ -267,8 +273,10 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
                                            data-url="<?= base_url('procurement/ppmp/' . (int) $row['id'] . '/edit?modal=1'); ?>"
                                            title="Edit">Edit</a>
                                     <?php endif; ?>
-                                    <a class="btn btn-sm btn-outline-success" href="<?= base_url('procurement/ppmp/' . (int) $row['id'] . '/export-excel'); ?>" title="Export Excel">XLSX</a>
-                                    <a class="btn btn-sm btn-outline-danger" href="<?= base_url('procurement/ppmp/' . (int) $row['id'] . '/export-pdf'); ?>" target="_blank" title="Export PDF">PDF</a>
+                                    <?php if ($canExport): ?>
+                                        <a class="btn btn-sm btn-outline-success" href="<?= base_url('procurement/ppmp/' . (int) $row['id'] . '/export-excel'); ?>" title="Export Excel">XLSX</a>
+                                        <a class="btn btn-sm btn-outline-danger" href="<?= base_url('procurement/ppmp/' . (int) $row['id'] . '/export-pdf'); ?>" target="_blank" title="Export PDF">PDF</a>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -280,10 +288,10 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
 </div>
 
 <!-- Hidden form for Batch Excel Export -->
-<form method="post" action="<?= base_url('procurement/ppmp/batch-export-excel'); ?>" id="ppmpBatchExportForm" class="d-none">
+<?php if ($canExport): ?><form method="post" action="<?= base_url('procurement/ppmp/batch-export-excel'); ?>" id="ppmpBatchExportForm" class="d-none">
     <?= csrf_field(); ?>
     <div id="ppmpBatchExportInputs"></div>
-</form>
+</form><?php endif; ?>
 
 <!-- Small Modal for PPMP Filters -->
 <div class="modal fade" id="ppmpFilterModal" tabindex="-1" aria-labelledby="ppmpFilterModalLabel" aria-hidden="true">

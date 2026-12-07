@@ -50,12 +50,25 @@
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle data-table" id="rolesTable" width="100%">
-            <thead><tr><th>Role</th><th>Menu access</th><th class="actions-column">Actions</th></tr></thead>
+            <thead><tr><th>Role</th><th>Menu access</th><th>Modules</th><th class="actions-column">Actions</th></tr></thead>
             <tbody>
                 <?php foreach ($UserRole as $roleRow) : ?>
                     <tr>
                         <td><?= esc($roleRow['role_name']); ?></td>
                         <td><a href="<?= base_url('users/role-access?role=' . $roleRow['id']); ?>">Manage access</a></td>
+                        <td>
+                            <?php $roleModules = $RoleModules[(int) $roleRow['id']] ?? []; ?>
+                            <?php if ($roleModules !== []) : ?>
+                                <div class="d-flex flex-wrap gap-1 mb-1">
+                                    <?php foreach ($roleModules as $moduleLabel) : ?>
+                                        <span class="badge bg-light text-dark border"><?= esc($moduleLabel); ?></span>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php else : ?>
+                                <span class="text-muted">None assigned</span>
+                            <?php endif; ?>
+                            <div><a href="<?= base_url('users/role-access?role=' . $roleRow['id'] . '#module-permissions'); ?>">Manage modules</a></div>
+                        </td>
                         <td class="text-nowrap">
                             <button type="button" class="btn btn-outline-primary btn-sm edit-role" data-bs-toggle="modal" data-bs-target="#roleModal" data-id="<?= esc($roleRow['id']); ?>" data-role="<?= esc($roleRow['role_name'], 'attr'); ?>">Edit</button>
                             <form action="<?= base_url('users/delete-role/' . $roleRow['id']); ?>" method="post" class="d-inline" data-confirm="Delete this role?">

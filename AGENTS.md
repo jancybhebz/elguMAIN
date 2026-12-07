@@ -1,35 +1,89 @@
-﻿# Repository Guidelines
+# Project Guide
 
-## Project Structure & Module Organization
+## Start of Every Session
 
-This repository is a CodeIgniter 4 municipal government application. Application code lives in `app/`: controllers, models, filters, helpers, configuration, database migrations and seeds, and PHP views. Public entry points and static assets are in `public/`; schema or data scripts are in `database/`; application documentation is under `docs/`; and PHPUnit tests are in `tests/`. Treat `vendor/`, `build/`, and `writable/` as generated or runtime directories. Do not commit secrets from `.env` or user-uploaded/runtime data.
+- Read the applicable `AGENTS.md` and `AGENTS.override.md` files before project work.
+- Check **Open Questions** for anything that affects the task.
+- Confirm the goal before starting; if the request states it clearly, proceed.
+- Get approval before taking project actions, including file inspection, commands, tests, edits, database operations, and external actions.
 
-## Build, Test, and Development Commands
+## About Me
 
-- `composer install` installs the PHP dependencies recorded in `composer.lock`.
-- `php spark serve` starts the local CodeIgniter development server.
-- `php spark migrate` applies database migrations; configure a local database in `.env` first.
-- `vendor\bin\phpunit` runs the test suite on Windows (`composer test` is also defined).
-- `php spark routes` lists registered routes for debugging.
+- I work on `elguMAIN`, a CodeIgniter 4 municipal government application for Paete.
+- The project includes operational systems such as CIMS, Waterworks, Public Market, HR System, and transaction documents.
 
-Use PHP 8.4 and the required extensions documented in `README.md`. For a fresh local setup, copy `env` to `.env` and set the base URL and database credentials. Never place real credentials in commits.
+## My Goals
 
-## Coding Style & Naming Conventions
+- Build and maintain useful municipal workflows within the existing application.
+- Preserve existing module behavior and visual conventions when making changes.
+- Keep implementation, permissions, data handling, documentation, and verification aligned.
 
-Follow the existing CodeIgniter and PSR-4 conventions: PHP classes use `PascalCase`, methods and local variables use `camelCase`, and namespaces follow the `App\` directory structure. Keep controllers focused on HTTP orchestration, put reusable data access in models, and use migrations for schema changes. Match nearby files' formatting and view conventions; avoid unrelated reformatting.
+## How I Like to Work
 
-## Testing Guidelines
+- Ask for approval before each project action; approval for one action does not authorize unrelated actions.
+- Check code and SQL for possible errors before database or data changes.
+- Run relevant tests by default after code changes, subject to approval.
+- Keep existing user work and unrelated changes intact.
+- Explain what changed and report verification results and unresolved issues.
 
-Add tests under `tests/`, using descriptive `*Test.php` filenames and methods prefixed with `test`. Run `vendor\bin\phpunit` from the repository root. Database-backed tests require a dedicated test database configured through `.env` or `app/Config/Database.php`; avoid pointing tests at production data. No repository-wide coverage threshold is configured.
+## My Standards
 
-## Commit & Pull Request Guidelines
+- Use Bootstrap modals for every create and edit item.
+- Preserve the module’s existing behavior and visual conventions when applying shared patterns.
+- Follow nearby CodeIgniter and PSR-4 conventions: classes use `PascalCase`, methods and variables use `camelCase`.
+- Keep controllers focused on HTTP orchestration and put reusable data access in models.
+- Enforce authorization on the server for protected routes and actions.
+- Validate input and handle uploads with appropriate access controls.
+- Use additive migrations where appropriate; preserve existing records.
+- Keep secrets and user-uploaded or runtime data out of tracked files.
+- Update `SPEC.md` for material changes to user-facing functions, routes, permissions, integrations, persistence, or runtime dependencies.
+- Keep documentation grounded in current code; identify unresolved differences instead of documenting planned behavior as implemented.
 
-Recent commits use short imperative summaries, for example `Add fleet management routes` and `Paginate business permit import review rows`. Keep each commit focused and use the same style. Pull requests should explain the user-visible change, note migrations or configuration updates, link related issues when available, and include screenshots for UI changes. State which tests were run and any database or environment prerequisites.
+## Folder Map
 
-## Security & Configuration
+- `app/` — CI4 application code, including controllers, models, services, views, configuration, migrations, and seeders.
+- `public/` — Web entry point and public assets.
+- `database/` — Schema and data scripts.
+- `docs/` — Module documentation, architecture notes, and implementation patterns.
+- `tests/` — PHPUnit tests; files use descriptive `*Test.php` names.
+- `SPEC.md` — Code-derived system specification.
+- `vendor/`, `build/`, and `writable/` — Generated or runtime directories; do not commit their contents.
 
-Keep `.env` local, validate user input on the server, and enforce authorization in filters/controllers for protected routes. Review upload handling and access controls when changing citizen records or documents.
+## Repeated Tasks and How to Do Them
 
-## System Specification Maintenance
+- For create or edit work, use a Bootstrap modal and preserve the module’s existing interaction and styling conventions.
+- Follow `docs/FORM_MODAL_PATTERN.md`: choose `modal-md`, `modal-lg`, or `modal-xl` for the form; make the body scrollable; keep header and footer visible; use unique IDs; and support narrow screens.
+- For dedicated create or edit routes, use the documented open-on-load behavior where it fits the existing flow.
+- Example of a great result: a create/edit modal that matches the module’s current UI, retains its existing validation and save behavior, works on small screens, and has relevant tests run with results reported.
 
-`SPEC.md` is the repository's code-derived system specification. Whenever a change adds, removes, or materially changes a user-facing function, module, route/API endpoint, permission boundary, integration, persistence model, or runtime dependency, update `SPEC.md` in the same change. Keep the module, route/API, integration, technology, security, and verification sections aligned with the implementation; update its reviewed date and change log. Do not document planned behavior as implemented. When source and older module docs disagree, inspect the current code and call out unresolved discrepancies in the spec rather than silently claiming parity. Routine internal refactors with no system-facing or operational impact do not require a spec edit.
+## Words and Style I Use
+
+- I use the application’s module names, including CIMS, Waterworks, Public Market, HR System, and TDMS.
+- Keep project guidance and change reports direct and readable.
+
+## Never Do This
+
+- Never commit passwords, API keys, `.env` values, or user-uploaded/runtime data.
+- Never run migrations or other database-changing operations without approval.
+- Never point tests at production data.
+- Never merge HRMIS credentials into eLGU accounts or HR identities into CIMS citizens.
+- Never remove files or data without approval.
+- Never change unrelated files or reformat unrelated code.
+
+## Open Questions
+
+- Preferred tone and level of detail for Codex updates are not specified.
+- No additional off-limits folders or actions have been identified beyond the boundaries above.
+- Confirm whether approval for a code change also authorizes its relevant default tests, or whether each test run needs separate approval.
+
+## How to Update This File
+
+- When I correct Codex or share a lasting preference, propose the exact line to add or change at the end of the session and wait for my approval before saving.
+- When I say “clean up your memory,” propose outdated lines to remove and show the complete revised file; keep it under 200 lines and wait for approval before saving.
+- Keep this file under 200 lines and preserve its section order.
+
+## WHAT WOULD MAKE YOU FORGET HOW I WORK?
+
+- This guidance may become stale if the project moves or the module and documentation structure changes.
+- It may become stale if create/edit workflows or the modal pattern changes.
+- It may become stale if my approval, testing, or data-handling preferences change and this file is not updated.

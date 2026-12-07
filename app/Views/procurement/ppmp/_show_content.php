@@ -1,7 +1,14 @@
 <?php
 $ppmp     = is_array($ppmp ?? null) ? $ppmp : [];
 $items    = is_array($ppmp['items'] ?? null) ? $ppmp['items'] : [];
-$roleSlug = (string) ($roleSlug ?? '');
+$permissions = is_array($procurementPermissions ?? null) ? $procurementPermissions : [];
+$canManagePpmp = in_array('ppmp.manage', $permissions, true);
+$canSubmitPpmp = in_array('ppmp.submit', $permissions, true);
+$canVerifyBudget = in_array('ppmp.budget_verify', $permissions, true);
+$canApprovePpmp = in_array('ppmp.approve', $permissions, true);
+$canReturnPpmp = in_array('ppmp.return', $permissions, true);
+$canRevisePpmp = in_array('ppmp.revise', $permissions, true);
+$canExport = in_array('ppmp.export', $permissions, true);
 $status   = (string) ($ppmp['status'] ?? 'draft');
 $isModal  = ! empty($isModal);
 $returnTo = (string) ($returnTo ?? ($isModal ? 'index' : ''));
@@ -27,9 +34,9 @@ $badgeMap = [
             <span class="text-muted small">v<?= (int) ($ppmp['version'] ?? 1); ?> &bull; <?= esc(strtoupper((string) ($ppmp['plan_type'] ?? 'indicative'))); ?></span>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-sm btn-outline-success" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/export-excel'); ?>">Export Excel (.xlsx)</a>
-            <a class="btn btn-sm btn-outline-danger" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/export-pdf'); ?>" target="_blank">Print NGPA PDF</a>
-            <?php if ($status === 'draft' && in_array($roleSlug, ['administrator', 'end_user', 'dept_head'], true)): ?>
+            <?php if ($canExport): ?><a class="btn btn-sm btn-outline-success" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/export-excel'); ?>">Export Excel (.xlsx)</a>
+            <a class="btn btn-sm btn-outline-danger" href="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/export-pdf'); ?>" target="_blank">Print NGPA PDF</a><?php endif; ?>
+            <?php if ($status === 'draft' && $canManagePpmp): ?>
                 <button type="button"
                         class="btn btn-sm btn-primary js-ppmp-edit"
                         data-ppmp-id="<?= (int) $ppmp['id']; ?>"
@@ -131,7 +138,7 @@ $badgeMap = [
 <div class="card">
     <div class="card-header fw-semibold">Workflow Actions</div>
     <div class="card-body d-flex flex-wrap gap-2 align-items-center">
-        <?php if ($status === 'draft' && in_array($roleSlug, ['administrator', 'end_user', 'dept_head'], true)): ?>
+        <?php if ($status === 'draft' && $canSubmitPpmp): ?>
             <form method="post" action="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/submit'); ?>" data-confirm="Submit this PPMP for Budget Officer verification?"<?= $isModal ? ' data-ppmp-ajax-action' : ''; ?>>
                 <?= csrf_field(); ?>
                 <?php if ($returnTo !== ''): ?><input type="hidden" name="return_to" value="<?= esc($returnTo, 'attr'); ?>"><?php endif; ?>
@@ -139,7 +146,7 @@ $badgeMap = [
             </form>
         <?php endif; ?>
 
-        <?php if ($status === 'submitted' && in_array($roleSlug, ['administrator', 'budget_officer'], true)): ?>
+        <?php if ($status === 'submitted' && $canVerifyBudget): ?>
             <form method="post" action="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/verify-budget'); ?>" class="d-flex gap-2" data-confirm="Confirm source of funds and budget ceiling verification?"<?= $isModal ? ' data-ppmp-ajax-action' : ''; ?>>
                 <?= csrf_field(); ?>
                 <?php if ($returnTo !== ''): ?><input type="hidden" name="return_to" value="<?= esc($returnTo, 'attr'); ?>"><?php endif; ?>
@@ -148,7 +155,7 @@ $badgeMap = [
             </form>
         <?php endif; ?>
 
-        <?php if ($status === 'budget_verified' && in_array($roleSlug, ['administrator', 'hope'], true)): ?>
+        <?php if ($status === 'budget_verified' && $canApprovePpmp): ?>
             <form method="post" action="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/approve'); ?>" data-confirm="Approve this PPMP as Head of Procuring Entity (HoPE)?"<?= $isModal ? ' data-ppmp-ajax-action' : ''; ?>>
                 <?= csrf_field(); ?>
                 <?php if ($returnTo !== ''): ?><input type="hidden" name="return_to" value="<?= esc($returnTo, 'attr'); ?>"><?php endif; ?>
@@ -156,7 +163,7 @@ $badgeMap = [
             </form>
         <?php endif; ?>
 
-        <?php if (in_array($status, ['submitted', 'budget_verified'], true) && in_array($roleSlug, ['administrator', 'budget_officer', 'hope', 'bac_secretariat'], true)): ?>
+        <?php if (in_array($status, ['submitted', 'budget_verified'], true) && $canReturnPpmp): ?>
             <form method="post" action="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/return'); ?>" class="d-flex gap-2" data-confirm="Return this PPMP to draft for correction?"<?= $isModal ? ' data-ppmp-ajax-action' : ''; ?>>
                 <?= csrf_field(); ?>
                 <?php if ($returnTo !== ''): ?><input type="hidden" name="return_to" value="<?= esc($returnTo, 'attr'); ?>"><?php endif; ?>
@@ -165,7 +172,7 @@ $badgeMap = [
             </form>
         <?php endif; ?>
 
-        <?php if (in_array($status, ['approved', 'consolidated'], true) && in_array($roleSlug, ['administrator', 'end_user', 'dept_head', 'bac_secretariat'], true)): ?>
+        <?php if (in_array($status, ['approved', 'consolidated'], true) && $canRevisePpmp): ?>
             <form method="post" action="<?= base_url('procurement/ppmp/' . (int) $ppmp['id'] . '/clone-revision'); ?>" class="d-flex gap-2" data-confirm="Clone this approved PPMP into a new draft revision (for Supplemental Budget / realignment)?"<?= $isModal ? ' data-ppmp-ajax-action' : ''; ?>>
                 <?= csrf_field(); ?>
                 <?php if ($returnTo !== ''): ?><input type="hidden" name="return_to" value="<?= esc($returnTo, 'attr'); ?>"><?php endif; ?>
