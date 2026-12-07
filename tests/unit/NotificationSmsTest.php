@@ -76,9 +76,18 @@ final class NotificationSmsTest extends CIUnitTestCase
             fullname TEXT,
             username TEXT,
             office_id INTEGER,
+            role INTEGER,
+            emp_number TEXT,
             email TEXT
         )');
-        $db->query("INSERT INTO users (id, fullname, username, office_id, email) VALUES (1, 'Test User', 'test@paete.gov.ph', 2, 'test@paete.gov.ph')");
+        $db->query("INSERT INTO users (id, fullname, username, office_id, role, emp_number, email) VALUES (1, 'Test User', 'test@paete.gov.ph', 2, 1, 'EMP-001', 'test@paete.gov.ph')");
+        $db->query("INSERT INTO users (id, fullname, username, office_id, role, emp_number, email) VALUES (2, 'No Mobile User', 'nomobile@paete.gov.ph', 2, 1, NULL, 'nomobile@paete.gov.ph')");
+
+        $db->query('CREATE TABLE tblemppersonal (
+            empNumber TEXT PRIMARY KEY,
+            Mobile TEXT
+        )');
+        $db->query("INSERT INTO tblemppersonal (empNumber, Mobile) VALUES ('EMP-001', '0917-123-4567')");
 
         return $db;
     }
@@ -195,5 +204,66 @@ final class NotificationSmsTest extends CIUnitTestCase
         $this->assertStringContainsString('id="notifSmsMobile"', $view);
         $this->assertStringContainsString('id="sendNotifSubmitBtn"', $view);
         $this->assertStringContainsString('spinner-border spinner-border-sm', $view);
+        $this->assertStringContainsString('id="notifTemplatesTable"', $view);
+        $this->assertStringContainsString('id="templateFormModal"', $view);
+        $this->assertStringContainsString('id="viewTplModal"', $view);
+        $this->assertStringContainsString('id="deleteTplModal"', $view);
+        $this->assertStringContainsString('id="tplVariablesWrap"', $view);
+        $this->assertStringContainsString('data-mobile=', $view);
+        $this->assertStringContainsString('id="notifTemplateSelect"', $view);
+        $this->assertStringContainsString('name="template_key"', $view);
+        $this->assertStringContainsString('bootstrap.Modal.getInstance', $view);
+        $this->assertStringNotContainsString('getOrCreateInstance', $view);
+    }
+
+    public function testResolveHrMobilesAndTemplateCrud(): void
+    {
+        $db = $this->createInMemoryDb();
+        $service = new NotificationService($db);
+
+        $users = $service->listUsersWithHrMobile();
+        $this->assertCount(2, $users);
+        $byId = [];
+        foreach ($users as $u) {
+            $byId[(int) $u['id']] = $u;
+        }
+        $this->assertSame('09171234567', $byId[1]['hr_mobile']);
+        $this->assertSame('', $byId[2]['hr_mobile']);
+
+        $this->assertSame(['09171234567'], $service->resolveHrMobilesForUsers([1, 2]));
+
+        $this->assertContains('Transactions', $service->getTemplateCategories());
+        $varMap = $service->getTemplateVariableMap();
+        $this->assertContains('{number}', $varMap['Transactions']);
+
+        $tplId = $service->createTemplate([
+            'template_key'     => 'custom_notice',
+            'category'         => 'System',
+            'default_priority' => 'high',
+            'title_template'   => 'Custom: {message}',
+            'body_template'    => 'Details: {message}',
+            'sms_body'         => 'SMS: {message}',
+            'active'           => 1,
+        ]);
+        $this->assertGreaterThan(0, $tplId);
+        $this->assertTrue($service->templateKeyExists('custom_notice'));
+        $this->assertFalse($service->templateKeyExists('custom_notice', $tplId));
+
+        $service->saveTemplate($tplId, [
+            'template_key'     => 'custom_notice_v2',
+            'category'         => 'Announcements',
+            'default_priority' => 'urgent',
+            'title_template'   => 'Updated: {title}',
+            'body_template'    => 'Updated body',
+            'sms_body'         => 'Updated SMS',
+            'active'           => 0,
+        ]);
+        $updated = $db->table('sys_notification_templates')->where('id', $tplId)->get()->getRowArray();
+        $this->assertSame('custom_notice_v2', $updated['template_key']);
+        $this->assertSame('Announcements', $updated['category']);
+        $this->assertSame(0, (int) $updated['active']);
+
+        $service->deleteTemplate($tplId);
+        $this->assertNull($db->table('sys_notification_templates')->where('id', $tplId)->get()->getRowArray());
     }
 }

@@ -24,7 +24,9 @@ $routes->group('notifications', static function ($routes) {
     $routes->get('dropdown', 'NotificationController::dropdown');
     $routes->post('mark-all-read', 'NotificationController::markAllRead');
     $routes->post('send', 'NotificationController::send');
+    $routes->post('templates/create', 'NotificationController::createTemplate');
     $routes->post('templates/(:num)', 'NotificationController::saveTemplate/$1');
+    $routes->post('templates/(:num)/delete', 'NotificationController::deleteTemplate/$1');
     $routes->post('(:num)/read', 'NotificationController::markRead/$1');
     $routes->post('(:num)/archive', 'NotificationController::archive/$1');
     $routes->post('(:num)/delete', 'NotificationController::delete/$1');

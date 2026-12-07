@@ -7,6 +7,24 @@ use Throwable;
 
 class NotificationService
 {
+    private const TEMPLATE_CATEGORIES = [
+        'Transactions',
+        'Documents',
+        'SLA',
+        'Announcements',
+        'Messages',
+        'System',
+    ];
+
+    private const CATEGORY_VARIABLE_MAP = [
+        'Transactions'  => ['{number}', '{subject}', '{assignee}', '{status}'],
+        'Documents'     => ['{number}', '{title}'],
+        'SLA'           => ['{number}', '{due_at}'],
+        'Announcements' => ['{title}'],
+        'Messages'      => ['{sender}', '{subject}'],
+        'System'        => ['{username}', '{message}'],
+    ];
+
     private BaseConnection $db;
     private ?SystemMessagingSettings $messagingSettings;
     private ?HuaweiSmsGateway $smsGateway;
@@ -227,17 +245,147 @@ class NotificationService
         return $this->db->table('sys_notification_templates')->orderBy('category', 'ASC')->orderBy('template_key', 'ASC')->get()->getResultArray();
     }
 
+    /**
+     * @return list<string>
+     */
+    public function getTemplateCategories(): array
+    {
+        return self::TEMPLATE_CATEGORIES;
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public function getTemplateVariableMap(): array
+    {
+        return self::CATEGORY_VARIABLE_MAP;
+    }
+
+    public function templateKeyExists(string $templateKey, ?int $excludeId = null): bool
+    {
+        $builder = $this->db->table('sys_notification_templates')->where('template_key', trim($templateKey));
+        if ($excludeId !== null && $excludeId > 0) {
+            $builder->where('id !=', $excludeId);
+        }
+        return $builder->countAllResults() > 0;
+    }
+
+    public function createTemplate(array $data): int
+    {
+        $this->db->table('sys_notification_templates')->insert($this->buildTemplatePayload($data, true));
+        return (int) $this->db->insertID();
+    }
+
     public function saveTemplate(int $id, array $data): void
     {
-        $this->db->table('sys_notification_templates')->where('id', $id)->update([
-            'title_template'   => trim((string) $data['title_template']),
-            'body_template'    => trim((string) $data['body_template']),
+        $this->db->table('sys_notification_templates')->where('id', $id)->update($this->buildTemplatePayload($data, false));
+    }
+
+    public function deleteTemplate(int $id): void
+    {
+        $this->db->table('sys_notification_templates')->where('id', $id)->delete();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function listUsersWithHrMobile(): array
+    {
+        $hasEmpNumber = $this->db->fieldExists('emp_number', 'users');
+        $hasHrTable = $hasEmpNumber && $this->db->tableExists('tblemppersonal');
+
+        $builder = $this->db->table('users u');
+        if ($hasHrTable) {
+            $builder->select('u.id, u.fullname, u.username, u.office_id, u.role, u.emp_number, p.Mobile AS hr_mobile')
+                ->join('tblemppersonal p', 'p.empNumber = u.emp_number', 'left');
+        } elseif ($hasEmpNumber) {
+            $builder->select('u.id, u.fullname, u.username, u.office_id, u.role, u.emp_number');
+        } else {
+            $builder->select('u.id, u.fullname, u.username, u.office_id, u.role');
+        }
+
+        $rows = $builder->orderBy('u.fullname', 'ASC')->get()->getResultArray();
+        foreach ($rows as &$row) {
+            $row['emp_number'] = (string) ($row['emp_number'] ?? '');
+            $row['hr_mobile'] = $this->normalizeMobileNumber($row['hr_mobile'] ?? '');
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * Resolves unique valid mobile numbers from attached HR employees for the given user IDs.
+     *
+     * @param array<int, int|string> $userIds
+     * @return list<string>
+     */
+    public function resolveHrMobilesForUsers(array $userIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === [] || ! $this->db->fieldExists('emp_number', 'users') || ! $this->db->tableExists('tblemppersonal')) {
+            return [];
+        }
+
+        $rows = $this->db->table('users u')
+            ->select('p.Mobile AS hr_mobile')
+            ->join('tblemppersonal p', 'p.empNumber = u.emp_number', 'inner')
+            ->whereIn('u.id', $ids)
+            ->get()
+            ->getResultArray();
+
+        $numbers = [];
+        foreach ($rows as $row) {
+            $mobile = $this->normalizeMobileNumber($row['hr_mobile'] ?? '');
+            if ($mobile !== '') {
+                $numbers[] = $mobile;
+            }
+        }
+
+        return array_values(array_unique($numbers));
+    }
+
+    public function normalizeMobileNumber(?string $raw): string
+    {
+        $cleaned = preg_replace('/[\s\-()]+/', '', trim((string) $raw));
+        if (! is_string($cleaned) || $cleaned === '') {
+            return '';
+        }
+        return preg_match('/\A\+?[0-9]{7,18}\z/', $cleaned) === 1 ? $cleaned : '';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildTemplatePayload(array $data, bool $isCreate): array
+    {
+        $category = trim((string) ($data['category'] ?? 'System'));
+        if (! in_array($category, self::TEMPLATE_CATEGORIES, true)) {
+            $category = 'System';
+        }
+        $priority = trim((string) ($data['default_priority'] ?? 'normal'));
+        if (! in_array($priority, ['normal', 'high', 'urgent'], true)) {
+            $priority = 'normal';
+        }
+
+        $payload = [
+            'title_template'   => trim((string) ($data['title_template'] ?? '')),
+            'body_template'    => trim((string) ($data['body_template'] ?? '')),
             'email_subject'    => trim((string) ($data['email_subject'] ?? '')),
             'email_body'       => trim((string) ($data['email_body'] ?? '')),
             'sms_body'         => trim((string) ($data['sms_body'] ?? '')),
-            'default_priority' => $data['default_priority'] ?? 'normal',
+            'default_priority' => $priority,
             'active'           => ! empty($data['active']) ? 1 : 0,
             'updated_at'       => gmdate('Y-m-d H:i:s'),
-        ]);
+        ];
+
+        if ($isCreate || array_key_exists('template_key', $data)) {
+            $payload['template_key'] = trim((string) ($data['template_key'] ?? ''));
+        }
+        if ($isCreate || array_key_exists('category', $data)) {
+            $payload['category'] = $category;
+        }
+
+        return $payload;
     }
 }
