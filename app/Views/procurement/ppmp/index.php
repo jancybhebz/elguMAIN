@@ -49,9 +49,9 @@
 .ppmp-repeater-table td.col-desc { min-width: 240px; }
 .ppmp-repeater-table td.col-sm { min-width: 95px; }
 @media (min-width: 1200px) {
-    .ppmp-modal-xl {
-        --bs-modal-width: 92vw;
-        max-width: 1380px;
+    .modal-xxl {
+        --bs-modal-width: 96vw;
+        max-width: 1800px;
     }
 }
 .ppmp-submodal {
@@ -359,7 +359,7 @@ $approvedCount        = (int) (($statusCounts['approved'] ?? 0) + ($statusCounts
 
 <!-- Large Scrollable Modal for PPMP Create, View & Edit -->
 <div class="modal fade" id="ppmpActionModal" tabindex="-1" aria-labelledby="ppmpActionModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable ppmp-modal-xl">
+    <div class="modal-dialog modal-xxl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <div>
