@@ -12,7 +12,7 @@ class RoleFilter implements FilterInterface
     /**
      * Enforces role-based access control for the NGPA PPMP & APP module.
      *
-     * Supports role slugs: end_user, dept_head, budget_officer, treasurer, bac_secretariat, hope.
+     * Supports role slugs: end_user, dept_head, budget_officer, treasurer, bac_secretariat, hope, accountant, gso.
      * Administrator (role_id = 1 or role_name = 'administrator') always has access.
      *
      * @param RequestInterface $request
@@ -83,6 +83,52 @@ class RoleFilter implements FilterInterface
             }
 
             $path = trim($request->getUri()->getPath(), '/');
+            if (str_contains($path, 'procurement/suppliers')) {
+                if (preg_match('~procurement/suppliers/(?:store|\d+/update|\d+/toggle-blacklist)~', $path) === 1) {
+                    return in_array('suppliers.manage', $codes, true);
+                }
+
+                return in_array('suppliers.view', $codes, true) || in_array('suppliers.manage', $codes, true);
+            }
+            if (str_contains($path, 'procurement/awards')) {
+                if (str_contains($path, 'export-pdf')) {
+                    return in_array('noa.export', $codes, true) || in_array('noa.view', $codes, true);
+                }
+                if (str_contains($path, '/conform')) {
+                    return in_array('noa.conform', $codes, true) || in_array('noa.manage', $codes, true);
+                }
+                if (preg_match('~procurement/awards/(?:create|store|\d+/edit|\d+/update|\d+/cancel)~', $path) === 1) {
+                    return in_array('noa.manage', $codes, true);
+                }
+
+                return in_array('noa.view', $codes, true) || in_array('noa.manage', $codes, true);
+            }
+            if (str_contains($path, 'procurement/po')) {
+                if (str_contains($path, 'export-pdf')) {
+                    return in_array('po.export', $codes, true) || in_array('po.view', $codes, true);
+                }
+                if (str_contains($path, '/certify-funds')) {
+                    return in_array('po.funds_certify', $codes, true);
+                }
+                if (str_contains($path, '/approve')) {
+                    return in_array('po.approve', $codes, true);
+                }
+                if (str_contains($path, '/conform') || preg_match('~procurement/po/(?:create|store|\d+/edit|\d+/update|\d+/cancel)~', $path) === 1) {
+                    return in_array('po.manage', $codes, true);
+                }
+
+                return in_array('po.view', $codes, true) || in_array('po.manage', $codes, true);
+            }
+            if (str_contains($path, 'procurement/ntp')) {
+                if (str_contains($path, 'export-pdf')) {
+                    return in_array('ntp.export', $codes, true) || in_array('ntp.view', $codes, true);
+                }
+                if (preg_match('~procurement/ntp/(?:create|store|\d+/edit|\d+/update|\d+/receipt)~', $path) === 1) {
+                    return in_array('ntp.manage', $codes, true);
+                }
+
+                return in_array('ntp.view', $codes, true) || in_array('ntp.manage', $codes, true);
+            }
             if (str_contains($path, 'procurement/pr')) {
                 if (str_contains($path, '/submit')) {
                     return in_array('pr.submit', $codes, true) || in_array('pr.manage', $codes, true);
@@ -176,6 +222,12 @@ class RoleFilter implements FilterInterface
             'local_chief_executive'   => 'hope',
             'mayor'                   => 'hope',
             'governor'                => 'hope',
+            'municipal_accountant'    => 'accountant',
+            'lgu_accountant'          => 'accountant',
+            'city_accountant'         => 'accountant',
+            'general_services_officer'=> 'gso',
+            'general_services'        => 'gso',
+            'gso_officer'             => 'gso',
         ];
 
         return $aliases[$normalized] ?? $normalized;

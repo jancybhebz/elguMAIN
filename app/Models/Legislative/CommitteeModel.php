@@ -6,29 +6,37 @@ use CodeIgniter\Model;
 
 class CommitteeModel extends Model
 {
-    protected $table         = 'legis_committees';
-    protected $primaryKey    = 'id';
-    protected $returnType    = 'array';
-    protected $useTimestamps = true;
-    protected $allowedFields = [
+    protected $table          = 'leg_committees';
+    protected $primaryKey     = 'id';
+    protected $returnType     = 'array';
+    protected $useTimestamps  = true;
+    protected $allowedFields  = [
+        'code',
         'name',
-        'chairperson_id',
-        'vice_chair_id',
-        'members',
+        'chair_user_id',
+        'vice_chair_user_id',
+        'is_mandatory',
         'is_active',
     ];
 
     /**
      * @return list<array<string, mixed>>
      */
-    public function getAllWithChairs(): array
+    public function getActiveWithChairs(): array
     {
-        return $this->db->table('legis_committees c')
-            ->select('c.*, uc.fullname AS chairperson_name, uv.fullname AS vice_chair_name')
-            ->join('users uc', 'uc.id = c.chairperson_id', 'left')
-            ->join('users uv', 'uv.id = c.vice_chair_id', 'left')
-            ->orderBy('c.name', 'ASC')
-            ->get()
-            ->getResultArray();
+        return $this->select('leg_committees.*, c.fullname AS chair_name, vc.fullname AS vice_chair_name')
+            ->join('users c', 'c.id = leg_committees.chair_user_id', 'left')
+            ->join('users vc', 'vc.id = leg_committees.vice_chair_user_id', 'left')
+            ->where('leg_committees.is_active', 1)
+            ->orderBy('leg_committees.is_mandatory', 'DESC')
+            ->orderBy('leg_committees.name', 'ASC')
+            ->findAll();
+    }
+
+    public function isChair(int $committeeId, int $userId): bool
+    {
+        return $this->where('id', $committeeId)
+            ->where('chair_user_id', $userId)
+            ->countAllResults() > 0;
     }
 }

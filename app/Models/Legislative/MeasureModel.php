@@ -6,128 +6,60 @@ use CodeIgniter\Model;
 
 class MeasureModel extends Model
 {
-    protected $table          = 'legis_measures';
+    protected $table          = 'leg_measures';
     protected $primaryKey     = 'id';
     protected $returnType     = 'array';
+    protected $useSoftDeletes = true;
     protected $useTimestamps  = true;
     protected $allowedFields  = [
-        'tracking_no',
-        'measure_no',
+        'docket_no',
+        'enacted_no',
         'type',
-        'is_appropriation',
-        'is_urgent',
         'title',
-        'content_body',
-        'attachment_path',
-        'author_id',
-        'co_authors',
         'status',
-        'transmitted_mayor_at',
-        'mayor_acted_at',
-        'vetoed_at',
-        'veto_reason',
-        'enacted_date',
-        'transmitted_sp_at',
-        'sp_acted_at',
-        'sp_remarks',
-        'qr_hash',
-        'final_pdf_path',
+        'is_urgent',
+        'urgency_cert_file',
+        'is_appropriation',
+        'is_penal',
+        'is_tax',
+        'clean_copy_at',
+        'posting_start_date',
+        'newspaper_name',
+        'publication_date',
+        'effectivity_date',
+        'superseded_by_id',
+        'verification_hash',
+        'short_token',
+        'created_by',
     ];
 
     /**
      * @return list<array<string, mixed>>
      */
-    public function getListWithAuthor(
-        ?string $type = null,
-        ?string $status = null,
-        ?string $search = null,
-        ?int $limit = null,
-        int $offset = 0
-    ): array
+    public function getListWithAuthor(?string $type = null, ?string $status = null, ?string $search = null): array
     {
-        $builder = $this->buildListQuery($type, $status, $search)
-            ->orderBy('m.id', 'DESC');
-
-        if ($limit !== null) {
-            $builder->limit(max(1, $limit), max(0, $offset));
-        }
-
-        return $builder->get()->getResultArray();
-    }
-
-    public function countListWithAuthor(?string $type = null, ?string $status = null, ?string $search = null): int
-    {
-        return (int) $this->buildListQuery($type, $status, $search)
-            ->countAllResults();
-    }
-
-    private function buildListQuery(?string $type, ?string $status, ?string $search)
-    {
-        $builder = $this->db->table('legis_measures m')
-            ->select('m.*, u.fullname AS author_name')
-            ->join('users u', 'u.id = m.author_id', 'left');
+        $builder = $this->select('leg_measures.*, u.fullname AS creator_name')
+            ->join('users u', 'u.id = leg_measures.created_by', 'left');
 
         if ($type !== null && $type !== '') {
-            $builder->where('m.type', $type);
+            $builder->where('leg_measures.type', $type);
         }
         if ($status !== null && $status !== '') {
-            $builder->where('m.status', $status);
+            $builder->where('leg_measures.status', $status);
         }
-
         if ($search !== null && $search !== '') {
             $builder->groupStart()
-                ->like('m.tracking_no', $search)
-                ->orLike('m.measure_no', $search)
-                ->orLike('m.title', $search)
-                ->orLike('u.fullname', $search)
+                ->like('leg_measures.docket_no', $search)
+                ->orLike('leg_measures.enacted_no', $search)
+                ->orLike('leg_measures.title', $search)
                 ->groupEnd();
         }
 
-        return $builder;
+        return $builder->orderBy('leg_measures.id', 'DESC')->findAll();
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
-    public function getDetail(int $id): ?array
+    public function findByShortToken(string $token): ?array
     {
-        $row = $this->db->table('legis_measures m')
-            ->select('m.*, u.fullname AS author_name')
-            ->join('users u', 'u.id = m.author_id', 'left')
-            ->where('m.id', $id)
-            ->get()
-            ->getRowArray();
-
-        if ($row === null) {
-            return null;
-        }
-
-        $coAuthorIds = json_decode((string) ($row['co_authors'] ?? '[]'), true);
-        $row['co_author_names'] = [];
-        if (is_array($coAuthorIds) && $coAuthorIds !== []) {
-            $users = $this->db->table('users')
-                ->select('id, fullname')
-                ->whereIn('id', array_map('intval', $coAuthorIds))
-                ->get()
-                ->getResultArray();
-            $row['co_author_names'] = array_column($users, 'fullname');
-        }
-
-        return $row;
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    public function findByQrHash(string $qrHash): ?array
-    {
-        $row = $this->db->table('legis_measures m')
-            ->select('m.*, u.fullname AS author_name')
-            ->join('users u', 'u.id = m.author_id', 'left')
-            ->where('m.qr_hash', $qrHash)
-            ->get()
-            ->getRowArray();
-
-        return $row ?: null;
+        return $this->where('short_token', $token)->first();
     }
 }

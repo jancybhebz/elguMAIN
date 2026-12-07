@@ -22,6 +22,7 @@ use App\Filters\MisoPermission;
 use App\Filters\RoleFilter;
 use App\Filters\SocialWelfarePermission;
 use App\Filters\LegislativePermission;
+use App\Filters\LegislativeRoleFilter;
 use App\Filters\MaintenanceModeFilter;
 use App\Filters\BudgetAuthFilter;
 use CodeIgniter\Filters\Honeypot;
@@ -73,6 +74,7 @@ class Filters extends BaseFilters
         'roleFilter'    => RoleFilter::class,
         'swPermission'  => SocialWelfarePermission::class,
         'legisPermission' => LegislativePermission::class,
+        'legislativeRole' => LegislativeRoleFilter::class,
         'maintenanceMode' => MaintenanceModeFilter::class,
         'budgetAuth'    => BudgetAuthFilter::class,
     ];
@@ -111,8 +113,8 @@ class Filters extends BaseFilters
     public array $globals = [
         'before' => [
             'maintenanceMode',
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*', 'api/waterworks/v1/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'business-permits/verify/*', 'api/waterworks/v1/*']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'ordinances', 'ordinances/*', 'business-permits/verify/*', 'api/waterworks/v1/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'ordinances', 'ordinances/*', 'sb-legislative', 'sb-legislative/*', 'business-permits/verify/*', 'api/waterworks/v1/*']],
             'csrf'       => ['except' => ['auth/sso/acs', 'auth/sso/sls', 'api/waterworks/v1/*']],
             // 'invalidchars',
         ],

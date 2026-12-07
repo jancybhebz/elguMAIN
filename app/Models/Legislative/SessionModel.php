@@ -6,23 +6,19 @@ use CodeIgniter\Model;
 
 class SessionModel extends Model
 {
-    protected $table         = 'legis_sessions';
-    protected $primaryKey    = 'id';
-    protected $returnType    = 'array';
-    protected $useTimestamps = true;
-    protected $allowedFields = [
+    protected $table          = 'leg_sessions';
+    protected $primaryKey     = 'id';
+    protected $returnType     = 'array';
+    protected $useTimestamps  = true;
+    protected $allowedFields  = [
         'session_no',
-        'session_type',
         'session_date',
-        'venue',
-        'presiding_officer_id',
-        'attendance',
-        'quorum_count',
+        'type',
         'status',
-        'active_measure_id',
-        'active_vote_context',
-        'voting_locked',
-        'minutes_pdf_path',
+        'presiding_officer_id',
+        'order_of_business_json',
+        'minutes_file',
+        'verification_hash',
     ];
 
     /**
@@ -30,11 +26,10 @@ class SessionModel extends Model
      */
     public function getAllWithPresiding(): array
     {
-        return $this->db->table('legis_sessions s')
-            ->select('s.*, u.fullname AS presiding_officer_name')
-            ->join('users u', 'u.id = s.presiding_officer_id', 'left')
-            ->orderBy('s.session_date', 'DESC')
-            ->get()
-            ->getResultArray();
+        return $this->select('leg_sessions.*, u.fullname AS presiding_officer_name')
+            ->join('users u', 'u.id = leg_sessions.presiding_officer_id', 'left')
+            ->orderBy('leg_sessions.session_date', 'DESC')
+            ->orderBy('leg_sessions.id', 'DESC')
+            ->findAll();
     }
 }

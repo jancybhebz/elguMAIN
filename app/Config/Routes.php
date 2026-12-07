@@ -544,6 +544,47 @@ $routes->group('procurement/pr', ['filter' => 'roleFilter:end_user,dept_head,bud
     $routes->get('(:num)/export-excel', 'Procurement\PurchaseRequestExportController::exportExcel/$1');
 });
 
+$routes->group('procurement/suppliers', ['filter' => 'roleFilter:end_user,dept_head,budget_officer,treasurer,bac_secretariat,hope,accountant,gso'], static function ($routes) {
+    $routes->get('/', 'Procurement\SupplierController::index');
+    $routes->post('store', 'Procurement\SupplierController::store', ['filter' => 'roleFilter:bac_secretariat,gso']);
+    $routes->post('(:num)/update', 'Procurement\SupplierController::update/$1', ['filter' => 'roleFilter:bac_secretariat,gso']);
+    $routes->post('(:num)/toggle-blacklist', 'Procurement\SupplierController::toggleBlacklist/$1', ['filter' => 'roleFilter:bac_secretariat,gso']);
+});
+
+$routes->group('procurement/awards', ['filter' => 'roleFilter:end_user,dept_head,budget_officer,treasurer,bac_secretariat,hope,accountant,gso'], static function ($routes) {
+    $routes->get('/', 'Procurement\AwardController::index');
+    $routes->get('create', 'Procurement\AwardController::create', ['filter' => 'roleFilter:bac_secretariat,hope']);
+    $routes->post('store', 'Procurement\AwardController::store', ['filter' => 'roleFilter:bac_secretariat,hope']);
+    $routes->get('(:num)/edit', 'Procurement\AwardController::edit/$1', ['filter' => 'roleFilter:bac_secretariat,hope']);
+    $routes->post('(:num)/update', 'Procurement\AwardController::update/$1', ['filter' => 'roleFilter:bac_secretariat,hope']);
+    $routes->post('(:num)/conform', 'Procurement\AwardController::conform/$1', ['filter' => 'roleFilter:bac_secretariat,hope']);
+    $routes->post('(:num)/cancel', 'Procurement\AwardController::cancel/$1', ['filter' => 'roleFilter:bac_secretariat,hope']);
+    $routes->get('(:num)/export-pdf', 'Procurement\ContractExportController::exportNoaPdf/$1');
+});
+
+$routes->group('procurement/po', ['filter' => 'roleFilter:end_user,dept_head,budget_officer,treasurer,bac_secretariat,hope,accountant,gso'], static function ($routes) {
+    $routes->get('/', 'Procurement\PurchaseOrderController::index');
+    $routes->get('create', 'Procurement\PurchaseOrderController::create', ['filter' => 'roleFilter:bac_secretariat,gso']);
+    $routes->get('noa-details/(:num)', 'Procurement\PurchaseOrderController::getNoaDetails/$1');
+    $routes->post('store', 'Procurement\PurchaseOrderController::store', ['filter' => 'roleFilter:bac_secretariat,gso']);
+    $routes->get('(:num)', 'Procurement\PurchaseOrderController::view/$1');
+    $routes->get('(:num)/edit', 'Procurement\PurchaseOrderController::edit/$1', ['filter' => 'roleFilter:bac_secretariat,gso']);
+    $routes->post('(:num)/update', 'Procurement\PurchaseOrderController::update/$1', ['filter' => 'roleFilter:bac_secretariat,gso']);
+    $routes->post('(:num)/certify-funds', 'Procurement\PurchaseOrderController::certifyFunds/$1', ['filter' => 'roleFilter:accountant']);
+    $routes->post('(:num)/approve', 'Procurement\PurchaseOrderController::approve/$1', ['filter' => 'roleFilter:hope']);
+    $routes->post('(:num)/conform', 'Procurement\PurchaseOrderController::conform/$1', ['filter' => 'roleFilter:bac_secretariat,gso']);
+    $routes->post('(:num)/cancel', 'Procurement\PurchaseOrderController::cancel/$1', ['filter' => 'roleFilter:bac_secretariat,gso,hope']);
+    $routes->get('(:num)/export-pdf', 'Procurement\ContractExportController::exportPoPdf/$1');
+});
+
+$routes->group('procurement/ntp', ['filter' => 'roleFilter:end_user,dept_head,budget_officer,treasurer,bac_secretariat,hope,accountant,gso'], static function ($routes) {
+    $routes->get('/', 'Procurement\NoticeToProceedController::index');
+    $routes->get('create', 'Procurement\NoticeToProceedController::create', ['filter' => 'roleFilter:bac_secretariat,hope,gso']);
+    $routes->post('store', 'Procurement\NoticeToProceedController::store', ['filter' => 'roleFilter:bac_secretariat,hope,gso']);
+    $routes->post('(:num)/receipt', 'Procurement\NoticeToProceedController::logReceipt/$1', ['filter' => 'roleFilter:bac_secretariat,hope,gso']);
+    $routes->get('(:num)/export-pdf', 'Procurement\ContractExportController::exportNtpPdf/$1');
+});
+
 $routes->get('social-welfare', 'SocialWelfare\Dashboard::index', ['filter' => 'swPermission:sw.dashboard.view']);
 $routes->group('social-welfare', static function ($routes) {
     $routes->get('dashboard', 'SocialWelfare\Dashboard::index', ['filter' => 'swPermission:sw.dashboard.view']);
@@ -782,6 +823,8 @@ $routes->group('budget', ['filter' => 'budgetAuth:dashboard,R'], static function
     $routes->post('settings/aip/store', 'Budget\BudgetSettingsController::storeAip', ['filter' => 'budgetAuth:fiscal_year,C']);
     $routes->post('settings/uacs/store', 'Budget\BudgetSettingsController::storeUacs', ['filter' => 'budgetAuth:uacs,C']);
 });
+
+require APPPATH . 'Config/Routes/Legislative.php';
 
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');
