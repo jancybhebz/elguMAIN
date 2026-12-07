@@ -10,14 +10,14 @@ class LegislativeSeeder extends Seeder
     {
         $now = date('Y-m-d H:i:s');
 
-        // 1. Ensure the 6 RA 7160 legislative roles exist in user_role
+        // 1. Ensure the 6 RA 7160 legislative roles exist in user_role using canonical names
         $roles = [
-            'SB_SECRETARY',
-            'VICE_MAYOR',
-            'COUNCILOR',
-            'COMMITTEE_STAFF',
-            'MAYOR',
-            'SP_LIAISON',
+            'SB Secretary',
+            'Municipal Vice Mayor',
+            'SB Member',
+            'Committee Staff',
+            'Municipal Mayor',
+            'SP Liaison',
         ];
 
         if ($this->db->tableExists('user_role')) {

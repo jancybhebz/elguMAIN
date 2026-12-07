@@ -21,19 +21,21 @@ class LegislativeRoleFilter implements FilterInterface
     ];
 
     private const ROLE_ALIASES = [
-        'SB_SECRETARY'    => 'SB_SECRETARY',
-        'SB SECRETARY'    => 'SB_SECRETARY',
-        'SECRETARY'       => 'SB_SECRETARY',
-        'VICE_MAYOR'      => 'VICE_MAYOR',
-        'VICE MAYOR'      => 'VICE_MAYOR',
-        'COUNCILOR'       => 'COUNCILOR',
-        'SB MEMBER'       => 'COUNCILOR',
-        'COMMITTEE_STAFF' => 'COMMITTEE_STAFF',
-        'COMMITTEE STAFF' => 'COMMITTEE_STAFF',
-        'MAYOR'           => 'MAYOR',
-        'MUNICIPAL MAYOR' => 'MAYOR',
-        'SP_LIAISON'      => 'SP_LIAISON',
-        'SP LIAISON'      => 'SP_LIAISON',
+        'SB_SECRETARY'         => 'SB_SECRETARY',
+        'SB SECRETARY'         => 'SB_SECRETARY',
+        'SECRETARY'            => 'SB_SECRETARY',
+        'VICE_MAYOR'           => 'VICE_MAYOR',
+        'VICE MAYOR'           => 'VICE_MAYOR',
+        'MUNICIPAL VICE MAYOR' => 'VICE_MAYOR',
+        'PRESIDING OFFICER'    => 'VICE_MAYOR',
+        'COUNCILOR'            => 'COUNCILOR',
+        'SB MEMBER'            => 'COUNCILOR',
+        'COMMITTEE_STAFF'      => 'COMMITTEE_STAFF',
+        'COMMITTEE STAFF'      => 'COMMITTEE_STAFF',
+        'MAYOR'                => 'MAYOR',
+        'MUNICIPAL MAYOR'      => 'MAYOR',
+        'SP_LIAISON'           => 'SP_LIAISON',
+        'SP LIAISON'           => 'SP_LIAISON',
     ];
 
     public function before(RequestInterface $request, $arguments = null)

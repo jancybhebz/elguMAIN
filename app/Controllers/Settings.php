@@ -16,7 +16,6 @@ class Settings extends BaseController
         'treasury' => ['label' => 'Treasury and Finance', 'permissions' => 'treasury_permissions', 'grants' => 'treasury_role_permissions'],
         'tdms' => ['label' => 'Transaction and Document Management', 'permissions' => 'tdms_permissions', 'grants' => 'tdms_role_permissions'],
         'waterworks' => ['label' => 'Waterworks', 'permissions' => 'waterworks_permissions', 'grants' => 'waterworks_role_permissions'],
-        'ims' => ['label' => 'Information Management Systems', 'permissions' => 'ims_permissions', 'grants' => 'ims_role_permissions'],
         'miso' => ['label' => 'MISO Helpdesk & Ticketing', 'permissions' => 'miso_permissions', 'grants' => 'miso_role_permissions'],
         'procurement' => ['label' => 'Procurement (PPMP & APP)', 'permissions' => 'procurement_permissions', 'grants' => 'procurement_role_permissions'],
         'social_welfare' => ['label' => 'Social Welfare Assistance', 'permissions' => 'sw_permissions', 'grants' => 'sw_role_permissions'],

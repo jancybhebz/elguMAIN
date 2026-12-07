@@ -139,6 +139,8 @@ class BudgetPolicyService
             'developer'                 => self::ROLE_ADMIN,
             'admin'                     => self::ROLE_ADMIN,
             'administrator'             => self::ROLE_ADMIN,
+            'super_administrator'       => self::ROLE_ADMIN,
+            'system_administrator'      => self::ROLE_ADMIN,
             'miso'                      => self::ROLE_ADMIN,
             'municipal_mayor'           => self::ROLE_MAYOR,
             'mayor'                     => self::ROLE_MAYOR,
@@ -162,6 +164,8 @@ class BudgetPolicyService
             'sb_user'                   => self::ROLE_SB_USER,
             'sangguniang_bayan'         => self::ROLE_SB_USER,
             'vice_mayor'                => self::ROLE_SB_USER,
+            'municipal_vice_mayor'      => self::ROLE_SB_USER,
+            'councilor'                 => self::ROLE_SB_USER,
             'sb_secretary'              => self::ROLE_SB_USER,
         ];
 

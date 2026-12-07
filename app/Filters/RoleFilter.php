@@ -208,7 +208,12 @@ class RoleFilter implements FilterInterface
 
         $aliases = [
             'admin'                   => 'administrator',
+            'super_administrator'     => 'administrator',
+            'system_administrator'    => 'administrator',
+            'developer'               => 'administrator',
             'enduser'                 => 'end_user',
+            'employee'                => 'end_user',
+            'department_employee'     => 'end_user',
             'department_head'         => 'dept_head',
             'depthead'                => 'dept_head',
             'lgu_budget_officer'      => 'budget_officer',
@@ -221,6 +226,7 @@ class RoleFilter implements FilterInterface
             'head_of_procuring_entity'=> 'hope',
             'local_chief_executive'   => 'hope',
             'mayor'                   => 'hope',
+            'municipal_mayor'         => 'hope',
             'governor'                => 'hope',
             'municipal_accountant'    => 'accountant',
             'lgu_accountant'          => 'accountant',
