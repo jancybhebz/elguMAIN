@@ -12,15 +12,21 @@ class Home extends BaseController
         $dashboardService = new DashboardService();
         $user             = is_array($this->data['user'] ?? null) ? $this->data['user'] : null;
         $menuCategories   = is_array($this->data['MenuCategory'] ?? null) ? $this->data['MenuCategory'] : [];
-        $summary          = $dashboardService->getSummaryForUser($user, $menuCategories);
+        $role             = $user['role_ids'] ?? (session()->get('roles') ?? (int) ($user['role'] ?? session()->get('role') ?? 0));
+        $moduleGroups     = $dashboardService->buildAllowedModuleGroups($menuCategories, $role);
+        $accessible       = $dashboardService->getAccessibleModules($menuCategories, $role);
+
+        $totalModules = 0;
+        foreach ($moduleGroups as $group) {
+            $totalModules += count($group['modules']);
+        }
 
         $data = array_merge($this->data, [
-            'title'              => 'Dashboard Page',
+            'title'              => 'Module Workspace',
             'firstName'          => $dashboardService->extractFirstName($user),
-            'dashboardKpis'      => $summary['kpis'],
-            'recentTransactions' => $summary['recentTransactions'],
-            'quickActions'       => $summary['quickActions'],
-            'defaultLocation'    => DashboardService::DEFAULT_LOCATION_LABEL,
+            'moduleGroups'       => $moduleGroups,
+            'totalModules'       => $totalModules,
+            'hasExecutiveAccess' => isset($accessible['executive-dashboard']),
         ]);
 
         return view('pages/commons/dashboard', $data);

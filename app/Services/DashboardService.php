@@ -48,27 +48,51 @@ class DashboardService
     }
 
     /**
-     * Collect accessible top-level module slugs for the user's role.
+     * Resolve role IDs from a user payload or raw role value.
+     *
+     * @param array|int $role
+     *
+     * @return list<int>
+     */
+    private function normalizeRoleIds(array|int $role): array
+    {
+        $raw = is_array($role) ? $role : [$role];
+
+        return array_values(array_unique(array_filter(
+            array_map('intval', $raw),
+            static fn (int $id): bool => $id > 0
+        )));
+    }
+
+    /**
+     * Collect accessible top-level module slugs for the user's role(s).
+     *
+     * @param array|int $role
      *
      * @return array<string, true>
      */
-    public function getAccessibleModules(array $menuCategories, int $roleId): array
+    public function getAccessibleModules(array $menuCategories, array|int $role, ?callable $menuFetcher = null): array
     {
-        if ($roleId <= 0) {
+        $roleIds = $this->normalizeRoleIds($role);
+        if ($roleIds === []) {
             return [];
         }
 
-        helper('menu');
+        if ($menuFetcher === null) {
+            helper('menu');
+            $menuFetcher = static fn (int $categoryId, array $roles): array => function_exists('getMenu') ? getMenu($categoryId, $roles) : [];
+        }
+
         $modules = [];
         foreach ($menuCategories as $category) {
             $categoryId = (int) ($category['menuCategoryID'] ?? $category['id'] ?? 0);
-            if ($categoryId <= 0 || ! function_exists('getMenu')) {
+            if ($categoryId <= 0) {
                 continue;
             }
 
-            foreach (getMenu($categoryId, $roleId) as $menu) {
+            foreach ($menuFetcher($categoryId, $roleIds) as $menu) {
                 $url = trim((string) ($menu['url'] ?? ''), '/');
-                if ($url === '') {
+                if ($url === '' || $url === '#') {
                     continue;
                 }
 
@@ -81,12 +105,247 @@ class DashboardService
     }
 
     /**
+     * Build Menu Management–authorized module groups with generated icons, tones, and descriptions.
+     *
+     * @return list<array{
+     *   category_id: int,
+     *   category_name: string,
+     *   modules: list<array{
+     *     id: int,
+     *     title: string,
+     *     url: string,
+     *     slug: string,
+     *     icon: string,
+     *     tone: string,
+     *     description: string,
+     *     submenus: list<array{title: string, url: string}>
+     *   }>
+     * }>
+     */
+    public function buildAllowedModuleGroups(
+        array $menuCategories,
+        array|int $role,
+        ?callable $menuFetcher = null,
+        ?callable $submenuFetcher = null
+    ): array {
+        $roleIds = $this->normalizeRoleIds($role);
+        if ($roleIds === []) {
+            return [];
+        }
+
+        if ($menuFetcher === null || $submenuFetcher === null) {
+            helper('menu');
+        }
+        $menuFetcher ??= static fn (int $categoryId, array $roles): array => function_exists('getMenu') ? getMenu($categoryId, $roles) : [];
+        $submenuFetcher ??= static fn (int $menuId, array $roles): array => function_exists('getSubMenu') ? getSubMenu($menuId, $roles) : [];
+
+        $groups = [];
+        foreach ($menuCategories as $category) {
+            $categoryId = (int) ($category['menuCategoryID'] ?? $category['id'] ?? 0);
+            $categoryName = trim((string) ($category['menu_category'] ?? 'General'));
+            if ($categoryId <= 0) {
+                continue;
+            }
+
+            $menus = $menuFetcher($categoryId, $roleIds);
+            if ($menus === []) {
+                continue;
+            }
+
+            $cards = [];
+            foreach ($menus as $menu) {
+                $menuId = (int) ($menu['menu_id'] ?? $menu['id'] ?? 0);
+                $title = trim((string) ($menu['title'] ?? 'Module'));
+                $rawUrl = trim((string) ($menu['url'] ?? ''), '/');
+                $slug = strtolower(explode('/', $rawUrl)[0] ?? '');
+
+                if ($slug === 'dashboard') {
+                    continue;
+                }
+
+                $submenus = [];
+                if ((int) ($menu['parent'] ?? 0) === 1 && $menuId > 0) {
+                    foreach ($submenuFetcher($menuId, $roleIds) as $sub) {
+                        $subUrl = trim((string) ($sub['url'] ?? ''), '/');
+                        $subTitle = trim((string) ($sub['title'] ?? ''));
+                        if ($subTitle === '' || $subUrl === '' || $subUrl === '#') {
+                            continue;
+                        }
+                        $fullSubUrl = $rawUrl !== '' && $rawUrl !== '#' ? $rawUrl . '/' . $subUrl : $subUrl;
+                        $submenus[] = [
+                            'title' => $subTitle,
+                            'url'   => $fullSubUrl,
+                        ];
+                    }
+                }
+
+                $targetUrl = ($rawUrl !== '' && $rawUrl !== '#')
+                    ? $rawUrl
+                    : ($submenus[0]['url'] ?? '');
+
+                if ($targetUrl === '') {
+                    continue;
+                }
+
+                $meta = self::resolveModuleMetadata($slug, $title, (string) ($menu['icon'] ?? ''), $categoryName);
+                $cards[] = [
+                    'id'          => $menuId,
+                    'title'       => $title,
+                    'url'         => $targetUrl,
+                    'slug'        => $slug !== '' ? $slug : strtolower(preg_replace('/[^a-z0-9]+/i', '-', $title) ?? 'module'),
+                    'icon'        => $meta['icon'],
+                    'tone'        => $meta['tone'],
+                    'description' => $meta['description'],
+                    'submenus'    => $submenus,
+                ];
+            }
+
+            if ($cards !== []) {
+                $groups[] = [
+                    'category_id'   => $categoryId,
+                    'category_name' => $categoryName !== '' ? $categoryName : 'Modules',
+                    'modules'       => $cards,
+                ];
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Generate a curated Feather icon, Bootstrap tone, and description for a Menu Management module.
+     *
+     * @return array{icon: string, tone: string, description: string}
+     */
+    public static function resolveModuleMetadata(string $slug, string $title, string $rawIcon = '', string $categoryName = ''): array
+    {
+        $catalog = [
+            'executive-dashboard' => [
+                'icon'        => 'bar-chart-2',
+                'tone'        => 'primary',
+                'description' => 'Executive KPIs, department workload analytics, SLA tracking, and real-time operational feeds.',
+            ],
+            'transaction-documents' => [
+                'icon'        => 'file-text',
+                'tone'        => 'primary',
+                'description' => 'Track citizen requests, incoming and outgoing documents, routing, and SLA compliance.',
+            ],
+            'cims' => [
+                'icon'        => 'users',
+                'tone'        => 'info',
+                'description' => 'Manage the Citizen Information Management System, household registries, and resident records.',
+            ],
+            'treasury' => [
+                'icon'        => 'dollar-sign',
+                'tone'        => 'success',
+                'description' => 'Monitor municipal collections, official receipts, assessments, and treasury reports.',
+            ],
+            'business-permits' => [
+                'icon'        => 'briefcase',
+                'tone'        => 'primary',
+                'description' => 'Process business permit applications, renewals, clearances, and compliance monitoring.',
+            ],
+            'waterworks' => [
+                'icon'        => 'droplet',
+                'tone'        => 'info',
+                'description' => 'Administer water service accounts, meter readings, billing, and field service requests.',
+            ],
+            'public-market' => [
+                'icon'        => 'shopping-bag',
+                'tone'        => 'warning',
+                'description' => 'Oversee public market stalls, vendor leases, occupancy status, and rental collections.',
+            ],
+            'hr-system' => [
+                'icon'        => 'user-check',
+                'tone'        => 'success',
+                'description' => 'Handle employee records, attendance, leave management, and human resource workflows.',
+            ],
+            'fleet' => [
+                'icon'        => 'truck',
+                'tone'        => 'secondary',
+                'description' => 'Schedule municipal vehicles, manage trip tickets, fuel logs, and preventive maintenance.',
+            ],
+            'ims' => [
+                'icon'        => 'monitor',
+                'tone'        => 'dark',
+                'description' => 'Track IT service requests, hardware inventory, network incidents, and technical support.',
+            ],
+            'miso' => [
+                'icon'        => 'cpu',
+                'tone'        => 'dark',
+                'description' => 'Access MISO helpdesk tickets, knowledge base, and information systems operations.',
+            ],
+            'social-welfare' => [
+                'icon'        => 'heart',
+                'tone'        => 'danger',
+                'description' => 'Coordinate social welfare assistance programs, beneficiary profiles, and aid distribution.',
+            ],
+            'legislative' => [
+                'icon'        => 'book-open',
+                'tone'        => 'primary',
+                'description' => 'Manage ordinances, resolutions, Sangguniang Bayan agendas, and legislative archives.',
+            ],
+            'budget' => [
+                'icon'        => 'pie-chart',
+                'tone'        => 'success',
+                'description' => 'Review municipal appropriations, allotments, obligations, and budget utilization.',
+            ],
+            'menu-management' => [
+                'icon'        => 'sliders',
+                'tone'        => 'secondary',
+                'description' => 'Configure menu categories, module navigation items, submenus, and role access permissions.',
+            ],
+            'users' => [
+                'icon'        => 'user',
+                'tone'        => 'secondary',
+                'description' => 'Manage system user accounts, role assignments, office designations, and account status.',
+            ],
+            'roles' => [
+                'icon'        => 'shield',
+                'tone'        => 'secondary',
+                'description' => 'Define user roles and configure granular module and submenu access permissions.',
+            ],
+            'settings' => [
+                'icon'        => 'settings',
+                'tone'        => 'secondary',
+                'description' => 'Configure system preferences, branding, municipal offices, and platform administration.',
+            ],
+        ];
+
+        $normalizedSlug = strtolower(trim($slug));
+        if (isset($catalog[$normalizedSlug])) {
+            return $catalog[$normalizedSlug];
+        }
+
+        $normalizedTitle = strtolower(trim($title));
+        foreach ($catalog as $key => $entry) {
+            if (str_contains($normalizedTitle, str_replace('-', ' ', $key))) {
+                return $entry;
+            }
+        }
+
+        if (! function_exists('normalizeFeatherIcon')) {
+            helper('menu');
+        }
+        $icon = function_exists('normalizeFeatherIcon') ? normalizeFeatherIcon($rawIcon, 'grid') : 'grid';
+        $tones = ['primary', 'info', 'success', 'warning', 'secondary'];
+        $tone = $tones[abs(crc32($normalizedSlug !== '' ? $normalizedSlug : $normalizedTitle)) % count($tones)];
+        $categoryContext = $categoryName !== '' ? " under {$categoryName}" : '';
+
+        return [
+            'icon'        => $icon,
+            'tone'        => $tone,
+            'description' => "Access {$title} tools, records, and operational workflows{$categoryContext}.",
+        ];
+    }
+
+    /**
      * Build role-aware KPI cards, recent transactions, and quick actions for the main dashboard.
      */
     public function getSummaryForUser(?array $user, array $menuCategories): array
     {
-        $roleId  = (int) ($user['role'] ?? $user['role_id'] ?? 0);
-        $modules = $this->getAccessibleModules($menuCategories, $roleId);
+        $role    = $user['role_ids'] ?? (int) ($user['role'] ?? $user['role_id'] ?? 0);
+        $modules = $this->getAccessibleModules($menuCategories, $role);
 
         $kpis               = [];
         $recentTransactions = [];

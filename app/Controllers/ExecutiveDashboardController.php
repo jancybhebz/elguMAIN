@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Models\ApplicationModel;
+use App\Services\DashboardService;
 use App\Services\ExecutiveDashboardService;
 use App\Services\Tdms\OperationsPlatformService;
 use App\Services\TransactionDocumentService;
@@ -36,14 +37,24 @@ class ExecutiveDashboardController extends BaseController
         ];
 
         $tdms = new TransactionDocumentService();
+        $dashboardService = new DashboardService();
+        $user = is_array($this->data['user'] ?? null) ? $this->data['user'] : null;
+        $menuCategories = is_array($this->data['MenuCategory'] ?? null) ? $this->data['MenuCategory'] : [];
+        $summary = $dashboardService->getSummaryForUser($user, $menuCategories);
+
         return view('executive_dashboard/index', array_merge($this->data, [
-            'title'        => 'Executive & Operations Dashboard',
-            'metrics'      => $this->exec->getMetrics($filters, $userId, $officeId, $mode),
-            'filters'      => $filters,
-            'mode'         => $mode,
-            'offices'      => $this->ApplicationModel->getOffices(true),
-            'requestTypes' => $tdms->requestTypes(true),
-            'users'        => (new OperationsPlatformService())->listUsers(),
+            'title'              => 'Executive & Operations Dashboard',
+            'metrics'            => $this->exec->getMetrics($filters, $userId, $officeId, $mode),
+            'filters'            => $filters,
+            'mode'               => $mode,
+            'offices'            => $this->ApplicationModel->getOffices(true),
+            'requestTypes'       => $tdms->requestTypes(true),
+            'users'              => (new OperationsPlatformService())->listUsers(),
+            'firstName'          => $dashboardService->extractFirstName($user),
+            'dashboardKpis'      => $summary['kpis'],
+            'recentTransactions' => $summary['recentTransactions'],
+            'quickActions'       => $summary['quickActions'],
+            'defaultLocation'    => DashboardService::DEFAULT_LOCATION_LABEL,
         ]));
     }
 

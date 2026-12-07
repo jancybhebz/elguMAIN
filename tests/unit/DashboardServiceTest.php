@@ -41,4 +41,95 @@ final class DashboardServiceTest extends CIUnitTestCase
         $this->assertSame(['label' => 'Thunderstorm', 'icon' => 'cloud-lightning'], DashboardService::mapWmoWeatherCode(95));
         $this->assertSame(['label' => 'Weather update', 'icon' => 'cloud'], DashboardService::mapWmoWeatherCode(999));
     }
+
+    public function testGetAccessibleModulesSupportsMultiRoleArrays(): void
+    {
+        $service = new DashboardService();
+        $categories = [
+            ['id' => 1, 'menu_category' => 'Core'],
+            ['id' => 2, 'menu_category' => 'Admin'],
+        ];
+
+        $menuFetcher = static function (int $categoryId, array $roles): array {
+            if ($categoryId === 1 && in_array(2, $roles, true)) {
+                return [
+                    ['id' => 10, 'title' => 'Dashboard', 'url' => 'dashboard', 'icon' => 'home', 'parent' => 0],
+                    ['id' => 11, 'title' => 'CIMS', 'url' => 'cims/dashboard', 'icon' => 'users', 'parent' => 0],
+                ];
+            }
+            if ($categoryId === 2 && in_array(5, $roles, true)) {
+                return [
+                    ['id' => 12, 'title' => 'Menu Management', 'url' => 'menu-management', 'icon' => 'sliders', 'parent' => 0],
+                ];
+            }
+
+            return [];
+        };
+
+        $modules = $service->getAccessibleModules($categories, [2, 5], $menuFetcher);
+
+        $this->assertSame([
+            'dashboard'       => true,
+            'cims'            => true,
+            'menu-management' => true,
+        ], $modules);
+    }
+
+    public function testBuildAllowedModuleGroupsFiltersSelfAndResolvesIconsDescriptionsAndSubmenus(): void
+    {
+        $service = new DashboardService();
+        $categories = [
+            ['id' => 1, 'menu_category' => 'Operations'],
+            ['id' => 2, 'menu_category' => 'Empty Category'],
+        ];
+
+        $menuFetcher = static function (int $categoryId, array $roles): array {
+            if ($categoryId !== 1) {
+                return [];
+            }
+
+            return [
+                ['id' => 1, 'title' => 'Dashboard', 'url' => 'dashboard', 'icon' => 'home', 'parent' => 0],
+                ['id' => 2, 'title' => 'Treasury', 'url' => 'treasury', 'icon' => 'landmark', 'parent' => 1],
+                ['id' => 3, 'title' => 'Custom Portal', 'url' => '#', 'icon' => 'fa fa-cog', 'parent' => 1],
+            ];
+        };
+
+        $submenuFetcher = static function (int $menuId, array $roles): array {
+            if ($menuId === 2) {
+                return [
+                    ['id' => 21, 'title' => 'Overview', 'url' => 'dashboard'],
+                    ['id' => 22, 'title' => 'Collections', 'url' => 'collections'],
+                ];
+            }
+            if ($menuId === 3) {
+                return [
+                    ['id' => 31, 'title' => 'Sub Page', 'url' => 'custom-portal/page'],
+                ];
+            }
+
+            return [];
+        };
+
+        $groups = $service->buildAllowedModuleGroups($categories, [1], $menuFetcher, $submenuFetcher);
+
+        $this->assertCount(1, $groups);
+        $this->assertSame('Operations', $groups[0]['category_name']);
+        $this->assertCount(2, $groups[0]['modules']);
+
+        $treasury = $groups[0]['modules'][0];
+        $this->assertSame('Treasury', $treasury['title']);
+        $this->assertSame('treasury', $treasury['url']);
+        $this->assertSame('dollar-sign', $treasury['icon']);
+        $this->assertSame('success', $treasury['tone']);
+        $this->assertStringContainsString('collections', strtolower($treasury['description']));
+        $this->assertCount(2, $treasury['submenus']);
+        $this->assertSame('treasury/collections', $treasury['submenus'][1]['url']);
+
+        $custom = $groups[0]['modules'][1];
+        $this->assertSame('Custom Portal', $custom['title']);
+        $this->assertSame('custom-portal/page', $custom['url']);
+        $this->assertSame('settings', $custom['icon']);
+        $this->assertStringContainsString('Custom Portal', $custom['description']);
+    }
 }
