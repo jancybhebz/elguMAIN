@@ -709,5 +709,66 @@ $routes->group('miso', static function ($routes) {
     });
 });
 
+// Municipal Budget Management System
+$routes->get('budget', 'Budget\BudgetDashboardController::index', ['filter' => 'budgetAuth:dashboard,R']);
+$routes->group('budget', ['filter' => 'budgetAuth:dashboard,R'], static function ($routes) {
+    $routes->get('overview', 'Budget\BudgetDashboardController::index');
+    $routes->get('dashboard', 'Budget\BudgetDashboardController::index');
+
+    // Phase 1: Preparation
+    $routes->get('preparation', 'Budget\BudgetPreparationController::index', ['filter' => 'budgetAuth:lbp2,R']);
+    $routes->post('preparation/proposals/store', 'Budget\BudgetPreparationController::storeProposal', ['filter' => 'budgetAuth:lbp2,C']);
+    $routes->post('preparation/mfo/store', 'Budget\BudgetPreparationController::storeMfo', ['filter' => 'budgetAuth:lbp4,C']);
+    $routes->post('preparation/mfo/(:num)/verify', 'Budget\BudgetPreparationController::verifyMfo/$1', ['filter' => 'budgetAuth:lbp4,A']);
+    $routes->post('preparation/line-items/store', 'Budget\BudgetPreparationController::storeLineItem', ['filter' => 'budgetAuth:lbp2,C']);
+    $routes->post('preparation/proposals/(:num)/submit', 'Budget\BudgetPreparationController::submitToLfc/$1', ['filter' => 'budgetAuth:lbp2,U']);
+    $routes->post('preparation/proposals/(:num)/lfc-evaluate', 'Budget\BudgetPreparationController::lfcEvaluate/$1', ['filter' => 'budgetAuth:lbp2,A']);
+    $routes->post('preparation/plantilla/store', 'Budget\BudgetPreparationController::storePlantilla', ['filter' => 'budgetAuth:lbp3,C']);
+    $routes->post('preparation/indebtedness/store', 'Budget\BudgetPreparationController::storeIndebtedness', ['filter' => 'budgetAuth:lbp5,C']);
+
+    // Phase 2: Authorization (SB)
+    $routes->get('authorization', 'Budget\BudgetAuthorizationController::index', ['filter' => 'budgetAuth:sb_authorization,R']);
+    $routes->post('authorization/transmit-sb', 'Budget\BudgetAuthorizationController::transmitToSb', ['filter' => 'budgetAuth:executive_transmit,A']);
+    $routes->post('authorization/save-sb', 'Budget\BudgetAuthorizationController::saveSbApproved', ['filter' => 'budgetAuth:sb_authorization,U']);
+    $routes->post('authorization/enact-ordinance', 'Budget\BudgetAuthorizationController::enactOrdinance', ['filter' => 'budgetAuth:sb_authorization,A']);
+    $routes->post('authorization/transmit-sp', 'Budget\BudgetAuthorizationController::transmitToSp', ['filter' => 'budgetAuth:sb_authorization,A']);
+
+    // Phase 3: SP Review
+    $routes->get('review', 'Budget\BudgetReviewController::index', ['filter' => 'budgetAuth:sp_review,R']);
+    $routes->post('review/record-action', 'Budget\BudgetReviewController::recordSpAction', ['filter' => 'budgetAuth:sp_review,A']);
+
+    // Phase 4: Execution & ARO
+    $routes->get('execution', 'Budget\BudgetExecutionController::index', ['filter' => 'budgetAuth:aro,R']);
+    $routes->post('execution/release-aro', 'Budget\BudgetExecutionController::releaseAro', ['filter' => 'budgetAuth:aro,C']);
+    $routes->post('execution/realign', 'Budget\BudgetExecutionController::storeRealignment', ['filter' => 'budgetAuth:realignment,C']);
+
+    // CAFOA & Disbursements
+    $routes->get('cafoa', 'Budget\CafoaController::index', ['filter' => 'budgetAuth:cafoa_box_a,R']);
+    $routes->get('cafoa/(:num)', 'Budget\CafoaController::show/$1', ['filter' => 'budgetAuth:cafoa_box_a,R']);
+    $routes->post('cafoa/store', 'Budget\CafoaController::store', ['filter' => 'budgetAuth:cafoa_box_a,C']);
+    $routes->post('cafoa/(:num)/box-a', 'Budget\CafoaController::signBoxA/$1', ['filter' => 'budgetAuth:cafoa_box_a,A']);
+    $routes->post('cafoa/(:num)/box-b', 'Budget\CafoaController::certifyBoxB/$1', ['filter' => 'budgetAuth:cafoa_box_b,A']);
+    $routes->post('cafoa/(:num)/box-c', 'Budget\CafoaController::verifyBoxC/$1', ['filter' => 'budgetAuth:cafoa_box_c,A']);
+    $routes->post('cafoa/(:num)/disburse', 'Budget\CafoaController::postDisbursement/$1', ['filter' => 'budgetAuth:disbursement,C']);
+    $routes->get('cafoa/(:num)/pdf', 'Budget\CafoaController::exportPdf/$1', ['filter' => 'budgetAuth:cafoa_box_a,R']);
+
+    // Phase 5: Accountability & SAAODB
+    $routes->get('accountability', 'Budget\BudgetAccountabilityController::index', ['filter' => 'budgetAuth:saaodb,R']);
+    $routes->post('accountability/close-fy', 'Budget\BudgetAccountabilityController::closeFiscalYear', ['filter' => 'budgetAuth:saaodb,A']);
+    $routes->get('accountability/saaodb-pdf', 'Budget\BudgetAccountabilityController::exportSaaodbPdf', ['filter' => 'budgetAuth:saaodb,R']);
+    $routes->get('accountability/saaodb-excel', 'Budget\BudgetAccountabilityController::exportSaaodbExcel', ['filter' => 'budgetAuth:saaodb,R']);
+
+    // LBP Forms 1-7 & Exporters
+    $routes->get('lbp-forms', 'Budget\LbpFormsController::index', ['filter' => 'budgetAuth:lbp1,R']);
+    $routes->get('lbp-forms/(:alphanum)/pdf', 'Budget\LbpFormsController::exportPdf/$1', ['filter' => 'budgetAuth:lbp1,R']);
+    $routes->get('lbp-forms/export-excel', 'Budget\LbpFormsController::exportExcel', ['filter' => 'budgetAuth:lbp1,R']);
+
+    // Settings (Fiscal Year, AIP Registry, UACS, Caps)
+    $routes->get('settings', 'Budget\BudgetSettingsController::index', ['filter' => 'budgetAuth:fiscal_year,R']);
+    $routes->post('settings/fiscal-year/store', 'Budget\BudgetSettingsController::storeFiscalYear', ['filter' => 'budgetAuth:fiscal_year,C']);
+    $routes->post('settings/aip/store', 'Budget\BudgetSettingsController::storeAip', ['filter' => 'budgetAuth:fiscal_year,C']);
+    $routes->post('settings/uacs/store', 'Budget\BudgetSettingsController::storeUacs', ['filter' => 'budgetAuth:uacs,C']);
+});
+
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

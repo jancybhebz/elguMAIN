@@ -23,6 +23,7 @@ use App\Filters\RoleFilter;
 use App\Filters\SocialWelfarePermission;
 use App\Filters\LegislativePermission;
 use App\Filters\MaintenanceModeFilter;
+use App\Filters\BudgetAuthFilter;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -73,6 +74,7 @@ class Filters extends BaseFilters
         'swPermission'  => SocialWelfarePermission::class,
         'legisPermission' => LegislativePermission::class,
         'maintenanceMode' => MaintenanceModeFilter::class,
+        'budgetAuth'    => BudgetAuthFilter::class,
     ];
 
     /**
