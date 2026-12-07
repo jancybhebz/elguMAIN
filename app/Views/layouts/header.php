@@ -1,9 +1,6 @@
 <?php $shellName = $SystemPreferences['application_name'] ?? 'Municipal Government of Paete'; ?>
 <header class="admin-topbar">
-    <button class="admin-topbar__toggle sidebar-toggle js-sidebar-toggle" type="button" aria-label="Toggle navigation" title="Toggle navigation">
-        <i class="hamburger align-self-center" aria-hidden="true"></i>
-    </button>
-    <a class="admin-topbar__brand" href="<?= base_url(); ?>">
+    <a class="admin-topbar__brand d-flex align-items-center gap-2 text-decoration-none" href="<?= base_url(); ?>">
         <?php if (! empty($SystemPreferences['logo_path'])) : ?>
             <img src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt="" class="application-logo application-logo--topbar">
         <?php else : ?>
