@@ -4,8 +4,12 @@
         <i class="hamburger align-self-center" aria-hidden="true"></i>
     </button>
     <a class="admin-topbar__brand" href="<?= base_url(); ?>">
-        <?php if (! empty($SystemPreferences['logo_path'])) : ?><img src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt="" class="application-logo application-logo--topbar"><?php endif; ?>
-        <span><?= esc($shellName); ?></span>
+        <?php if (! empty($SystemPreferences['logo_path'])) : ?>
+            <img src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt="" class="application-logo application-logo--topbar">
+        <?php else : ?>
+            <span class="admin-sidebar__brand-mark" style="width:30px;height:30px;flex:0 0 30px;font-size:0.9rem;" aria-hidden="true">P</span>
+        <?php endif; ?>
+        <span class="text-truncate"><?= esc($shellName); ?></span>
     </a>
     <div class="admin-topbar__spacer"></div>
     <a href="<?= base_url('messages'); ?>" class="btn btn-sm btn-link text-secondary position-relative me-1" title="Internal Messages" aria-label="Internal Messages">

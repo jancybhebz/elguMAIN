@@ -10,10 +10,12 @@ $hasSidebarRole = is_array($sidebarRoles) ? $sidebarRoles !== [] : (int) $sideba
 ?>
 <nav id="sidebar" class="sidebar js-sidebar admin-sidebar" aria-label="Main navigation">
     <div class="sidebar-content js-simplebar">
-        <a class="sidebar-brand admin-sidebar__brand" href="<?= base_url(); ?>">
-            <?php if (! empty($SystemPreferences['logo_path'])) : ?><img class="application-logo application-logo--sidebar" src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt=""><?php else : ?><span class="admin-sidebar__brand-mark" aria-hidden="true">P</span><?php endif; ?>
-            <span class="admin-sidebar__brand-name"><?= esc($SystemPreferences['application_name'] ?? 'Municipal Government of Paete'); ?><small>ADMINISTRATION</small></span>
-        </a>
+        <div class="admin-sidebar__brand justify-content-between" style="min-height:68px;">
+            <span class="fw-semibold small text-uppercase text-muted" style="letter-spacing:0.06em;">Navigation</span>
+            <button type="button" class="btn btn-sm btn-light border js-sidebar-toggle" aria-label="Close navigation" title="Close navigation">
+                <i data-feather="x" style="width:16px;height:16px;" aria-hidden="true"></i>
+            </button>
+        </div>
         <ul class="sidebar-nav">
             <?php foreach ($MenuCategory as $mCategory) :
                 $categoryId = (int) ($mCategory['menuCategoryID'] ?? $mCategory['id'] ?? 0);
