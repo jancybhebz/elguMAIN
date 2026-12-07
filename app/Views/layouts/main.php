@@ -39,6 +39,43 @@
 			<?= $this->include('layouts/header'); ?>
 			<main class="content admin-shell__content">
 				<div class="container-fluid admin-shell__page">
+					<?php
+					$bcSegment = trim((string) ($segment ?? ''), '/');
+					$bcSubsegment = trim((string) ($subsegment ?? ''), '/');
+					$bcTitle = trim((string) ($title ?? ''));
+					$bcModuleLabel = $bcSegment !== '' ? ucwords(str_replace(['-', '_'], ' ', $bcSegment)) : '';
+					$bcSubLabel = $bcSubsegment !== '' ? ucwords(str_replace(['-', '_'], ' ', $bcSubsegment)) : '';
+					$isHomeDashboard = ($bcSegment === '' || $bcSegment === 'dashboard');
+					?>
+					<nav aria-label="Breadcrumb" class="mb-3">
+						<ol class="breadcrumb mb-0 small bg-white border rounded-3 px-3 py-2 shadow-sm">
+							<?php if ($isHomeDashboard) : ?>
+								<li class="breadcrumb-item active d-inline-flex align-items-center gap-1" aria-current="page">
+									<i data-feather="home" style="width:14px;height:14px;" aria-hidden="true"></i>
+									<span>Home</span>
+								</li>
+							<?php else : ?>
+								<li class="breadcrumb-item">
+									<a href="<?= esc(base_url('dashboard'), 'attr'); ?>" class="text-decoration-none d-inline-flex align-items-center gap-1">
+										<i data-feather="home" style="width:14px;height:14px;" aria-hidden="true"></i>
+										<span>Home</span>
+									</a>
+								</li>
+								<?php if ($bcSubsegment !== '') : ?>
+									<li class="breadcrumb-item">
+										<a href="<?= esc(base_url($bcSegment), 'attr'); ?>" class="text-decoration-none"><?= esc($bcModuleLabel); ?></a>
+									</li>
+									<li class="breadcrumb-item active" aria-current="page">
+										<?= esc($bcTitle !== '' ? $bcTitle : $bcSubLabel); ?>
+									</li>
+								<?php else : ?>
+									<li class="breadcrumb-item active" aria-current="page">
+										<?= esc($bcTitle !== '' ? $bcTitle : $bcModuleLabel); ?>
+									</li>
+								<?php endif; ?>
+							<?php endif; ?>
+						</ol>
+					</nav>
 					<?= $this->include('components/alerts'); ?>
 					<?= $this->renderSection('content'); ?>
 				</div>
