@@ -2,176 +2,187 @@
 
 namespace App\Controllers\Legislative;
 
+use App\Exceptions\Legislative\LegislativeException;
+use App\Libraries\Legislative\DocketGenerator;
+use App\Models\Legislative\CommitteeActionModel;
 use App\Models\Legislative\CommitteeModel;
 use App\Models\Legislative\MeasureModel;
-use App\Models\Legislative\ReferralModel;
-use App\Services\Legislative\LegislativeWorkflow;
-use CodeIgniter\Exceptions\PageNotFoundException;
-use Throwable;
+use App\Services\Legislative\WorkflowEngineService;
+use App\Validation\LegislativeRules;
+use CodeIgniter\HTTP\RedirectResponse;
 
 class CommitteeController extends BaseLegisController
 {
     public function index(): string
     {
-        return $this->legisView('committees/index', [
-            'title'      => 'SB Standing & Special Committees',
-            'committees' => (new CommitteeModel())->getAllWithChairs(),
-            'users'      => $this->getActiveUsers(),
+        $committeeModel = new CommitteeModel();
+        $actionModel    = new CommitteeActionModel();
+        $measureModel   = new MeasureModel();
+
+        $actions = $actionModel
+            ->select('leg_committee_actions.*, m.docket_no, m.title AS measure_title, m.status AS measure_status, c.code AS committee_code, c.name AS committee_name')
+            ->join('leg_measures m', 'm.id = leg_committee_actions.measure_id', 'inner')
+            ->join('leg_committees c', 'c.id = leg_committee_actions.committee_id', 'inner')
+            ->where('m.deleted_at IS NULL', null, false)
+            ->orderBy('leg_committee_actions.id', 'DESC')
+            ->findAll();
+
+        return $this->renderLegis('legislative/committees/index', [
+            'title'            => 'SB Committees & Referrals',
+            'committees'       => $committeeModel->getActiveWithChairs(),
+            'committeeActions' => $actions,
+            'referrable'       => $measureModel->whereIn('status', ['DOCKETED', 'FIRST_READING', 'IN_COMMITTEE'])->findAll(),
+            'users'            => $this->getActiveUsers(),
         ]);
     }
 
-    public function store()
+    public function store(): RedirectResponse
     {
-        if (! $this->validate([
-            'name'           => 'required|min_length[3]|max_length[150]',
-            'chairperson_id' => 'required|integer',
-        ])) {
-            return redirect()->back()->with('errors', $this->validator->getErrors());
+        if (! $this->hasLegislativeRole('SB_SECRETARY')) {
+            return redirect()->back()->with('error', '[LEG_AUTH_002] Only the SB Secretary may create committees.');
         }
 
-        $members = $this->request->getPost('members');
+        if (! $this->validate(LegislativeRules::committeeRules())) {
+            return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
+        }
+
         (new CommitteeModel())->insert([
-            'name'           => trim((string) $this->request->getPost('name')),
-            'chairperson_id' => (int) $this->request->getPost('chairperson_id'),
-            'vice_chair_id'  => $this->request->getPost('vice_chair_id') ? (int) $this->request->getPost('vice_chair_id') : null,
-            'members'        => is_array($members) ? json_encode(array_values(array_map('intval', $members))) : json_encode([]),
-            'is_active'      => 1,
+            'code'               => strtoupper(trim((string) $this->request->getPost('code'))),
+            'name'               => trim((string) $this->request->getPost('name')),
+            'chair_user_id'      => $this->request->getPost('chair_user_id') ?: null,
+            'vice_chair_user_id' => $this->request->getPost('vice_chair_user_id') ?: null,
+            'is_mandatory'       => (int) ($this->request->getPost('is_mandatory') ?? 0),
+            'is_active'          => 1,
         ]);
 
-        return redirect()->to(base_url('legislative/committees'))->with('success', 'Committee saved.');
+        return redirect()->to(site_url('sb-legislative/committees'))
+            ->with('success', 'Committee saved.');
     }
 
-    public function referrals(): string
+    public function update(int $id): RedirectResponse
     {
-        $mineOnly = $this->request->getGet('mine') === '1';
-        $referrals = (new ReferralModel())->getPendingForDashboard($mineOnly ? $this->currentUserId() : null);
-
-        return $this->legisView('committees/referrals', [
-            'title'     => 'Committee Referrals & Reports',
-            'referrals' => $referrals,
-            'mineOnly'  => $mineOnly,
-        ]);
-    }
-
-    public function referMeasure()
-    {
-        $measureId = (int) $this->request->getPost('measure_id');
-        $committeeId = (int) $this->request->getPost('committee_id');
-        $isLead = $this->request->getPost('is_lead') ? 1 : 0;
-
-        if ($measureId <= 0 || $committeeId <= 0) {
-            return redirect()->back()->with('error', 'Select both a measure and a committee.');
+        if (! $this->hasLegislativeRole('SB_SECRETARY')) {
+            return redirect()->back()->with('error', '[LEG_AUTH_002] Only the SB Secretary may update committees.');
         }
 
-        $referralModel = new ReferralModel();
-        $referralModel->insert([
-            'measure_id'    => $measureId,
-            'committee_id'  => $committeeId,
-            'is_lead'       => $isLead,
-            'referred_date' => gmdate('Y-m-d'),
-            'report_status' => 'PENDING',
+        if (! $this->validate(LegislativeRules::committeeRules())) {
+            return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
+        }
+
+        (new CommitteeModel())->update($id, [
+            'code'               => strtoupper(trim((string) $this->request->getPost('code'))),
+            'name'               => trim((string) $this->request->getPost('name')),
+            'chair_user_id'      => $this->request->getPost('chair_user_id') ?: null,
+            'vice_chair_user_id' => $this->request->getPost('vice_chair_user_id') ?: null,
+            'is_mandatory'       => (int) ($this->request->getPost('is_mandatory') ?? 0),
+            'is_active'          => (int) ($this->request->getPost('is_active') ?? 1),
         ]);
 
-        $measure = (new MeasureModel())->find($measureId);
-        if ($measure !== null && $measure['status'] === 'CALENDARED_1ST') {
-            try {
-                (new LegislativeWorkflow())->transition(
-                    $measureId,
-                    'IN_COMMITTEE',
-                    $this->currentUserId(),
-                    'Referred to Committee',
-                    'Referred after 1st Reading'
-                );
-            } catch (Throwable) {
-                // Keep referral even if status is already IN_COMMITTEE
-            }
-        }
-
-        return redirect()->to(base_url('legislative/measures/' . $measureId))->with('success', 'Measure referred to committee.');
+        return redirect()->to(site_url('sb-legislative/committees'))
+            ->with('success', 'Committee updated.');
     }
 
-    public function submitReport(int $referralId)
+    public function refer(): RedirectResponse
     {
-        $referralModel = new ReferralModel();
-        $referral = $referralModel->find($referralId);
-        if ($referral === null) {
-            throw PageNotFoundException::forPageNotFound();
+        if (! $this->validate(LegislativeRules::referMeasureRules())) {
+            return redirect()->back()->with('error', implode(' ', $this->validator->getErrors()));
         }
 
-        $status = (string) $this->request->getPost('report_status');
-        if (! in_array($status, ['PENDING', 'HEARING_SCHEDULED', 'REPORTED_OUT'], true)) {
-            return redirect()->back()->with('error', 'Invalid committee report status.');
+        try {
+            (new WorkflowEngineService())->referToCommittee(
+                (int) $this->request->getPost('measure_id'),
+                (int) $this->request->getPost('committee_id'),
+                (string) $this->request->getPost('referral_date'),
+                $this->request->getPost('remarks') ? trim((string) $this->request->getPost('remarks')) : null,
+                $this->currentUserId(),
+                (string) $this->request->getIPAddress()
+            );
+
+            return redirect()->back()->with('success', 'Measure referred to committee.');
+        } catch (LegislativeException $e) {
+            return redirect()->back()->with('error', "[{$e->getErrorCode()}] {$e->getMessage()}");
         }
-
-        $update = [
-            'report_no'       => trim((string) $this->request->getPost('report_no')) ?: null,
-            'report_status'   => $status,
-            'recommendations' => trim((string) $this->request->getPost('recommendations')) ?: null,
-        ];
-
-        $reportFile = $this->movePdf('report_file', 'reports');
-        if ($reportFile !== null) {
-            $update['report_file_path'] = $reportFile;
-        }
-        $minutesFile = $this->movePdf('minutes_file', 'hearing_minutes');
-        if ($minutesFile !== null) {
-            $update['minutes_file_path'] = $minutesFile;
-        }
-
-        $referralModel->update($referralId, $update);
-
-        if ($status === 'REPORTED_OUT') {
-            $measure = (new MeasureModel())->find((int) $referral['measure_id']);
-            if ($measure !== null && $measure['status'] === 'IN_COMMITTEE') {
-                try {
-                    (new LegislativeWorkflow())->transition(
-                        (int) $referral['measure_id'],
-                        'COMMITTEE_REPORTED',
-                        $this->currentUserId(),
-                        'Committee Report Submitted',
-                        'Report No: ' . ($update['report_no'] ?? 'N/A')
-                    );
-                } catch (Throwable) {
-                }
-            }
-        }
-
-        return redirect()->back()->with('success', 'Committee referral updated.');
     }
 
-    public function downloadFile(int $referralId, string $kind)
+    public function scheduleHearing(int $actionId): RedirectResponse
     {
-        $referral = (new ReferralModel())->find($referralId);
-        if ($referral === null) {
-            throw PageNotFoundException::forPageNotFound();
+        if (! $this->hasLegislativeRole('SB_SECRETARY') && ! $this->hasLegislativeRole('COMMITTEE_STAFF') && ! $this->hasLegislativeRole('COUNCILOR')) {
+            return redirect()->back()->with('error', '[LEG_AUTH_003] Unauthorized to schedule public hearing.');
         }
 
-        $relPath = $kind === 'minutes' ? ($referral['minutes_file_path'] ?? '') : ($referral['report_file_path'] ?? '');
-        if ($relPath === '' || ! is_file(WRITEPATH . $relPath)) {
-            throw PageNotFoundException::forPageNotFound();
+        if (! $this->validate(LegislativeRules::hearingRules())) {
+            return redirect()->back()->with('error', implode(' ', $this->validator->getErrors()));
         }
 
-        return $this->response->download(WRITEPATH . $relPath, null);
+        (new CommitteeActionModel())->update($actionId, [
+            'hearing_date'  => $this->request->getPost('hearing_date'),
+            'hearing_venue' => trim((string) $this->request->getPost('hearing_venue')),
+            'remarks'       => $this->request->getPost('remarks') ? trim((string) $this->request->getPost('remarks')) : null,
+        ]);
+
+        return redirect()->back()->with('success', 'Public hearing scheduled.');
     }
 
-    private function movePdf(string $field, string $subdir): ?string
+    public function submitReport(int $actionId): RedirectResponse
     {
-        $file = $this->request->getFile($field);
-        if ($file === null || ! $file->isValid() || $file->hasMoved()) {
-            return null;
-        }
-        if ($file->getMimeType() !== 'application/pdf') {
-            return null;
+        if (! $this->hasLegislativeRole('SB_SECRETARY') && ! $this->hasLegislativeRole('COMMITTEE_STAFF') && ! $this->hasLegislativeRole('COUNCILOR')) {
+            return redirect()->back()->with('error', '[LEG_AUTH_003] Unauthorized to upload committee report.');
         }
 
-        $dir = WRITEPATH . 'uploads/legislative/' . $subdir . '/';
-        if (! is_dir($dir)) {
-            mkdir($dir, 0775, true);
+        $actionModel = new CommitteeActionModel();
+        $action      = $actionModel->find($actionId);
+        if ($action === null) {
+            return redirect()->back()->with('error', 'Committee referral not found.');
         }
 
-        $name = $file->getRandomName();
-        $file->move($dir, $name);
+        if (! $this->validate(LegislativeRules::committeeReportRules())) {
+            return redirect()->back()->with('error', implode(' ', $this->validator->getErrors()));
+        }
 
-        return 'uploads/legislative/' . $subdir . '/' . $name;
+        $file = $this->request->getFile('report_file');
+        if (! $file || ! $file->isValid() || $file->hasMoved()) {
+            return redirect()->back()->with('error', 'Invalid Committee Report PDF upload.');
+        }
+
+        $targetDir = WRITEPATH . 'uploads/legislative/reports';
+        if (! is_dir($targetDir)) {
+            mkdir($targetDir, 0775, true);
+        }
+        $newName = $file->getRandomName();
+        $file->move($targetDir, $newName);
+
+        $committee = (new CommitteeModel())->find((int) $action['committee_id']);
+        $db        = db_connect();
+        $db->transException(true)->transStart();
+
+        $reportNo = $action['report_no'] ?: (new DocketGenerator($db))->nextCommitteeReportNo((string) ($committee['code'] ?? 'COM'));
+
+        $actionModel->update($actionId, [
+            'report_no'      => $reportNo,
+            'recommendation' => $this->request->getPost('recommendation'),
+            'report_file'    => 'uploads/legislative/reports/' . $newName,
+            'remarks'        => $this->request->getPost('remarks') ? trim((string) $this->request->getPost('remarks')) : $action['remarks'],
+            'submitted_by'   => $this->currentUserId(),
+        ]);
+
+        $db->transComplete();
+
+        return redirect()->back()->with('success', "Committee Report {$reportNo} uploaded.");
+    }
+
+    public function calendarSecondReading(int $actionId): RedirectResponse
+    {
+        try {
+            $measure = (new WorkflowEngineService())->calendarSecondReading(
+                $actionId,
+                $this->currentUserId(),
+                (string) $this->request->getIPAddress()
+            );
+
+            return redirect()->to(site_url('sb-legislative/measures/' . $measure['id']))
+                ->with('success', 'Measure endorsed and calendared for 2nd Reading (CALENDARED_2ND).');
+        } catch (LegislativeException $e) {
+            return redirect()->back()->with('error', "[{$e->getErrorCode()}] {$e->getMessage()}");
+        }
     }
 }

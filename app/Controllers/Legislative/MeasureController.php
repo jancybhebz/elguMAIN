@@ -2,150 +2,143 @@
 
 namespace App\Controllers\Legislative;
 
+use App\Exceptions\Legislative\LegislativeException;
 use App\Models\Legislative\AuditLogModel;
+use App\Models\Legislative\AuthorModel;
+use App\Models\Legislative\CommitteeActionModel;
 use App\Models\Legislative\CommitteeModel;
 use App\Models\Legislative\MeasureModel;
-use App\Models\Legislative\ReferralModel;
-use App\Models\Legislative\SettingsModel;
-use App\Services\Legislative\LegislativeWorkflow;
-use CodeIgniter\Exceptions\PageNotFoundException;
-use Throwable;
+use App\Models\Legislative\MeasureVersionModel;
+use App\Services\Legislative\WorkflowEngineService;
+use App\Validation\LegislativeRules;
+use CodeIgniter\HTTP\RedirectResponse;
 
 class MeasureController extends BaseLegisController
 {
     public function index(): string
     {
-        $type = $this->request->getGet('type');
+        $type   = $this->request->getGet('type');
         $status = $this->request->getGet('status');
-        $rawSearch = $this->request->getGet('q');
-        $search = is_string($rawSearch) ? trim($rawSearch) : '';
-        $type = is_string($type) && in_array($type, ['ORDINANCE', 'RESOLUTION'], true) ? $type : null;
-        $status = is_string($status) && array_key_exists($status, LegislativeWorkflow::STATUS_LABELS) ? $status : null;
-        $search = mb_substr($search, 0, 100);
-        $pageSize = 20;
-        $model = new MeasureModel();
-        $total = $model->countListWithAuthor($type, $status, $search);
-        $totalPages = max(1, (int) ceil($total / $pageSize));
-        $rawPage = $this->request->getGet('page');
-        $requestedPage = is_scalar($rawPage) ? (int) $rawPage : 1;
-        $page = min($totalPages, max(1, $requestedPage));
+        $search = $this->request->getGet('q');
 
-        $measures = $model->getListWithAuthor(
-            is_string($type) ? $type : null,
-            is_string($status) ? $status : null,
-            $search,
-            $pageSize,
-            ($page - 1) * $pageSize
-        );
+        $measureModel = new MeasureModel();
 
-        return $this->legisView('measures/index', [
-            'title'        => 'Ordinances & Resolutions',
-            'measures'     => $measures,
+        return $this->renderLegis('legislative/measures/index', [
+            'title'        => 'Legislative Measures',
+            'measures'     => $measureModel->getListWithAuthor($type, $status, $search),
+            'users'        => $this->getActiveUsers(),
             'filterType'   => $type,
             'filterStatus' => $status,
-            'search'       => $search,
-            'page'         => $page,
-            'pageSize'     => $pageSize,
-            'total'        => $total,
-            'totalPages'   => $totalPages,
-            'firstResult'  => $total === 0 ? 0 : (($page - 1) * $pageSize) + 1,
-            'lastResult'   => min($page * $pageSize, $total),
-            'statusLabels' => LegislativeWorkflow::STATUS_LABELS,
+            'filterSearch' => $search,
         ]);
     }
 
     public function create(): string
     {
-        return $this->legisView('measures/form', [
+        return $this->renderLegis('legislative/measures/form', [
             'title'   => 'Draft New Legislative Measure',
             'measure' => null,
+            'latest'  => null,
             'users'   => $this->getActiveUsers(),
         ]);
     }
 
-    public function store()
+    public function store(): RedirectResponse
     {
-        if (! $this->validate([
-            'type'         => 'required|in_list[ORDINANCE,RESOLUTION]',
-            'title'        => 'required|min_length[5]',
-            'content_body' => 'required|min_length[10]',
-            'author_id'    => 'required|integer',
-        ])) {
-            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        if (! $this->validate(LegislativeRules::measureStoreRules())) {
+            return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
         }
 
-        $workflow = new LegislativeWorkflow();
-        $model = new MeasureModel();
-        $auditModel = new AuditLogModel();
+        $userId = $this->currentUserId();
+        $db     = db_connect();
+        $db->transException(true)->transStart();
 
-        $attachmentPath = $this->handlePdfUpload('attachment');
-        $coAuthors = $this->request->getPost('co_authors');
-        $coAuthorsJson = is_array($coAuthors)
-            ? json_encode(array_values(array_map('intval', $coAuthors)))
-            : json_encode([]);
-
-        $trackingNo = $workflow->generateTrackingNo();
-        $id = $model->insert([
-            'tracking_no'      => $trackingNo,
+        $measureModel = new MeasureModel();
+        $measureId    = (int) $measureModel->insert([
             'type'             => $this->request->getPost('type'),
-            'is_appropriation' => $this->request->getPost('is_appropriation') ? 1 : 0,
-            'is_urgent'        => $this->request->getPost('is_urgent') ? 1 : 0,
             'title'            => trim((string) $this->request->getPost('title')),
-            'content_body'     => (string) $this->request->getPost('content_body'),
-            'attachment_path'  => $attachmentPath,
-            'author_id'        => (int) $this->request->getPost('author_id'),
-            'co_authors'       => $coAuthorsJson,
             'status'           => 'DRAFT',
-        ], true);
-
-        $auditModel->insert([
-            'measure_id' => $id,
-            'user_id'    => $this->currentUserId(),
-            'action'     => 'Draft Created',
-            'old_status' => null,
-            'new_status' => 'DRAFT',
-            'remarks'    => 'Tracking No: ' . $trackingNo,
-            'created_at' => gmdate('Y-m-d H:i:s'),
+            'is_appropriation' => (int) ($this->request->getPost('is_appropriation') ?? 0),
+            'is_penal'         => (int) ($this->request->getPost('is_penal') ?? 0),
+            'is_tax'           => (int) ($this->request->getPost('is_tax') ?? 0),
+            'created_by'       => $userId,
         ]);
 
-        return redirect()->to(base_url('legislative/measures/' . $id))->with('success', 'Legislative measure drafted (' . $trackingNo . ').');
+        $versionModel = new MeasureVersionModel();
+        $versionModel->insert([
+            'measure_id' => $measureId,
+            'version_no' => 1,
+            'stage'      => 'Draft',
+            'body_html'  => (string) $this->request->getPost('body_html'),
+            'remarks'    => trim((string) ($this->request->getPost('remarks') ?? 'Initial draft')),
+            'created_by' => $userId,
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $principalId = (int) $this->request->getPost('principal_user_id');
+        $authorRole  = (string) ($this->request->getPost('author_role') ?: 'Principal');
+        if ($this->hasLegislativeRole('MAYOR') && ! $this->hasLegislativeRole('SB_SECRETARY') && ! $this->hasLegislativeRole('COUNCILOR')) {
+            $authorRole = 'Executive_Endorsement';
+        }
+
+        $authorModel = new AuthorModel();
+        $authorModel->insert([
+            'measure_id' => $measureId,
+            'user_id'    => $principalId,
+            'role'       => $authorRole,
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $coAuthors = (array) ($this->request->getPost('co_authors') ?? []);
+        foreach ($coAuthors as $coId) {
+            $coId = (int) $coId;
+            if ($coId > 0 && $coId !== $principalId) {
+                $authorModel->insert([
+                    'measure_id' => $measureId,
+                    'user_id'    => $coId,
+                    'role'       => 'Co-Author',
+                    'created_at' => date('Y-m-d H:i:s'),
+                ]);
+            }
+        }
+
+        (new AuditLogModel())->record($measureId, 'NEW', 'DRAFT', $userId, [
+            'title' => trim((string) $this->request->getPost('title')),
+        ], (string) $this->request->getIPAddress());
+
+        $db->transComplete();
+
+        return redirect()->to(site_url('sb-legislative/measures/' . $measureId))
+            ->with('success', 'Legislative measure draft saved.');
     }
 
     public function show(int $id): string
     {
-        $measure = (new MeasureModel())->getDetail($id);
+        $measure = (new MeasureModel())->find($id);
         if ($measure === null) {
-            throw PageNotFoundException::forPageNotFound();
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Measure not found.');
         }
 
-        $settings = (new SettingsModel())->getAllMap();
-        $referrals = (new ReferralModel())->getByMeasure($id);
-        $hasReportedOut = false;
-        foreach ($referrals as $r) {
-            if (($r['report_status'] ?? '') === 'REPORTED_OUT') {
-                $hasReportedOut = true;
-                break;
-            }
-        }
+        $versions = (new MeasureVersionModel())
+            ->where('measure_id', $id)
+            ->orderBy('version_no', 'DESC')
+            ->findAll();
 
-        $nextStatuses = [];
-        foreach (LegislativeWorkflow::TRANSITIONS[$measure['status']] ?? [] as $target) {
-            [$ok] = LegislativeWorkflow::canTransition($measure, $target, $hasReportedOut);
-            if ($ok) {
-                $nextStatuses[] = $target;
-            }
-        }
+        $auditLogs = (new AuditLogModel())
+            ->select('leg_audit_logs.*, u.fullname AS actor_name')
+            ->join('users u', 'u.id = leg_audit_logs.acted_by', 'left')
+            ->where('leg_audit_logs.measure_id', $id)
+            ->orderBy('leg_audit_logs.id', 'DESC')
+            ->findAll();
 
-        return $this->legisView('measures/show', [
-            'title'         => $measure['tracking_no'] . ' — Measure Detail',
-            'measure'       => $measure,
-            'referrals'     => $referrals,
-            'committees'    => (new CommitteeModel())->where('is_active', 1)->findAll(),
-            'auditLogs'     => (new AuditLogModel())->getByMeasure($id),
-            'nextStatuses'  => $nextStatuses,
-            'statusLabels'  => LegislativeWorkflow::STATUS_LABELS,
-            'mayorTracker'  => LegislativeWorkflow::getMayorActionStatus($measure, (int) ($settings['mayor_action_days'] ?? 10)),
-            'spTracker'     => LegislativeWorkflow::getSpTransmittalStatus($measure, (int) ($settings['sp_transmittal_days'] ?? 3)),
+        return $this->renderLegis('legislative/measures/show', [
+            'title'            => ($measure['docket_no'] ?: 'DRAFT #' . $id) . ' — Measure Detail',
+            'measure'          => $measure,
+            'versions'         => $versions,
+            'authors'          => (new AuthorModel())->getByMeasure($id),
+            'committeeActions' => (new CommitteeActionModel())->getByMeasure($id),
+            'committees'       => (new CommitteeModel())->getActiveWithChairs(),
+            'auditLogs'        => $auditLogs,
         ]);
     }
 
@@ -153,183 +146,214 @@ class MeasureController extends BaseLegisController
     {
         $measure = (new MeasureModel())->find($id);
         if ($measure === null) {
-            throw PageNotFoundException::forPageNotFound();
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Measure not found.');
         }
 
-        return $this->legisView('measures/form', [
-            'title'   => 'Edit ' . $measure['tracking_no'],
+        $latest = (new MeasureVersionModel())->getLatestForMeasure($id);
+
+        return $this->renderLegis('legislative/measures/form', [
+            'title'   => 'Edit Measure #' . $id,
             'measure' => $measure,
+            'latest'  => $latest,
             'users'   => $this->getActiveUsers(),
         ]);
     }
 
-    public function update(int $id)
+    public function update(int $id): RedirectResponse
     {
-        $model = new MeasureModel();
-        $measure = $model->find($id);
+        $measureModel = new MeasureModel();
+        $measure      = $measureModel->find($id);
         if ($measure === null) {
-            throw PageNotFoundException::forPageNotFound();
+            return redirect()->back()->with('error', 'Measure not found.');
         }
 
-        if (! $this->validate([
-            'type'         => 'required|in_list[ORDINANCE,RESOLUTION]',
-            'title'        => 'required|min_length[5]',
-            'content_body' => 'required|min_length[10]',
-            'author_id'    => 'required|integer',
-        ])) {
-            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        if (! $this->validate(LegislativeRules::measureUpdateRules())) {
+            return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
         }
 
-        $coAuthors = $this->request->getPost('co_authors');
-        $update = [
+        $userId = $this->currentUserId();
+        $isOwner = (int) $measure['created_by'] === $userId;
+        if (! $this->hasLegislativeRole('SB_SECRETARY') && ! ($isOwner && $measure['status'] === 'DRAFT') && ! $this->hasLegislativeRole('COUNCILOR')) {
+            return redirect()->back()->with('error', 'You do not have permission to edit this measure.');
+        }
+
+        $stage = (string) ($this->request->getPost('stage') ?: 'Draft');
+        if ($measure['status'] === 'IN_COMMITTEE' && $stage === 'Draft') {
+            $stage = 'Committee_Amended';
+        }
+
+        $measureModel->update($id, [
             'type'             => $this->request->getPost('type'),
-            'is_appropriation' => $this->request->getPost('is_appropriation') ? 1 : 0,
-            'is_urgent'        => $this->request->getPost('is_urgent') ? 1 : 0,
             'title'            => trim((string) $this->request->getPost('title')),
-            'content_body'     => (string) $this->request->getPost('content_body'),
-            'author_id'        => (int) $this->request->getPost('author_id'),
-            'co_authors'       => is_array($coAuthors) ? json_encode(array_values(array_map('intval', $coAuthors))) : json_encode([]),
-        ];
-
-        $newAttachment = $this->handlePdfUpload('attachment');
-        if ($newAttachment !== null) {
-            $update['attachment_path'] = $newAttachment;
-        }
-
-        $model->update($id, $update);
-        (new AuditLogModel())->insert([
-            'measure_id' => $id,
-            'user_id'    => $this->currentUserId(),
-            'action'     => 'Measure Updated',
-            'old_status' => $measure['status'],
-            'new_status' => $measure['status'],
-            'remarks'    => 'Content/metadata edited',
-            'created_at' => gmdate('Y-m-d H:i:s'),
+            'is_appropriation' => (int) ($this->request->getPost('is_appropriation') ?? $measure['is_appropriation']),
+            'is_penal'         => (int) ($this->request->getPost('is_penal') ?? $measure['is_penal']),
+            'is_tax'           => (int) ($this->request->getPost('is_tax') ?? $measure['is_tax']),
         ]);
 
-        return redirect()->to(base_url('legislative/measures/' . $id))->with('success', 'Measure updated.');
+        $versionModel = new MeasureVersionModel();
+        $nextNo       = $versionModel->getNextVersionNo($id);
+        $versionModel->insert([
+            'measure_id' => $id,
+            'version_no' => $nextNo,
+            'stage'      => $stage,
+            'body_html'  => (string) $this->request->getPost('body_html'),
+            'remarks'    => trim((string) ($this->request->getPost('remarks') ?? 'Updated version')),
+            'created_by' => $userId,
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        (new AuditLogModel())->record($id, (string) $measure['status'], (string) $measure['status'], $userId, [
+            'action'     => 'VERSION_SAVED',
+            'version_no' => $nextNo,
+            'stage'      => $stage,
+        ], (string) $this->request->getIPAddress());
+
+        return redirect()->to(site_url('sb-legislative/measures/' . $id))
+            ->with('success', "Saved version v{$nextNo} ({$stage}).");
     }
 
-    public function transition(int $id)
+    public function docket(int $id): RedirectResponse
     {
-        $target = (string) $this->request->getPost('target_status');
-        $remarks = trim((string) $this->request->getPost('remarks'));
-
         try {
-            (new LegislativeWorkflow())->transition(
+            $updated = (new WorkflowEngineService())->docketMeasure(
                 $id,
-                $target,
                 $this->currentUserId(),
-                'Stage Transition: ' . (LegislativeWorkflow::STATUS_LABELS[$target] ?? $target),
-                $remarks !== '' ? $remarks : null
+                (string) $this->request->getIPAddress()
             );
 
-            return redirect()->to(base_url('legislative/measures/' . $id))->with('success', 'Measure transitioned to ' . ($target) . '.');
-        } catch (Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return redirect()->to(site_url('sb-legislative/measures/' . $id))
+                ->with('success', 'Measure docketed as ' . $updated['docket_no'] . '.');
+        } catch (LegislativeException $e) {
+            return redirect()->back()->with('error', "[{$e->getErrorCode()}] {$e->getMessage()}");
         }
     }
 
-    public function executiveAction(int $id)
+    public function attachUrgency(int $id): RedirectResponse
     {
-        $decision = (string) $this->request->getPost('decision');
-        $remarks = trim((string) $this->request->getPost('remarks'));
-
-        if (! in_array($decision, ['APPROVE', 'VETO'], true)) {
-            return redirect()->back()->with('error', 'Invalid executive decision.');
+        if (! $this->validate(LegislativeRules::urgencyRules())) {
+            return redirect()->back()->with('error', implode(' ', $this->validator->getErrors()));
         }
 
-        try {
-            $target = $decision === 'APPROVE' ? 'ENACTED' : 'VETOED';
-            $extra = $decision === 'VETO' ? ['veto_reason' => $remarks] : [];
-            (new LegislativeWorkflow())->transition(
-                $id,
-                $target,
-                $this->currentUserId(),
-                $decision === 'APPROVE' ? 'Municipal Mayor Approved' : 'Municipal Mayor Vetoed',
-                $remarks !== '' ? $remarks : null,
-                $extra
-            );
-
-            return redirect()->to(base_url('legislative/measures/' . $id))->with('success', 'Executive action recorded.');
-        } catch (Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
-        }
-    }
-
-    public function spAction(int $id)
-    {
-        $target = (string) $this->request->getPost('target_status');
-        $remarks = trim((string) $this->request->getPost('sp_remarks'));
-
-        if (! in_array($target, ['TRANSMITTED_SP', 'SP_APPROVED'], true)) {
-            return redirect()->back()->with('error', 'Invalid Sangguniang Panlalawigan action.');
+        $file = $this->request->getFile('urgency_cert_file');
+        if (! $file || ! $file->isValid() || $file->hasMoved()) {
+            return redirect()->back()->with('error', 'Invalid Certification of Urgency PDF upload.');
         }
 
-        try {
-            (new LegislativeWorkflow())->transition(
-                $id,
-                $target,
-                $this->currentUserId(),
-                $target === 'TRANSMITTED_SP' ? 'Transmitted to Sangguniang Panlalawigan' : 'SP Review Completed',
-                $remarks !== '' ? $remarks : null,
-                $remarks !== '' ? ['sp_remarks' => $remarks] : []
-            );
-
-            return redirect()->to(base_url('legislative/measures/' . $id))->with('success', 'Sangguniang Panlalawigan status updated.');
-        } catch (Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+        $targetDir = WRITEPATH . 'uploads/legislative/urgency';
+        if (! is_dir($targetDir)) {
+            mkdir($targetDir, 0775, true);
         }
-    }
-
-    public function downloadAttachment(int $id)
-    {
-        $measure = (new MeasureModel())->find($id);
-        if ($measure === null || empty($measure['attachment_path'])) {
-            throw PageNotFoundException::forPageNotFound();
-        }
-
-        $path = WRITEPATH . $measure['attachment_path'];
-        if (! is_file($path)) {
-            throw PageNotFoundException::forPageNotFound();
-        }
-
-        return $this->response->download($path, null);
-    }
-
-    public function downloadEnactedPdf(int $id)
-    {
-        $measure = (new MeasureModel())->find($id);
-        if ($measure === null || empty($measure['final_pdf_path'])) {
-            throw PageNotFoundException::forPageNotFound();
-        }
-
-        $path = WRITEPATH . $measure['final_pdf_path'];
-        if (! is_file($path)) {
-            throw PageNotFoundException::forPageNotFound();
-        }
-
-        return $this->response->download($path, null);
-    }
-
-    private function handlePdfUpload(string $field): ?string
-    {
-        $file = $this->request->getFile($field);
-        if ($file === null || ! $file->isValid() || $file->hasMoved()) {
-            return null;
-        }
-        if ($file->getMimeType() !== 'application/pdf') {
-            return null;
-        }
-
-        $dir = WRITEPATH . 'uploads/legislative/attachments/';
-        if (! is_dir($dir)) {
-            mkdir($dir, 0775, true);
-        }
-
         $newName = $file->getRandomName();
-        $file->move($dir, $newName);
+        $file->move($targetDir, $newName);
+        $relPath = 'uploads/legislative/urgency/' . $newName;
 
-        return 'uploads/legislative/attachments/' . $newName;
+        try {
+            (new WorkflowEngineService())->attachUrgencyCertification(
+                $id,
+                $relPath,
+                $this->currentUserId(),
+                (string) $this->request->getIPAddress()
+            );
+
+            return redirect()->to(site_url('sb-legislative/measures/' . $id))
+                ->with('success', 'Mayor Certification of Urgency attached (3-Day Rule waived).');
+        } catch (LegislativeException $e) {
+            return redirect()->back()->with('error', "[{$e->getErrorCode()}] {$e->getMessage()}");
+        }
+    }
+
+    public function diff(int $id): string
+    {
+        $measure = (new MeasureModel())->find($id);
+        if ($measure === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Measure not found.');
+        }
+
+        $versionModel = new MeasureVersionModel();
+        $versions     = $versionModel->where('measure_id', $id)->orderBy('version_no', 'ASC')->findAll();
+
+        $leftId  = (int) ($this->request->getGet('left') ?? ($versions[0]['id'] ?? 0));
+        $rightId = (int) ($this->request->getGet('right') ?? ($versions[count($versions) - 1]['id'] ?? 0));
+
+        $leftVersion  = $leftId > 0 ? $versionModel->find($leftId) : null;
+        $rightVersion = $rightId > 0 ? $versionModel->find($rightId) : null;
+
+        $diffRows = $this->computeLineDiff(
+            $this->htmlToLines((string) ($leftVersion['body_html'] ?? '')),
+            $this->htmlToLines((string) ($rightVersion['body_html'] ?? ''))
+        );
+
+        return $this->renderLegis('legislative/measures/diff', [
+            'title'        => 'Version Diff — ' . ($measure['docket_no'] ?: 'Measure #' . $id),
+            'measure'      => $measure,
+            'versions'     => $versions,
+            'leftVersion'  => $leftVersion,
+            'rightVersion' => $rightVersion,
+            'diffRows'     => $diffRows,
+        ]);
+    }
+
+    public function exportPdf(int $id)
+    {
+        return redirect()->to(site_url('ordinances/' . $id . '/pdf'));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function htmlToLines(string $html): array
+    {
+        $normalized = preg_replace('/<\/(p|div|li|h[1-6]|tr|br\s*\/?)>/i', "\n", $html);
+        $plain      = html_entity_decode(strip_tags((string) $normalized), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $lines      = preg_split('/\r\n|\r|\n/', $plain) ?: [];
+
+        return array_values(array_filter(array_map('trim', $lines), static fn (string $l): bool => $l !== ''));
+    }
+
+    /**
+     * Simple LCS-based line diff for side-by-side comparison.
+     *
+     * @param list<string> $left
+     * @param list<string> $right
+     * @return list<array{type:string,left:?string,right:?string}>
+     */
+    private function computeLineDiff(array $left, array $right): array
+    {
+        $n = count($left);
+        $m = count($right);
+        $dp = array_fill(0, $n + 1, array_fill(0, $m + 1, 0));
+
+        for ($i = $n - 1; $i >= 0; $i--) {
+            for ($j = $m - 1; $j >= 0; $j--) {
+                $dp[$i][$j] = $left[$i] === $right[$j]
+                    ? $dp[$i + 1][$j + 1] + 1
+                    : max($dp[$i + 1][$j], $dp[$i][$j + 1]);
+            }
+        }
+
+        $rows = [];
+        $i = 0;
+        $j = 0;
+        while ($i < $n && $j < $m) {
+            if ($left[$i] === $right[$j]) {
+                $rows[] = ['type' => 'same', 'left' => $left[$i], 'right' => $right[$j]];
+                $i++;
+                $j++;
+            } elseif ($dp[$i + 1][$j] >= $dp[$i][$j + 1]) {
+                $rows[] = ['type' => 'removed', 'left' => $left[$i], 'right' => null];
+                $i++;
+            } else {
+                $rows[] = ['type' => 'added', 'left' => null, 'right' => $right[$j]];
+                $j++;
+            }
+        }
+        while ($i < $n) {
+            $rows[] = ['type' => 'removed', 'left' => $left[$i++], 'right' => null];
+        }
+        while ($j < $m) {
+            $rows[] = ['type' => 'added', 'left' => null, 'right' => $right[$j++]];
+        }
+
+        return $rows;
     }
 }

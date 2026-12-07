@@ -1,183 +1,210 @@
-<?= $this->extend('layouts/main'); ?>
-<?= $this->section('content'); ?>
-<div class="d-flex justify-content-between align-items-center mb-3">
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('content') ?>
+<?= $this->include('legislative/_nav') ?>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
     <div>
-        <h1 class="h3 mb-0"><?= esc($measure['tracking_no']); ?> <?= $measure['measure_no'] ? '— ' . esc($measure['measure_no']) : ''; ?></h1>
-        <span class="badge bg-dark"><?= esc($measure['type']); ?></span>
-        <span class="badge bg-primary"><?= esc($statusLabels[$measure['status']] ?? $measure['status']); ?></span>
-        <?php if (! empty($measure['is_urgent'])): ?><span class="badge bg-danger">Certified Urgent</span><?php endif; ?>
-        <?php if (! empty($measure['is_appropriation'])): ?><span class="badge bg-warning text-dark">Appropriation</span><?php endif; ?>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge bg-dark"><?= esc($measure['type']) ?></span>
+            <span class="badge bg-primary"><?= esc($measure['status']) ?></span>
+            <?php if ((int) $measure['is_urgent'] === 1): ?><span class="badge bg-danger">URGENT (3-Day Rule Waived)</span><?php endif; ?>
+            <?php if ((int) $measure['is_appropriation'] === 1): ?><span class="badge bg-warning text-dark">Appropriation</span><?php endif; ?>
+            <?php if ((int) $measure['is_penal'] === 1): ?><span class="badge bg-secondary">Penal</span><?php endif; ?>
+            <?php if ((int) $measure['is_tax'] === 1): ?><span class="badge bg-info text-dark">Tax / Loan</span><?php endif; ?>
+        </div>
+        <h5 class="fw-bold mb-1"><?= esc($measure['enacted_no'] ?: ($measure['docket_no'] ?: 'DRAFT #' . $measure['id'])) ?></h5>
+        <p class="mb-0 text-muted"><?= esc($measure['title']) ?></p>
     </div>
-    <div class="d-flex gap-2">
-        <?php if (in_array('legis.measures.manage', $legisPermissions ?? [], true)): ?>
-            <a href="<?= base_url('legislative/measures/' . $measure['id'] . '/edit'); ?>" class="btn btn-sm btn-outline-secondary">Edit</a>
+
+    <div class="d-flex flex-wrap gap-2">
+        <a href="<?= site_url('sb-legislative/measures/' . $measure['id'] . '/edit') ?>" class="btn btn-sm btn-outline-primary">Edit / New Version</a>
+        <a href="<?= site_url('sb-legislative/measures/' . $measure['id'] . '/diff') ?>" class="btn btn-sm btn-outline-secondary">Compare Versions</a>
+        <?php if ($measure['status'] === 'DRAFT'): ?>
+            <form method="post" action="<?= site_url('sb-legislative/measures/' . $measure['id'] . '/docket') ?>" data-confirm="Assign official docket number and lock DRAFT status?">
+                <?= csrf_field() ?>
+                <button type="submit" class="btn btn-sm btn-success">Docket Measure</button>
+            </form>
         <?php endif; ?>
-        <?php if (! empty($measure['final_pdf_path'])): ?>
-            <a href="<?= base_url('legislative/measures/' . $measure['id'] . '/pdf'); ?>" class="btn btn-sm btn-success">Download Enacted PDF</a>
-        <?php endif; ?>
-        <?php if (! empty($measure['qr_hash'])): ?>
-            <a href="<?= base_url('legislative/verify/' . $measure['qr_hash']); ?>" target="_blank" class="btn btn-sm btn-outline-info">Public QR Page</a>
+        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#urgencyModal">Attach Urgency Cert</button>
+        <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#referCommitteeModal">Refer to Committee</button>
+        <?php if (! empty($measure['enacted_no']) || ! empty($measure['docket_no'])): ?>
+            <a href="<?= site_url('sb-legislative/measures/' . $measure['id'] . '/pdf') ?>" class="btn btn-sm btn-dark" target="_blank">Export PDF</a>
         <?php endif; ?>
     </div>
 </div>
 
-<?= $this->include('legislative/_nav'); ?>
-
 <div class="row g-3">
     <div class="col-lg-8">
-        <div class="card shadow-sm mb-3">
-            <div class="card-header fw-semibold">Measure Details</div>
-            <div class="card-body">
-                <h5><?= esc($measure['title']); ?></h5>
-                <p class="text-muted small mb-3">
-                    Principal Author: <strong><?= esc($measure['author_name'] ?? '—'); ?></strong>
-                    <?php if (! empty($measure['co_author_names'])): ?>
-                        · Co-Authors: <?= esc(implode(', ', $measure['co_author_names'])); ?>
-                    <?php endif; ?>
-                </p>
-                <div class="border rounded p-3 bg-light">
-                    <?= $measure['content_body']; ?>
-                </div>
-                <?php if (! empty($measure['attachment_path'])): ?>
-                    <div class="mt-3">
-                        <a href="<?= base_url('legislative/measures/' . $measure['id'] . '/attachment'); ?>" class="btn btn-sm btn-outline-primary">Download Supporting PDF Attachment</a>
-                    </div>
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-semibold">Latest Version Text</h6>
+                <?php if (! empty($versions)): ?>
+                    <span class="badge bg-light text-dark border">v<?= (int) $versions[0]['version_no'] ?> &middot; <?= esc($versions[0]['stage']) ?></span>
                 <?php endif; ?>
+            </div>
+            <div class="card-body">
+                <?= $versions[0]['body_html'] ?? '<p class="text-muted">No text body recorded.</p>' ?>
             </div>
         </div>
 
-        <div class="card shadow-sm mb-3">
-            <div class="card-header fw-semibold">Committee Referrals & Reports</div>
-            <div class="card-body">
-                <?php if ($referrals !== []): ?>
-                    <table class="table table-sm">
-                        <thead><tr><th>Committee</th><th>Lead</th><th>Referred</th><th>Status</th><th>Files</th></tr></thead>
-                        <tbody>
-                        <?php foreach ($referrals as $r): ?>
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white">
+                <h6 class="mb-0 fw-semibold">Committee Referrals &amp; Reports</h6>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
                             <tr>
-                                <td><?= esc($r['committee_name']); ?></td>
-                                <td><?= ! empty($r['is_lead']) ? 'Lead' : 'Joint'; ?></td>
-                                <td><?= esc($r['referred_date']); ?></td>
-                                <td><span class="badge bg-secondary"><?= esc($r['report_status']); ?></span> <?= esc($r['report_no'] ?? ''); ?></td>
-                                <td>
-                                    <?php if (! empty($r['report_file_path'])): ?>
-                                        <a href="<?= base_url('legislative/committees/referrals/' . $r['id'] . '/file/report'); ?>" class="btn btn-xs btn-outline-primary">Report PDF</a>
-                                    <?php endif; ?>
-                                    <?php if (! empty($r['minutes_file_path'])): ?>
-                                        <a href="<?= base_url('legislative/committees/referrals/' . $r['id'] . '/file/minutes'); ?>" class="btn btn-xs btn-outline-secondary">Minutes PDF</a>
-                                    <?php endif; ?>
-                                </td>
+                                <th>Committee</th>
+                                <th>Referred</th>
+                                <th>Hearing</th>
+                                <th>Report No.</th>
+                                <th>Recommendation</th>
+                                <th>Action</th>
                             </tr>
-                        <?php endforeach; ?>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($committeeActions)): ?>
+                                <tr><td colspan="6" class="text-center text-muted py-3">Not yet referred to any committee.</td></tr>
+                            <?php else: ?>
+                                <?php foreach ($committeeActions as $ca): ?>
+                                    <tr>
+                                        <td class="fw-semibold"><?= esc($ca['committee_name']) ?></td>
+                                        <td><?= esc($ca['referral_date']) ?></td>
+                                        <td><?= esc($ca['hearing_date'] ? $ca['hearing_date'] . ' (' . $ca['hearing_venue'] . ')' : '—') ?></td>
+                                        <td><?= esc($ca['report_no'] ?: '—') ?></td>
+                                        <td><span class="badge bg-secondary"><?= esc($ca['recommendation']) ?></span></td>
+                                        <td>
+                                            <?php if ($measure['status'] === 'IN_COMMITTEE' && ! empty($ca['report_file']) && in_array($ca['recommendation'], ['Approve', 'Amend'], true)): ?>
+                                                <form method="post" action="<?= site_url('sb-legislative/committees/actions/' . $ca['id'] . '/calendar-2nd') ?>">
+                                                    <?= csrf_field() ?>
+                                                    <button type="submit" class="btn btn-xs btn-sm btn-primary">Calendar 2nd Reading</button>
+                                                </form>
+                                            <?php else: ?>
+                                                <a href="<?= site_url('sb-legislative/committees') ?>" class="btn btn-sm btn-outline-secondary">Manage</a>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
                         </tbody>
                     </table>
-                <?php else: ?>
-                    <p class="text-muted small mb-2">No committee referrals recorded yet.</p>
-                <?php endif; ?>
-
-                <?php if (in_array('legis.committees.manage', $legisPermissions ?? [], true) && in_array($measure['status'], ['CALENDARED_1ST', 'IN_COMMITTEE'], true)): ?>
-                    <form method="post" action="<?= base_url('legislative/committees/refer'); ?>" class="row g-2 mt-2">
-                        <?= csrf_field(); ?>
-                        <input type="hidden" name="measure_id" value="<?= (int) $measure['id']; ?>">
-                        <div class="col-md-6">
-                            <select name="committee_id" class="form-select form-select-sm" required>
-                                <option value="">Refer to Committee...</option>
-                                <?php foreach ($committees as $c): ?>
-                                    <option value="<?= (int) $c['id']; ?>"><?= esc($c['name']); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-3 d-flex align-items-center">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="is_lead" value="1" checked id="ref-lead">
-                                <label class="form-check-label small" for="ref-lead">Lead Committee</label>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <button type="submit" class="btn btn-sm btn-outline-primary w-100">Refer</button>
-                        </div>
-                    </form>
-                <?php endif; ?>
+                </div>
             </div>
         </div>
     </div>
 
     <div class="col-lg-4">
-        <?php if ($measure['status'] === 'TRANSMITTED_MAYOR'): ?>
-            <div class="card shadow-sm border-info mb-3">
-                <div class="card-header bg-info text-dark fw-semibold">10-Day Municipal Mayor Action (RA 7160)</div>
-                <div class="card-body">
-                    <p class="mb-2">Elapsed: <strong><?= (int) $mayorTracker['days_elapsed']; ?></strong> days · Remaining: <strong><?= (int) $mayorTracker['days_remaining']; ?></strong> days</p>
-                    <?php if ($mayorTracker['is_deemed_approved']): ?>
-                        <div class="alert alert-danger py-2 small">10 days elapsed without action — <strong>Deemed Approved</strong> under RA 7160, Sec. 54.</div>
-                    <?php endif; ?>
-                    <?php if (in_array('legis.executive.act', $legisPermissions ?? [], true)): ?>
-                        <form method="post" action="<?= base_url('legislative/measures/' . $measure['id'] . '/executive-action'); ?>">
-                            <?= csrf_field(); ?>
-                            <textarea name="remarks" class="form-control form-control-sm mb-2" rows="2" placeholder="Approval note or Veto message..."></textarea>
-                            <div class="d-flex gap-2">
-                                <button type="submit" name="decision" value="APPROVE" class="btn btn-sm btn-success w-50">Approve / Sign</button>
-                                <button type="submit" name="decision" value="VETO" class="btn btn-sm btn-danger w-50">Veto</button>
-                            </div>
-                        </form>
-                    <?php endif; ?>
-                </div>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($measure['type'] === 'ORDINANCE' && in_array($measure['status'], ['ENACTED', 'TRANSMITTED_SP'], true) && in_array('legis.executive.act', $legisPermissions ?? [], true)): ?>
-            <div class="card shadow-sm border-secondary mb-3">
-                <div class="card-header fw-semibold">Sangguniang Panlalawigan Review (Sec. 56)</div>
-                <div class="card-body">
-                    <?php if ($spTracker['is_overdue']): ?>
-                        <div class="alert alert-warning py-2 small">Enacted <?= (int) $spTracker['days_since_enacted']; ?> days ago — SP transmittal exceeds 3-day window.</div>
-                    <?php endif; ?>
-                    <form method="post" action="<?= base_url('legislative/measures/' . $measure['id'] . '/sp-action'); ?>">
-                        <?= csrf_field(); ?>
-                        <input type="hidden" name="target_status" value="<?= $measure['status'] === 'ENACTED' ? 'TRANSMITTED_SP' : 'SP_APPROVED'; ?>">
-                        <textarea name="sp_remarks" class="form-control form-control-sm mb-2" rows="2" placeholder="SP Resolution / Review remarks..."></textarea>
-                        <button type="submit" class="btn btn-sm btn-outline-dark w-100">
-                            <?= $measure['status'] === 'ENACTED' ? 'Mark Transmitted to SP' : 'Mark SP Review Approved'; ?>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($nextStatuses !== [] && in_array('legis.measures.calendar', $legisPermissions ?? [], true)): ?>
-            <div class="card shadow-sm mb-3">
-                <div class="card-header fw-semibold">Workflow Transition</div>
-                <div class="card-body">
-                    <form method="post" action="<?= base_url('legislative/measures/' . $measure['id'] . '/transition'); ?>">
-                        <?= csrf_field(); ?>
-                        <select name="target_status" class="form-select form-select-sm mb-2" required>
-                            <?php foreach ($nextStatuses as $st): ?>
-                                <option value="<?= esc($st, 'attr'); ?>"><?= esc($statusLabels[$st] ?? $st); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <textarea name="remarks" class="form-control form-control-sm mb-2" rows="2" placeholder="Transition remarks..."></textarea>
-                        <button type="submit" class="btn btn-sm btn-primary w-100">Advance Stage</button>
-                    </form>
-                </div>
-            </div>
-        <?php endif; ?>
-
-        <div class="card shadow-sm">
-            <div class="card-header fw-semibold">Immutable Audit Trail</div>
-            <div class="card-body p-0">
-                <ul class="list-group list-group-flush small">
-                    <?php foreach ($auditLogs as $log): ?>
-                        <li class="list-group-item">
-                            <div class="fw-semibold"><?= esc($log['action']); ?></div>
-                            <div class="text-muted"><?= esc($log['actor_name'] ?? 'System'); ?> · <?= esc($log['created_at']); ?></div>
-                            <?php if (! empty($log['remarks'])): ?>
-                                <div class="mt-1"><?= esc($log['remarks']); ?></div>
-                            <?php endif; ?>
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white"><h6 class="mb-0 fw-semibold">Authors &amp; Sponsors</h6></div>
+            <div class="card-body">
+                <ul class="list-unstyled mb-0">
+                    <?php foreach ($authors as $a): ?>
+                        <li class="mb-1">
+                            <strong><?= esc($a['fullname']) ?></strong>
+                            <span class="badge bg-light text-dark border ms-1"><?= esc($a['role']) ?></span>
                         </li>
                     <?php endforeach; ?>
                 </ul>
             </div>
         </div>
+
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white"><h6 class="mb-0 fw-semibold">Version Snapshots</h6></div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <?php foreach ($versions as $v): ?>
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-semibold small">v<?= (int) $v['version_no'] ?> — <?= esc($v['stage']) ?></div>
+                                <div class="small text-muted"><?= esc($v['remarks'] ?: '—') ?></div>
+                            </div>
+                            <span class="small text-muted"><?= esc($v['created_at']) ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white"><h6 class="mb-0 fw-semibold">Immutable Audit Trail</h6></div>
+            <div class="card-body" style="max-height: 280px; overflow-y: auto;">
+                <?php foreach ($auditLogs as $log): ?>
+                    <div class="border-bottom pb-2 mb-2 small">
+                        <div class="fw-semibold">
+                            <?= esc($log['from_status']) ?> &rarr;
+                            <span class="<?= $log['to_status'] === 'BLOCKED_ATTEMPT' ? 'text-danger' : 'text-primary' ?>">
+                                <?= esc($log['to_status']) ?>
+                            </span>
+                        </div>
+                        <div class="text-muted"><?= esc($log['actor_name'] ?? 'System') ?> &middot; <?= esc($log['created_at']) ?></div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
     </div>
 </div>
-<?= $this->endSection(); ?>
+
+<!-- Urgency Certification Modal -->
+<div class="modal fade app-form-modal" id="urgencyModal" tabindex="-1" aria-labelledby="urgencyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <form method="post" action="<?= site_url('sb-legislative/measures/' . $measure['id'] . '/urgency') ?>" enctype="multipart/form-data">
+                <?= csrf_field() ?>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="urgencyModalLabel">Attach Mayor's Certification of Urgency</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">Waives the RA 7160 3-Day Clean Copy waiting period before 3rd Reading.</p>
+                    <label class="form-label">Signed Certification PDF <span class="text-danger">*</span></label>
+                    <input type="file" name="urgency_cert_file" accept="application/pdf" class="form-control" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger">Certify Urgent</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Refer to Committee Modal -->
+<div class="modal fade app-form-modal" id="referCommitteeModal" tabindex="-1" aria-labelledby="referCommitteeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <form method="post" action="<?= site_url('sb-legislative/committees/refer') ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="measure_id" value="<?= (int) $measure['id'] ?>">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="referCommitteeModalLabel">Refer Measure to Committee</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Committee <span class="text-danger">*</span></label>
+                        <select name="committee_id" class="form-select" required>
+                            <?php foreach ($committees as $c): ?>
+                                <option value="<?= (int) $c['id'] ?>"><?= esc($c['code']) ?> — <?= esc($c['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Referral Date <span class="text-danger">*</span></label>
+                        <input type="date" name="referral_date" value="<?= date('Y-m-d') ?>" class="form-control" required>
+                    </div>
+                    <div>
+                        <label class="form-label">Remarks</label>
+                        <textarea name="remarks" rows="2" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Refer Measure</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?= $this->endSection() ?>

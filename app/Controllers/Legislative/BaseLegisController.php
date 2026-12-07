@@ -3,44 +3,38 @@
 namespace App\Controllers\Legislative;
 
 use App\Controllers\BaseController;
-use App\Models\ApplicationModel;
-use App\Models\Legislative\SettingsModel;
-use Throwable;
+use App\Filters\LegislativeRoleFilter;
 
 abstract class BaseLegisController extends BaseController
 {
+    protected function currentUserId(): int
+    {
+        return (int) ($this->session->get('userID') ?? 0);
+    }
+
     /**
      * @return list<string>
      */
-    protected function getActorPermissions(): array
+    protected function currentLegislativeRoles(): array
     {
-        $roleIds = ApplicationModel::resolveSessionRoleIds();
-        if ($roleIds === []) {
-            return [];
-        }
-
-        try {
-            $rows = db_connect()->table('legis_role_permissions rp')
-                ->select('p.permission_code')
-                ->join('legis_permissions p', 'p.id = rp.permission_id')
-                ->whereIn('rp.role_id', $roleIds)
-                ->get()
-                ->getResultArray();
-
-            return array_values(array_unique(array_column($rows, 'permission_code')));
-        } catch (Throwable) {
-            return [];
-        }
+        return LegislativeRoleFilter::resolveUserLegislativeRoles($this->currentUserId());
     }
 
-    protected function hasLegisPermission(string $code): bool
+    protected function hasLegislativeRole(string $role): bool
     {
-        return in_array($code, $this->getActorPermissions(), true);
+        return LegislativeRoleFilter::hasRole($role, $this->currentUserId());
     }
 
-    protected function currentUserId(): int
+    /**
+     * @param array<string, mixed> $data
+     */
+    protected function renderLegis(string $view, array $data = []): string
     {
-        return (int) ($this->data['user']['id'] ?? $this->session->get('user_id') ?? 0);
+        $data['legisRoles'] = $this->currentLegislativeRoles();
+        $data['isSysAdmin'] = LegislativeRoleFilter::isSystemAdmin($this->currentUserId());
+        $data['currentUserId'] = $this->currentUserId();
+
+        return view($view, $data);
     }
 
     /**
@@ -48,25 +42,10 @@ abstract class BaseLegisController extends BaseController
      */
     protected function getActiveUsers(): array
     {
-        try {
-            return db_connect()->table('users u')
-                ->select('u.id, u.fullname, u.username, r.role_name')
-                ->join('user_role r', 'r.id = u.role', 'left')
-                ->orderBy('u.fullname', 'ASC')
-                ->get()
-                ->getResultArray();
-        } catch (Throwable) {
-            return [];
-        }
-    }
-
-    protected function legisView(string $view, array $data = []): string
-    {
-        $merged = array_merge($this->data, [
-            'legisPermissions' => $this->getActorPermissions(),
-            'legisSettings'    => (new SettingsModel())->getAllMap(),
-        ], $data);
-
-        return view('legislative/' . $view, $merged);
+        return db_connect()->table('users')
+            ->select('id, fullname, username')
+            ->orderBy('fullname', 'ASC')
+            ->get()
+            ->getResultArray();
     }
 }

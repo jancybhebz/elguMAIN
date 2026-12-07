@@ -1,33 +1,38 @@
 <?php
-$perms = $legisPermissions ?? [];
-$uri = service('uri')->getPath();
-$navItems = [
-    ['label' => 'Dashboard', 'url' => 'legislative', 'perm' => 'legis.dashboard.view'],
-    ['label' => 'Measures', 'url' => 'legislative/measures', 'perm' => 'legis.measures.view'],
-    ['label' => 'Committees', 'url' => 'legislative/committees', 'perm' => 'legis.committees.view'],
-    ['label' => 'Referrals', 'url' => 'legislative/committees/referrals', 'perm' => 'legis.committees.view'],
-    ['label' => 'SB Sessions', 'url' => 'legislative/sessions', 'perm' => 'legis.sessions.view'],
-    ['label' => 'Preferences', 'url' => 'legislative/preferences', 'perm' => 'legis.settings.manage'],
-    ['label' => 'Permissions', 'url' => 'legislative/permissions', 'perm' => 'legis.permissions.manage'],
-];
+$uri = service('uri');
+$seg2 = $uri->getSegment(2) ?: 'dashboard';
+$roles = $legisRoles ?? [];
 ?>
-<nav class="legis-nav mb-3" aria-label="Legislative module navigation">
-    <div class="legis-nav-links">
-    <?php foreach ($navItems as $item): ?>
-        <?php if ($item['perm'] === '' || in_array($item['perm'], $perms, true)): ?>
-            <?php
-            $currentPath = trim($uri, '/');
-            $active = $currentPath === $item['url'];
-            if ($item['url'] === 'legislative') {
-                $active = $active || $currentPath === 'legislative/dashboard';
-            } elseif ($item['url'] === 'legislative/measures' || $item['url'] === 'legislative/sessions') {
-                $active = $active || str_starts_with($currentPath, $item['url'] . '/');
-            }
-            ?>
-            <a href="<?= base_url($item['url']); ?>" class="legis-nav-link <?= $active ? 'is-active' : ''; ?>" <?= $active ? 'aria-current="page"' : ''; ?>>
-                <?= esc($item['label']); ?>
-            </a>
-        <?php endif; ?>
-    <?php endforeach; ?>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+    <div>
+        <h4 class="mb-0 fw-semibold">Sangguniang Bayan — Legislative Management (RA 7160)</h4>
+        <div class="small text-muted">
+            Municipal Government of Paete
+            <?php if (! empty($roles)): ?>
+                &middot; Active Roles: <span class="badge bg-primary-subtle text-primary"><?= esc(implode(', ', $roles)) ?></span>
+            <?php elseif (! empty($isSysAdmin)): ?>
+                &middot; <span class="badge bg-dark">System Administrator</span>
+            <?php endif; ?>
+        </div>
     </div>
-</nav>
+    <ul class="nav nav-pills gap-1">
+        <li class="nav-item">
+            <a class="nav-link <?= $seg2 === 'dashboard' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/dashboard') ?>">Dashboard</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <?= $seg2 === 'measures' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/measures') ?>">Measures</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <?= $seg2 === 'committees' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/committees') ?>">Committees</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <?= $seg2 === 'sessions' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/sessions') ?>">Sessions &amp; Plenary</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <?= $seg2 === 'transmittals' ? 'active' : '' ?>" href="<?= site_url('sb-legislative/transmittals') ?>">Transmittals &amp; SLA</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="<?= site_url('ordinances') ?>" target="_blank" rel="noopener">Public Portal</a>
+        </li>
+    </ul>
+</div>
