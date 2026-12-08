@@ -171,7 +171,7 @@
                             <input type="text" class="form-control" id="pbxTtsVoice" name="voice_id" list="pbxTtsStudioVoicesList" placeholder="af_heart / fil-PH-Standard-A">
                             <datalist id="pbxTtsStudioVoicesList">
                                 <?php foreach (($ttsStudioVoices ?? []) as $sv) : ?>
-                                    <option value="<?= esc($sv['voice_code'], 'attr'); ?>"><?= esc(($sv['display_name'] ?? $sv['voice_code']) . ' [' . ($sv['engine_driver'] ?? 'studio') . ']'); ?></option>
+                                    <option value="<?= esc($sv['voice_code'], 'attr'); ?>"><?= esc(($sv['preset_name'] ?? $sv['voice_code']) . ' [' . ($sv['engine_driver'] ?? 'studio') . ']'); ?></option>
                                 <?php endforeach; ?>
                             </datalist>
                         </div>

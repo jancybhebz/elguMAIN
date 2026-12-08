@@ -75,12 +75,8 @@ class Settings extends BaseController
             'pbxDepartmentMappings' => (new \App\Models\PbxDepartmentMappingModel())->orderBy('office_code', 'ASC')->findAll(),
             'pbxUserExtensions' => (new \App\Models\PbxUserExtensionModel())->listWithUsers(),
             'pbxTtsPrompts' => (new \App\Models\PbxTtsPromptModel())->orderBy('id', 'DESC')->findAll(),
-            'ttsStudioVoices' => class_exists(\App\Models\Tts\TtsVoicePresetModel::class)
-                ? (new \App\Models\Tts\TtsVoicePresetModel())->where('is_active', 1)->orderBy('display_name', 'ASC')->findAll()
-                : [],
-            'ttsStudioGenerations' => class_exists(\App\Models\Tts\TtsGenerationModel::class)
-                ? (new \App\Models\Tts\TtsGenerationModel())->where('status', 'completed')->orderBy('id', 'DESC')->findAll(30)
-                : [],
+            'ttsStudioVoices' => $this->loadTtsStudioVoices(),
+            'ttsStudioGenerations' => $this->loadTtsStudioGenerations(),
             'uiThemePresets' => (new \App\Services\UiThemeService())->getBuiltInPresets(),
             'uiThemeResolved' => (new \App\Services\UiThemeService())->resolveFromPreferences($this->data['SystemPreferences'] ?? []),
         ]));
@@ -1717,6 +1713,40 @@ class Settings extends BaseController
         );
 
         return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function loadTtsStudioVoices(): array
+    {
+        try {
+            if (! class_exists(\App\Models\Tts\TtsVoicePresetModel::class) || ! db_connect()->tableExists('tts_voice_presets')) {
+                return [];
+            }
+            $userId = (int) (session()->get('userID') ?? 0);
+            return (new \App\Models\Tts\TtsVoicePresetModel())->getAccessibleForUser($userId);
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function loadTtsStudioGenerations(): array
+    {
+        try {
+            if (! class_exists(\App\Models\Tts\TtsGenerationModel::class) || ! db_connect()->tableExists('tts_generations')) {
+                return [];
+            }
+            return (new \App\Models\Tts\TtsGenerationModel())
+                ->where('status', 'completed')
+                ->orderBy('id', 'DESC')
+                ->findAll(30);
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
 }
