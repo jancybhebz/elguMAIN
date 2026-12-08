@@ -860,6 +860,8 @@ $routes->group('admin/pbx', static function ($routes) {
     $routes->post('tts/preview-ssml', 'PbxAdminController::previewSsml', ['filter' => 'pbxPermission:pbx.tts.manage']);
     $routes->post('tts/(:num)/synthesize', 'PbxAdminController::synthesizeTtsPrompt/$1', ['filter' => 'pbxPermission:pbx.tts.manage']);
     $routes->post('tts/(:num)/deploy', 'PbxAdminController::deployTtsPrompt/$1', ['filter' => 'pbxPermission:pbx.tts.manage']);
+    $routes->post('tts/(:num)/import-studio', 'PbxAdminController::importStudioTts/$1', ['filter' => 'pbxPermission:pbx.tts.manage']);
+    $routes->post('tts/test-sftp', 'PbxAdminController::testSftp', ['filter' => 'pbxPermission:pbx.tts.manage,pbx.settings.manage']);
     $routes->get('tts/(:num)/audio', 'PbxAdminController::previewTtsAudio/$1', ['filter' => 'pbxPermission:pbx.tts.manage,pbx.broadcast.manage']);
 
     $routes->get('call-logs', 'PbxAdminController::callLogs', ['filter' => 'pbxPermission:pbx.calls.view_own,pbx.calls.view_office,pbx.calls.view_all']);

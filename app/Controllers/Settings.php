@@ -75,6 +75,12 @@ class Settings extends BaseController
             'pbxDepartmentMappings' => (new \App\Models\PbxDepartmentMappingModel())->orderBy('office_code', 'ASC')->findAll(),
             'pbxUserExtensions' => (new \App\Models\PbxUserExtensionModel())->listWithUsers(),
             'pbxTtsPrompts' => (new \App\Models\PbxTtsPromptModel())->orderBy('id', 'DESC')->findAll(),
+            'ttsStudioVoices' => class_exists(\App\Models\Tts\TtsVoicePresetModel::class)
+                ? (new \App\Models\Tts\TtsVoicePresetModel())->where('is_active', 1)->orderBy('display_name', 'ASC')->findAll()
+                : [],
+            'ttsStudioGenerations' => class_exists(\App\Models\Tts\TtsGenerationModel::class)
+                ? (new \App\Models\Tts\TtsGenerationModel())->where('status', 'completed')->orderBy('id', 'DESC')->findAll(30)
+                : [],
             'uiThemePresets' => (new \App\Services\UiThemeService())->getBuiltInPresets(),
             'uiThemeResolved' => (new \App\Services\UiThemeService())->resolveFromPreferences($this->data['SystemPreferences'] ?? []),
         ]));

@@ -167,8 +167,13 @@
                             <input type="text" class="form-control" id="pbxTtsLang" name="language_code" value="fil-PH">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label" for="pbxTtsVoice">Voice ID</label>
-                            <input type="text" class="form-control" id="pbxTtsVoice" name="voice_id" placeholder="fil-PH-Standard-A">
+                            <label class="form-label" for="pbxTtsVoice">Voice ID / Studio Preset</label>
+                            <input type="text" class="form-control" id="pbxTtsVoice" name="voice_id" list="pbxTtsStudioVoicesList" placeholder="af_heart / fil-PH-Standard-A">
+                            <datalist id="pbxTtsStudioVoicesList">
+                                <?php foreach (($ttsStudioVoices ?? []) as $sv) : ?>
+                                    <option value="<?= esc($sv['voice_code'], 'attr'); ?>"><?= esc(($sv['display_name'] ?? $sv['voice_code']) . ' [' . ($sv['engine_driver'] ?? 'studio') . ']'); ?></option>
+                                <?php endforeach; ?>
+                            </datalist>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label" for="pbxTtsRate">Rate</label>
@@ -185,6 +190,19 @@
                             </div>
                             <pre class="bg-light border rounded p-2 small mb-0" id="pbxSsmlPreview" style="max-height:140px;overflow:auto;">Click "Compile SSML Preview" to inspect Philippine telephony SSML tags.</pre>
                         </div>
+                        <?php if (! empty($ttsStudioGenerations)) : ?>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold" for="pbxTtsStudioGenId">Or Import Audio from Voice Synthesis Studio (optional)</label>
+                            <select class="form-select form-select-sm" id="pbxTtsStudioGenId" name="studio_generation_id">
+                                <option value="">— Synthesize from script above —</option>
+                                <?php foreach ($ttsStudioGenerations as $sg) : ?>
+                                    <option value="<?= (int) $sg['id']; ?>">
+                                        #<?= (int) $sg['id']; ?> &middot; <?= esc($sg['voice_code'] ?? ''); ?> &middot; <?= esc(mb_strimwidth((string) ($sg['input_text'] ?? ''), 0, 70, '...')); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <?php endif; ?>
                         <div class="col-12">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="pbxTtsSynthNow" name="synthesize_now" value="1" checked>

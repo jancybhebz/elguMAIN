@@ -270,7 +270,10 @@ class PbxAdminController extends BaseController
             $id = (int) $model->getInsertID();
         }
 
-        if (! empty($this->request->getPost('synthesize_now'))) {
+        if (! empty($this->request->getPost('studio_generation_id'))) {
+            $res = $tts->importFromStudioGeneration($id, (int) $this->request->getPost('studio_generation_id'));
+            session()->setFlashdata($res['ok'] ? 'notif_success' : 'notif_error', $res['message']);
+        } elseif (! empty($this->request->getPost('synthesize_now'))) {
             $res = $tts->synthesizePrompt($id);
             session()->setFlashdata($res['ok'] ? 'notif_success' : 'notif_error', $res['message']);
         } else {
@@ -299,6 +302,27 @@ class PbxAdminController extends BaseController
     {
         $res = (new PbxSoundDeployer())->deployPrompt($id);
         return $this->response->setJSON(['success' => $res['ok'], 'message' => $res['message'], 'pbx_sound_path' => $res['pbx_sound_path']]);
+    }
+
+    public function testSftp()
+    {
+        $res = (new PbxSoundDeployer())->testConnection();
+        return $this->response->setJSON([
+            'success'    => $res['ok'],
+            'latency_ms' => $res['latency_ms'],
+            'message'    => $res['message'],
+        ]);
+    }
+
+    public function importStudioTts(int $id)
+    {
+        $genId = (int) ($this->request->getPost('generation_id') ?? 0);
+        $res = (new TtsSynthesizerService())->importFromStudioGeneration($id, $genId);
+        return $this->response->setJSON([
+            'success'    => $res['ok'],
+            'cache_path' => $res['cache_path'],
+            'message'    => $res['message'],
+        ]);
     }
 
     public function previewTtsAudio(int $id)

@@ -20,6 +20,57 @@ class PbxSoundDeployer
     }
 
     /**
+     * Tests SFTP authentication and directory access against the configured FreePBX host.
+     *
+     * @return array{ok: bool, latency_ms: int, message: string}
+     */
+    public function testConnection(): array
+    {
+        $start      = microtime(true);
+        $host       = trim((string) $this->settings->getValue('tts_sftp_host', $this->config->sftpHost));
+        $port       = max(1, (int) $this->settings->getValue('tts_sftp_port', $this->config->sftpPort));
+        $user       = trim((string) $this->settings->getValue('tts_sftp_user', $this->config->sftpUser));
+        $privateKey = $this->normalizePrivateKey((string) $this->settings->getValue('tts_sftp_private_key', ''));
+        $remoteDir  = rtrim((string) $this->settings->getValue('tts_sftp_remote_path', $this->config->sftpRemotePath), '/');
+
+        if ($host === '' || $user === '' || $privateKey === '') {
+            return [
+                'ok'         => false,
+                'latency_ms' => (int) round((microtime(true) - $start) * 1000),
+                'message'    => 'Missing SFTP host, user, or private key in TTS & Voice Prompts settings.',
+            ];
+        }
+
+        $keyFile = $this->createSecureTempKeyFile($privateKey);
+        if ($keyFile === null) {
+            return [
+                'ok'         => false,
+                'latency_ms' => (int) round((microtime(true) - $start) * 1000),
+                'message'    => 'Unable to create temporary SFTP private key file.',
+            ];
+        }
+
+        try {
+            $errMsg = '';
+            if (function_exists('ssh2_connect') && function_exists('ssh2_sftp')) {
+                $ok = $this->probeViaPhpSsh2($host, $port, $user, $keyFile, $errMsg);
+            } else {
+                $ok = $this->runSftpBatch($host, $port, $user, $keyFile, "ls\n", $errMsg);
+            }
+
+            return [
+                'ok'         => $ok,
+                'latency_ms' => (int) round((microtime(true) - $start) * 1000),
+                'message'    => $ok
+                    ? "SFTP connected to {$user}@{$host}:{$port} (remote base: {$remoteDir})."
+                    : $errMsg,
+            ];
+        } finally {
+            @unlink($keyFile);
+        }
+    }
+
+    /**
      * Deploys a synthesized WAV file from writable/pbx_tts_cache/ to FreePBX via SFTP.
      *
      * @return array{ok: bool, pbx_sound_path: ?string, message: string}
@@ -45,7 +96,7 @@ class PbxSoundDeployer
         $host       = trim((string) $this->settings->getValue('tts_sftp_host', $this->config->sftpHost));
         $port       = max(1, (int) $this->settings->getValue('tts_sftp_port', $this->config->sftpPort));
         $user       = trim((string) $this->settings->getValue('tts_sftp_user', $this->config->sftpUser));
-        $privateKey = trim((string) $this->settings->getValue('tts_sftp_private_key', ''));
+        $privateKey = $this->normalizePrivateKey((string) $this->settings->getValue('tts_sftp_private_key', ''));
         $remoteDir  = rtrim((string) $this->settings->getValue('tts_sftp_remote_path', $this->config->sftpRemotePath), '/');
         $remoteFile = $remoteDir . '/' . $slug . '.wav';
         $pbxSoundPath = 'custom/lgu/' . $slug;
@@ -56,22 +107,19 @@ class PbxSoundDeployer
             return ['ok' => false, 'pbx_sound_path' => null, 'message' => $err];
         }
 
-        $keyFile = tempnam(sys_get_temp_dir(), 'pbx_sftp_key_');
-        if ($keyFile === false) {
+        $keyFile = $this->createSecureTempKeyFile($privateKey);
+        if ($keyFile === null) {
             return ['ok' => false, 'pbx_sound_path' => null, 'message' => 'Unable to create temporary SFTP key file.'];
         }
 
         try {
-            file_put_contents($keyFile, $privateKey . "\n");
-            @chmod($keyFile, 0600);
-
             $ok = false;
             $errMsg = '';
 
             if (function_exists('ssh2_connect') && function_exists('ssh2_sftp')) {
-                $ok = $this->uploadViaPhpSsh2($host, $port, $user, $keyFile, $localPath, $remoteFile, $errMsg);
+                $ok = $this->uploadViaPhpSsh2($host, $port, $user, $keyFile, $localPath, $remoteFile, $slug . '.wav', $errMsg);
             } else {
-                $ok = $this->uploadViaCliScp($host, $port, $user, $keyFile, $localPath, $remoteFile, $errMsg);
+                $ok = $this->uploadViaCliSftp($host, $port, $user, $keyFile, $localPath, $remoteDir, $slug . '.wav', $errMsg);
             }
 
             if ($ok) {
@@ -84,7 +132,7 @@ class PbxSoundDeployer
                 return [
                     'ok'             => true,
                     'pbx_sound_path' => $pbxSoundPath,
-                    'message'        => "Deployed {$slug}.wav to {$host}:{$remoteFile}.",
+                    'message'        => "Deployed {$slug}.wav to {$host} ({$pbxSoundPath}).",
                 ];
             }
 
@@ -99,6 +147,58 @@ class PbxSoundDeployer
         }
     }
 
+    private function normalizePrivateKey(string $rawKey): string
+    {
+        $normalized = str_replace(["\r\n", "\r"], "\n", trim($rawKey));
+        return $normalized !== '' ? ($normalized . "\n") : '';
+    }
+
+    private function createSecureTempKeyFile(string $privateKey): ?string
+    {
+        $keyFile = tempnam(sys_get_temp_dir(), 'pbx_sftp_key_');
+        if ($keyFile === false) {
+            return null;
+        }
+
+        file_put_contents($keyFile, $privateKey);
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            $user = trim((string) @shell_exec('whoami')) ?: get_current_user();
+            @exec(sprintf('icacls %s /inheritance:r /grant:r %s:R 2>&1', escapeshellarg($keyFile), escapeshellarg($user)));
+        } else {
+            @chmod($keyFile, 0600);
+        }
+
+        return $keyFile;
+    }
+
+    private function probeViaPhpSsh2(string $host, int $port, string $user, string $keyFile, string &$errMsg): bool
+    {
+        $pubFile = $keyFile . '.pub';
+        $conn = @ssh2_connect($host, $port);
+        if (! $conn) {
+            $errMsg = "SSH2 connect failed to {$host}:{$port}.";
+            return false;
+        }
+
+        $authed = file_exists($pubFile)
+            ? @ssh2_auth_pubkey_file($conn, $user, $pubFile, $keyFile)
+            : @ssh2_auth_pubkey_file($conn, $user, $keyFile, $keyFile);
+
+        if (! $authed) {
+            $errMsg = "SSH2 public-key authentication failed for {$user}@{$host}.";
+            return false;
+        }
+
+        $sftp = @ssh2_sftp($conn);
+        if (! $sftp) {
+            $errMsg = 'Failed initializing SFTP subsystem.';
+            return false;
+        }
+
+        return true;
+    }
+
     private function uploadViaPhpSsh2(
         string $host,
         int $port,
@@ -106,6 +206,7 @@ class PbxSoundDeployer
         string $keyFile,
         string $localPath,
         string $remoteFile,
+        string $chrootFileName,
         string &$errMsg
     ): bool {
         $pubFile = $keyFile . '.pub';
@@ -130,9 +231,13 @@ class PbxSoundDeployer
             return false;
         }
 
+        // Try full remote path first, then chroot root (/slug.wav)
         $stream = @fopen('ssh2.sftp://' . intval($sftp) . $remoteFile, 'w');
         if (! $stream) {
-            $errMsg = "Unable to open remote SFTP path {$remoteFile}.";
+            $stream = @fopen('ssh2.sftp://' . intval($sftp) . '/' . $chrootFileName, 'w');
+        }
+        if (! $stream) {
+            $errMsg = "Unable to open remote SFTP path {$remoteFile} (or chroot /{$chrootFileName}).";
             return false;
         }
 
@@ -148,29 +253,72 @@ class PbxSoundDeployer
         return true;
     }
 
-    private function uploadViaCliScp(
+    private function uploadViaCliSftp(
         string $host,
         int $port,
         string $user,
         string $keyFile,
         string $localPath,
-        string $remoteFile,
+        string $remoteDir,
+        string $remoteFileName,
         string &$errMsg
     ): bool {
-        $cmd = sprintf(
-            'scp -P %d -i %s -o StrictHostKeyChecking=no -o ConnectTimeout=4 -o BatchMode=yes %s %s@%s:%s 2>&1',
-            $port,
-            escapeshellarg($keyFile),
-            escapeshellarg($localPath),
-            escapeshellarg($user),
-            escapeshellarg($host),
-            escapeshellarg($remoteFile)
-        );
-        @exec($cmd, $output, $code);
-        if ($code === 0) {
+        $localEsc = str_replace('\\', '/', $localPath);
+
+        // Attempt 1: chroot root (`lgu-tts-deploy` chrooted to /var/lib/asterisk/sounds/en/custom/lgu/)
+        $chrootBatch = sprintf("put \"%s\" \"%s\"\nbye\n", $localEsc, $remoteFileName);
+        if ($this->runSftpBatch($host, $port, $user, $keyFile, $chrootBatch, $errMsg)) {
             return true;
         }
-        $errMsg = 'SCP/SFTP upload failed: ' . implode(' ', $output);
+
+        // Attempt 2: non-chrooted account with explicit remote directory
+        if ($remoteDir !== '' && $remoteDir !== '/') {
+            $fullBatch = sprintf("cd \"%s\"\nput \"%s\" \"%s\"\nbye\n", $remoteDir, $localEsc, $remoteFileName);
+            $err2 = '';
+            if ($this->runSftpBatch($host, $port, $user, $keyFile, $fullBatch, $err2)) {
+                return true;
+            }
+            $errMsg = $err2 ?: $errMsg;
+        }
+
         return false;
+    }
+
+    private function runSftpBatch(
+        string $host,
+        int $port,
+        string $user,
+        string $keyFile,
+        string $batchCommands,
+        string &$errMsg
+    ): bool {
+        $batchFile = tempnam(sys_get_temp_dir(), 'pbx_sftp_batch_');
+        if ($batchFile === false) {
+            $errMsg = 'Unable to create temporary SFTP batch file.';
+            return false;
+        }
+
+        file_put_contents($batchFile, $batchCommands);
+        $nullDev = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+
+        try {
+            $cmd = sprintf(
+                'sftp -b %s -P %d -i %s -o StrictHostKeyChecking=no -o UserKnownHostsFile=%s -o ConnectTimeout=4 -o BatchMode=yes -o IdentitiesOnly=yes %s@%s 2>&1',
+                escapeshellarg($batchFile),
+                $port,
+                escapeshellarg($keyFile),
+                escapeshellarg($nullDev),
+                escapeshellarg($user),
+                escapeshellarg($host)
+            );
+            @exec($cmd, $output, $code);
+            if ($code === 0) {
+                return true;
+            }
+            $errMsg = 'SFTP failed: ' . trim(implode(' | ', $output));
+            return false;
+        } finally {
+            @unlink($batchFile);
+        }
     }
 }

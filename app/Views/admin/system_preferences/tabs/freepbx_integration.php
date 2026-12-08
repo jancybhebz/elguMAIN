@@ -210,13 +210,17 @@ $hasSftpKey      = ! empty($s['tts_sftp_private_key']);
         <div class="tab-pane fade" id="pbx-sub-tts" role="tabpanel">
             <div class="card border mb-3">
                 <div class="card-body">
-                    <h3 class="h6 fw-bold mb-2">TTS Engine &amp; SFTP Deployment</h3>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h3 class="h6 fw-bold mb-0">TTS Engine &amp; SFTP Deployment</h3>
+                        <a href="<?= base_url('tts'); ?>" target="_blank" class="btn btn-outline-secondary btn-sm">Open Voice Synthesis Studio</a>
+                    </div>
                     <div class="row g-2">
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">TTS Engine</label>
                             <select class="form-select form-select-sm" name="tts_engine" form="pbxSettingsForm">
-                                <?php $eng = $s['tts_engine'] ?? 'local_piper'; ?>
-                                <option value="local_piper" <?= $eng === 'local_piper' ? 'selected' : ''; ?>>Local Piper</option>
+                                <?php $eng = $s['tts_engine'] ?? 'voice_studio'; ?>
+                                <option value="voice_studio" <?= $eng === 'voice_studio' ? 'selected' : ''; ?>>Voice Synthesis Studio (Kokoro / Piper)</option>
+                                <option value="local_piper" <?= $eng === 'local_piper' ? 'selected' : ''; ?>>Local Piper Endpoint</option>
                                 <option value="google_cloud" <?= $eng === 'google_cloud' ? 'selected' : ''; ?>>Google Cloud TTS</option>
                                 <option value="azure_speech" <?= $eng === 'azure_speech' ? 'selected' : ''; ?>>Azure Speech</option>
                                 <option value="elevenlabs" <?= $eng === 'elevenlabs' ? 'selected' : ''; ?>>ElevenLabs</option>
@@ -258,10 +262,15 @@ $hasSftpKey      = ! empty($s['tts_sftp_private_key']);
                             <label class="form-label small fw-semibold">Max Trunk Channels</label>
                             <input type="number" min="1" max="30" class="form-control form-control-sm" name="tts_max_trunk_channels" form="pbxSettingsForm" value="<?= esc((string) ($s['tts_max_trunk_channels'] ?? 5), 'attr'); ?>">
                         </div>
-                        <div class="col-md-3 d-flex align-items-end justify-content-end">
+                        <div class="col-md-3 d-flex align-items-end justify-content-end gap-2">
+                            <button type="button" class="btn btn-outline-info btn-sm" id="btnTestPbxSftp">
+                                <span class="spinner-border spinner-border-sm me-1 d-none" id="pbxSftpSpinner" role="status" aria-hidden="true"></span>
+                                Test SFTP
+                            </button>
                             <button type="submit" form="pbxSettingsForm" class="btn btn-primary btn-sm">Save All Settings</button>
                         </div>
                     </div>
+                    <div class="small text-muted mt-2" id="pbxSftpReadout"></div>
                 </div>
             </div>
 

@@ -828,6 +828,24 @@ $(function () {
         pbxPost('<?= base_url('admin/pbx/tts'); ?>/' + id + '/deploy', {})
             .then(res => { alert(res.message || 'Done'); location.reload(); });
     });
+
+    $('#btnTestPbxSftp').on('click', function () {
+        const btn = $(this);
+        $('#pbxSftpSpinner').removeClass('d-none');
+        btn.prop('disabled', true);
+        pbxPost('<?= base_url('admin/pbx/tts/test-sftp'); ?>', {})
+            .then(res => {
+                $('#pbxSftpReadout')
+                    .removeClass('text-muted text-success text-danger')
+                    .addClass(res.success ? 'text-success' : 'text-danger')
+                    .text((res.success ? 'SFTP OK' : 'SFTP Error') + ` (${res.latency_ms || 0}ms): ` + (res.message || ''));
+            })
+            .catch(() => $('#pbxSftpReadout').removeClass('text-muted text-success').addClass('text-danger').text('Test SFTP request failed.'))
+            .finally(() => {
+                $('#pbxSftpSpinner').addClass('d-none');
+                btn.prop('disabled', false);
+            });
+    });
     $('.view-office-details').on('click', function () {
         const id = $(this).data('id');
         const name = $(this).data('name');
