@@ -21,6 +21,7 @@ class Settings extends BaseController
         'social_welfare' => ['label' => 'Social Welfare Assistance', 'permissions' => 'sw_permissions', 'grants' => 'sw_role_permissions'],
         'legislative' => ['label' => 'Legislative Information System (SB)', 'permissions' => 'legis_permissions', 'grants' => 'legis_role_permissions'],
         'wordpress' => ['label' => 'WordPress Portal Integration', 'permissions' => 'wp_permissions', 'grants' => 'wp_role_permissions'],
+        'tts' => ['label' => 'Generative Voice TTS Studio', 'permissions' => 'tts_permissions', 'grants' => 'tts_role_permissions'],
     ];
 
     public function systemPreferences()

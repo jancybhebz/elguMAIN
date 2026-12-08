@@ -104,7 +104,33 @@ class TtsPermissionFilter implements FilterInterface
 
         $granted = [];
 
-        // 1. Check session-cached permissions if populated by host RBAC layer.
+        // 1. Check database-backed tts_role_permissions grants (managed via Settings > Role Permissions).
+        if ($roleIds !== []) {
+            try {
+                $db = Database::connect();
+                if ($db->tableExists('tts_role_permissions') && $db->tableExists('tts_permissions')) {
+                    $rows = $db->table('tts_role_permissions rp')
+                        ->select('p.permission_code')
+                        ->join('tts_permissions p', 'p.id = rp.permission_id')
+                        ->whereIn('rp.role_id', $roleIds)
+                        ->get()
+                        ->getResultArray();
+
+                    foreach ($rows as $row) {
+                        $code = (string) ($row['permission_code'] ?? '');
+                        if ($code !== '') {
+                            $granted[] = $code;
+                        }
+                    }
+
+                    return array_values(array_unique($granted));
+                }
+            } catch (\Throwable $e) {
+                log_message('warning', '[TTS_RBAC] DB permission lookup failed: ' . $e->getMessage());
+            }
+        }
+
+        // 2. Fallback: check session-cached permissions if populated by host RBAC layer.
         $sessionPerms = $session->get('permissions');
         if (is_array($sessionPerms)) {
             foreach ($sessionPerms as $perm) {

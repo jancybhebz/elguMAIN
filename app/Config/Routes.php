@@ -905,6 +905,7 @@ $routes->group('api/webhooks/wordpress', ['filter' => ['wp_webhook_throttle', 'w
 $routes->group('tts', ['filter' => 'isLoggedIn'], static function ($routes) {
     // UI Views
     $routes->get('/', 'TtsStudioController::index', ['filter' => 'tts_perm:tts.studio.access']);
+    $routes->get('studio', 'TtsStudioController::index', ['filter' => 'tts_perm:tts.studio.access']);
     $routes->get('pronunciations', 'TtsStudioController::pronunciations', ['filter' => 'tts_perm:tts.lexicon.personal,tts.lexicon.global']);
     $routes->get('settings', 'TtsStudioController::settings', ['filter' => 'tts_perm:tts.settings.manage']);
 
