@@ -830,5 +830,45 @@ $routes->group('budget', ['filter' => 'budgetAuth:dashboard,R'], static function
 
 require APPPATH . 'Config/Routes/Legislative.php';
 
+// FreePBX Webhook & Municipal Telephony / TTS / Broadcast Routes
+$routes->post('api/pbx/webhook', 'PbxRealtimeController::webhook', ['filter' => 'pbxWebhookAuth']);
+
+$routes->group('admin/pbx', static function ($routes) {
+    $routes->post('settings/save', 'PbxAdminController::saveSettings', ['filter' => 'pbxPermission:pbx.settings.manage']);
+    $routes->post('settings/test-connection', 'PbxAdminController::testConnection', ['filter' => 'pbxPermission:pbx.settings.view,pbx.settings.manage']);
+    $routes->post('settings/regenerate-webhook-secret', 'PbxAdminController::regenerateWebhookSecret', ['filter' => 'pbxPermission:pbx.settings.manage']);
+    $routes->post('settings/sync-directory', 'PbxAdminController::syncDirectory', ['filter' => 'pbxPermission:pbx.routing.manage,pbx.settings.manage']);
+    $routes->post('settings/sync-cdrs', 'PbxAdminController::triggerCdrSync', ['filter' => 'pbxPermission:pbx.settings.manage,pbx.calls.view_all']);
+
+    $routes->post('mappings/save', 'PbxAdminController::saveDepartmentMapping', ['filter' => 'pbxPermission:pbx.routing.manage,pbx.settings.manage']);
+    $routes->post('mappings/delete/(:num)', 'PbxAdminController::deleteDepartmentMapping/$1', ['filter' => 'pbxPermission:pbx.routing.manage,pbx.settings.manage']);
+
+    $routes->post('extensions/save', 'PbxAdminController::saveUserExtension', ['filter' => 'pbxPermission:pbx.routing.manage,pbx.settings.manage']);
+    $routes->post('extensions/delete/(:num)', 'PbxAdminController::deleteUserExtension/$1', ['filter' => 'pbxPermission:pbx.routing.manage,pbx.settings.manage']);
+
+    $routes->post('tts/save', 'PbxAdminController::saveTtsPrompt', ['filter' => 'pbxPermission:pbx.tts.manage']);
+    $routes->post('tts/preview-ssml', 'PbxAdminController::previewSsml', ['filter' => 'pbxPermission:pbx.tts.manage']);
+    $routes->post('tts/(:num)/synthesize', 'PbxAdminController::synthesizeTtsPrompt/$1', ['filter' => 'pbxPermission:pbx.tts.manage']);
+    $routes->post('tts/(:num)/deploy', 'PbxAdminController::deployTtsPrompt/$1', ['filter' => 'pbxPermission:pbx.tts.manage']);
+    $routes->get('tts/(:num)/audio', 'PbxAdminController::previewTtsAudio/$1', ['filter' => 'pbxPermission:pbx.tts.manage,pbx.broadcast.manage']);
+
+    $routes->get('call-logs', 'PbxAdminController::callLogs', ['filter' => 'pbxPermission:pbx.calls.view_own,pbx.calls.view_office,pbx.calls.view_all']);
+    $routes->get('call-logs/thread/(:segment)', 'PbxAdminController::callThread/$1', ['filter' => 'pbxPermission:pbx.calls.view_own,pbx.calls.view_office,pbx.calls.view_all']);
+    $routes->post('call-logs/(:num)/reveal', 'PbxAdminController::revealCallLog/$1', ['filter' => 'pbxPermission:pbx.pii.unmask']);
+    $routes->post('call-logs/(:num)/link', 'PbxAdminController::linkCallCase/$1', ['filter' => 'pbxPermission:pbx.calls.view_own,pbx.calls.view_office,pbx.calls.view_all']);
+    $routes->get('call-logs/(:num)/recording', 'PbxAdminController::streamRecording/$1', ['filter' => 'pbxPermission:pbx.recordings.play']);
+
+    $routes->get('broadcasts', 'PbxAdminController::broadcasts', ['filter' => 'pbxPermission:pbx.broadcast.manage']);
+    $routes->post('broadcasts/create', 'PbxAdminController::createBroadcast', ['filter' => 'pbxPermission:pbx.broadcast.manage']);
+    $routes->post('broadcasts/(:num)/(:alpha)', 'PbxAdminController::broadcastAction/$1/$2', ['filter' => 'pbxPermission:pbx.broadcast.manage']);
+    $routes->get('broadcasts/(:num)/export-pdf', 'PbxAdminController::exportBroadcastPdf/$1', ['filter' => 'pbxPermission:pbx.broadcast.manage']);
+    $routes->get('broadcasts/(:num)/export-excel', 'PbxAdminController::exportBroadcastExcel/$1', ['filter' => 'pbxPermission:pbx.broadcast.manage']);
+
+    // Real-time screenpop & click-to-call
+    $routes->get('screenpop-stream', 'PbxRealtimeController::screenpopStream');
+    $routes->get('screenpop-poll', 'PbxRealtimeController::screenpopPoll');
+    $routes->post('originate', 'PbxRealtimeController::originate', ['filter' => 'pbxPermission:pbx.calls.originate']);
+});
+
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

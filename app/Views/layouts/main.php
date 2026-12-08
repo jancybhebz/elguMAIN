@@ -239,6 +239,7 @@
 		});
 	</script>
 	<?= $this->renderSection('javascript'); ?>
+	<?= view_cell(\App\Cells\PbxAgentCell::class . '::renderFooter'); ?>
 </body>
 
 </html>

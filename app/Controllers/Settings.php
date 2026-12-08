@@ -69,6 +69,10 @@ class Settings extends BaseController
             'maintenanceDiagnostics' => (new \App\Services\SystemMaintenanceService())->getDiagnostics(),
             'maintenanceLogs' => (new \App\Services\SystemMaintenanceService())->readRecentLogs(100),
             'AllUsers' => (new \App\Services\Tdms\OperationsPlatformService())->listUsers(),
+            'pbxSettings' => (new \App\Models\PbxSettingModel())->getAllCached(),
+            'pbxDepartmentMappings' => (new \App\Models\PbxDepartmentMappingModel())->orderBy('office_code', 'ASC')->findAll(),
+            'pbxUserExtensions' => (new \App\Models\PbxUserExtensionModel())->listWithUsers(),
+            'pbxTtsPrompts' => (new \App\Models\PbxTtsPromptModel())->orderBy('id', 'DESC')->findAll(),
         ]));
     }
 

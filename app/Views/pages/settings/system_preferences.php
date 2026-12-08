@@ -14,6 +14,7 @@
     <li class="nav-item" role="presentation"><button class="nav-link" id="tdms-settings-tab" data-bs-toggle="tab" data-bs-target="#tdms-settings-panel" type="button" role="tab" aria-controls="tdms-settings-panel" aria-selected="false">Transactions &amp; Documents</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="sso-login-tab" data-bs-toggle="tab" data-bs-target="#sso-login-panel" type="button" role="tab" aria-controls="sso-login-panel" aria-selected="false">SSO Login</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="maintenance-tab" data-bs-toggle="tab" data-bs-target="#maintenance-panel" type="button" role="tab" aria-controls="maintenance-panel" aria-selected="false">Maintenance</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="freepbx-integration-tab" data-bs-toggle="tab" data-bs-target="#freepbx-integration-panel" type="button" role="tab" aria-controls="freepbx-integration-panel" aria-selected="false">FreePBX Telephony</button></li>
 </ul>
 
 <div class="tab-content management-content">
@@ -478,7 +479,11 @@
             </div>
         </div>
     </section>
+    <section class="tab-pane fade" id="freepbx-integration-panel" role="tabpanel" aria-labelledby="freepbx-integration-tab" tabindex="0">
+        <?= $this->include('admin/system_preferences/tabs/freepbx_integration'); ?>
+    </section>
 </div>
+<?= $this->include('admin/system_preferences/tabs/freepbx_modals'); ?>
 
 <div class="modal fade" id="officeModal" tabindex="-1" aria-labelledby="officeModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
@@ -638,6 +643,146 @@ $(function () {
     if (window.location.hash === '#tdms-settings') bootstrap.Tab.getOrCreateInstance(document.querySelector('#tdms-settings-tab')).show();
     if (window.location.hash === '#sso-login') bootstrap.Tab.getOrCreateInstance(document.querySelector('#sso-login-tab')).show();
     if (window.location.hash === '#maintenance') bootstrap.Tab.getOrCreateInstance(document.querySelector('#maintenance-tab')).show();
+    if (window.location.hash === '#freepbx-integration') {
+        const fpbxTab = document.querySelector('#freepbx-integration-tab');
+        if (fpbxTab) (bootstrap.Tab.getInstance(fpbxTab) || new bootstrap.Tab(fpbxTab)).show();
+    }
+
+    const pbxCsrfName = <?= json_encode(csrf_token()); ?>;
+    const pbxCsrfHash = <?= json_encode(csrf_hash()); ?>;
+
+    function pbxPost(url, dataObj) {
+        const body = new URLSearchParams();
+        body.append(pbxCsrfName, pbxCsrfHash);
+        Object.keys(dataObj || {}).forEach(k => body.append(k, dataObj[k]));
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        }).then(r => r.json());
+    }
+
+    $('#btnPbxTestConnection').on('click', function () {
+        const btn = $(this);
+        $('#pbxTestSpinner').removeClass('d-none');
+        btn.prop('disabled', true);
+        pbxPost('<?= base_url('admin/pbx/settings/test-connection'); ?>', {})
+            .then(res => {
+                const msg = `OAuth2: ${res.oauth.ok ? 'OK' : 'FAIL'} (${res.oauth.latency_ms}ms) | `
+                    + `GraphQL: ${res.graphql.ok ? 'OK' : 'FAIL'} (${res.graphql.latency_ms}ms) | `
+                    + `AMI 5038: ${res.ami.ok ? 'OK' : 'FAIL'} (${res.ami.latency_ms}ms)`;
+                $('#pbxTestReadout').text(msg);
+                $('#pbxStatusBadge')
+                    .removeClass('bg-success bg-secondary bg-danger')
+                    .addClass(res.success ? 'bg-success' : 'bg-danger')
+                    .text(res.success ? 'Connected' : 'Auth / Socket Error');
+            })
+            .catch(() => $('#pbxTestReadout').text('Test Connection request failed.'))
+            .finally(() => {
+                $('#pbxTestSpinner').addClass('d-none');
+                btn.prop('disabled', false);
+            });
+    });
+
+    $('#btnRegenWebhookSecret').on('click', function () {
+        if (!confirm('Regenerate webhook HMAC secret? Update FreePBX with the new secret.')) return;
+        pbxPost('<?= base_url('admin/pbx/settings/regenerate-webhook-secret'); ?>', {})
+            .then(res => {
+                if (res.secret) $('#pbxWebhookSecretInput').val(res.secret);
+                alert(res.message || 'Secret regenerated.');
+            });
+    });
+
+    $('#btnCopyWebhookUrl').on('click', function () {
+        const el = document.getElementById('pbxWebhookUrl');
+        if (el) {
+            navigator.clipboard?.writeText(el.value);
+            alert('Webhook URL copied.');
+        }
+    });
+
+    $('#btnPbxSyncDirectory').on('click', function () {
+        pbxPost('<?= base_url('admin/pbx/settings/sync-directory'); ?>', {})
+            .then(res => {
+                const extCount = (res.extensions || []).length;
+                const rgCount = (res.ring_groups || []).length;
+                const qCount = (res.queues || []).length;
+                $('#pbxDirectorySummary').text(`Synced FreePBX Directory: ${extCount} extensions, ${rgCount} ring groups, ${qCount} queues.`);
+            });
+    });
+
+    $('#btnTriggerCdrSync').on('click', function () {
+        pbxPost('<?= base_url('admin/pbx/settings/sync-cdrs'); ?>', {})
+            .then(res => alert(res.message || 'CDR Sync completed.'));
+    });
+
+    $(document).on('click', '.btn-edit-pbx-mapping', function () {
+        const raw = this.getAttribute('data-mapping');
+        const m = raw ? JSON.parse(raw) : {};
+        $('#pbxMapId').val(m.id || '');
+        $('#pbxMapOfficeCode').val(m.office_code || '');
+        $('#pbxMapOfficeName').val(m.office_name || '');
+        $('#pbxMapDestType').val(m.destination_type || 'extension');
+        $('#pbxMapDestNum').val(m.pbx_destination_number || '');
+        $('#pbxMapDid').val(m.inbound_did || '');
+        $('#pbxMapFailover').val(m.failover_number || '');
+        $('#pbxMapAutoTicket').prop('checked', Number(m.auto_create_ticket) === 1);
+        $('#pbxMapActive').prop('checked', Number(m.is_active) === 1);
+        const modalEl = document.getElementById('pbxMappingModal');
+        (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl)).show();
+    });
+
+    $(document).on('click', '.btn-edit-pbx-ext', function () {
+        const raw = this.getAttribute('data-ext');
+        const e = raw ? JSON.parse(raw) : {};
+        $('#pbxExtUserId').val(e.user_id || '');
+        $('#pbxExtNumber').val(e.pbx_extension || '');
+        $('#pbxExtOffice').val(e.office_code || '');
+        $('#pbxExtCidLabel').val(e.caller_id_label || '');
+        $('#pbxExtScreenpop').prop('checked', Number(e.enable_screenpop) === 1);
+        $('#pbxExtClickCall').prop('checked', Number(e.enable_click_to_call) === 1);
+        $('#pbxExtPrimary').prop('checked', Number(e.is_primary_desk) === 1);
+        const modalEl = document.getElementById('pbxExtensionModal');
+        (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl)).show();
+    });
+
+    $(document).on('click', '.btn-edit-pbx-tts', function () {
+        const raw = this.getAttribute('data-tts');
+        const t = raw ? JSON.parse(raw) : {};
+        $('#pbxTtsId').val(t.id || '');
+        $('#pbxTtsTitle').val(t.title || '');
+        $('#pbxTtsSlug').val(t.prompt_slug || '');
+        $('#pbxTtsOffice').val(t.office_code || '');
+        $('#pbxTtsCat').val(t.prompt_category || 'outbound_notice');
+        $('#pbxTtsLang').val(t.language_code || 'fil-PH');
+        $('#pbxTtsVoice').val(t.voice_id || '');
+        $('#pbxTtsRate').val(t.speaking_rate || '0.95');
+        $('#pbxTtsScript').val(t.raw_script || '');
+        $('#pbxSsmlPreview').text(t.compiled_ssml || '');
+        const modalEl = document.getElementById('pbxTtsModal');
+        (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl)).show();
+    });
+
+    $('#btnPreviewSsml').on('click', function () {
+        pbxPost('<?= base_url('admin/pbx/tts/preview-ssml'); ?>', {
+            raw_script: $('#pbxTtsScript').val(),
+            speaking_rate: $('#pbxTtsRate').val()
+        }).then(res => {
+            if (res.ssml) $('#pbxSsmlPreview').text(res.ssml);
+        });
+    });
+
+    $(document).on('click', '.btn-synth-tts', function () {
+        const id = $(this).data('id');
+        pbxPost('<?= base_url('admin/pbx/tts'); ?>/' + id + '/synthesize', {})
+            .then(res => { alert(res.message || 'Done'); location.reload(); });
+    });
+
+    $(document).on('click', '.btn-deploy-tts', function () {
+        const id = $(this).data('id');
+        pbxPost('<?= base_url('admin/pbx/tts'); ?>/' + id + '/deploy', {})
+            .then(res => { alert(res.message || 'Done'); location.reload(); });
+    });
     $('.view-office-details').on('click', function () {
         const id = $(this).data('id');
         const name = $(this).data('name');
