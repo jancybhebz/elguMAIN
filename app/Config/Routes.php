@@ -834,6 +834,8 @@ require APPPATH . 'Config/Routes/Legislative.php';
 $routes->post('api/pbx/webhook', 'PbxRealtimeController::webhook', ['filter' => 'pbxWebhookAuth']);
 
 $routes->group('admin/pbx', static function ($routes) {
+    $routes->get('/', static fn () => redirect()->to(base_url('system-preferences') . '#freepbx-integration'));
+    $routes->get('settings/save', static fn () => redirect()->to(base_url('system-preferences') . '#freepbx-integration'));
     $routes->post('settings/save', 'PbxAdminController::saveSettings', ['filter' => 'pbxPermission:pbx.settings.manage']);
     $routes->post('settings/test-connection', 'PbxAdminController::testConnection', ['filter' => 'pbxPermission:pbx.settings.view,pbx.settings.manage']);
     $routes->post('settings/regenerate-webhook-secret', 'PbxAdminController::regenerateWebhookSecret', ['filter' => 'pbxPermission:pbx.settings.manage']);
