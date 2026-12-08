@@ -302,14 +302,18 @@ GQL;
                 'http_errors'     => false,
             ]);
 
+            $formParams = [
+                'grant_type'    => 'client_credentials',
+                'client_id'     => $clientId,
+                'client_secret' => $clientSecret,
+            ];
+            if ($scopes !== '') {
+                $formParams['scope'] = $scopes;
+            }
+
             $response = $client->post($tokenUrl, [
-                'form_params' => [
-                    'grant_type'    => 'client_credentials',
-                    'client_id'     => $clientId,
-                    'client_secret' => $clientSecret,
-                    'scope'         => $scopes,
-                ],
-                'headers' => [
+                'form_params' => $formParams,
+                'headers'     => [
                     'Accept' => 'application/json',
                 ],
             ]);
