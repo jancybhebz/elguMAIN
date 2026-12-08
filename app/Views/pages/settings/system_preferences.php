@@ -649,17 +649,37 @@ $(function () {
     }
 
     const pbxCsrfName = <?= json_encode(csrf_token()); ?>;
-    const pbxCsrfHash = <?= json_encode(csrf_hash()); ?>;
+    const pbxCsrfCookie = <?= json_encode(config(\Config\Security::class)->cookieName); ?>;
+    let pbxCsrfHash = <?= json_encode(csrf_hash()); ?>;
+
+    function getLiveCsrfToken() {
+        const prefix = pbxCsrfCookie + '=';
+        const hit = document.cookie.split('; ').find(row => row.startsWith(prefix));
+        if (hit) {
+            pbxCsrfHash = decodeURIComponent(hit.slice(prefix.length));
+        }
+        return pbxCsrfHash;
+    }
+
+    function syncCsrfInputs() {
+        const fresh = getLiveCsrfToken();
+        document.querySelectorAll('input[name="' + pbxCsrfName + '"]').forEach(el => {
+            el.value = fresh;
+        });
+    }
 
     function pbxPost(url, dataObj) {
         const body = new URLSearchParams();
-        body.append(pbxCsrfName, pbxCsrfHash);
+        body.append(pbxCsrfName, getLiveCsrfToken());
         Object.keys(dataObj || {}).forEach(k => body.append(k, dataObj[k]));
         return fetch(url, {
             method: 'POST',
             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
             body: body.toString()
-        }).then(r => r.json());
+        }).then(r => {
+            syncCsrfInputs();
+            return r.json();
+        });
     }
 
     $('#btnPbxTestConnection').on('click', function () {

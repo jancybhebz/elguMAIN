@@ -43,7 +43,15 @@
     const canOriginate = <?= $canOriginate ? 'true' : 'false'; ?>;
     const transport = <?= json_encode($transport); ?>;
     const csrfName = <?= json_encode(csrf_token()); ?>;
-    const csrfHash = <?= json_encode(csrf_hash()); ?>;
+    const csrfCookie = <?= json_encode(config(\Config\Security::class)->cookieName); ?>;
+    let csrfHash = <?= json_encode(csrf_hash()); ?>;
+
+    function getLiveCsrf() {
+        const prefix = csrfCookie + '=';
+        const hit = document.cookie.split('; ').find(row => row.startsWith(prefix));
+        if (hit) csrfHash = decodeURIComponent(hit.slice(prefix.length));
+        return csrfHash;
+    }
 
     function showScreenpop(call) {
         if (!call || !call.uniqueid) return;
@@ -85,7 +93,7 @@
             const target = btn.getAttribute('data-pbx-dial');
             if (!target) return;
             const body = new URLSearchParams();
-            body.append(csrfName, csrfHash);
+            body.append(csrfName, getLiveCsrf());
             body.append('target_number', target);
             if (btn.getAttribute('data-pbx-ref-type')) body.append('ref_type', btn.getAttribute('data-pbx-ref-type'));
             if (btn.getAttribute('data-pbx-ref-id')) body.append('ref_id', btn.getAttribute('data-pbx-ref-id'));
@@ -96,7 +104,11 @@
                 headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: body.toString()
             })
-            .then(r => r.json())
+            .then(r => {
+                const fresh = getLiveCsrf();
+                document.querySelectorAll('input[name="' + csrfName + '"]').forEach(el => { el.value = fresh; });
+                return r.json();
+            })
             .then(res => {
                 alert(res.message || (res.success ? 'Dialing extension...' : 'Failed to originate call.'));
             })

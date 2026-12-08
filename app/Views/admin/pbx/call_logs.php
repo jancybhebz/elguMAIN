@@ -203,20 +203,32 @@
 <script <?= csp_script_nonce() ?>>
 $(function () {
     const csrfName = <?= json_encode(csrf_token()); ?>;
-    const csrfHash = <?= json_encode(csrf_hash()); ?>;
+    const csrfCookie = <?= json_encode(config(\Config\Security::class)->cookieName); ?>;
+    let csrfHash = <?= json_encode(csrf_hash()); ?>;
+
+    function getLiveCsrf() {
+        const prefix = csrfCookie + '=';
+        const hit = document.cookie.split('; ').find(row => row.startsWith(prefix));
+        if (hit) csrfHash = decodeURIComponent(hit.slice(prefix.length));
+        return csrfHash;
+    }
 
     $(document).on('click', '.btn-reveal-pii', function () {
         const btn = $(this);
         const id = btn.data('id');
         const body = new URLSearchParams();
-        body.append(csrfName, csrfHash);
+        body.append(csrfName, getLiveCsrf());
 
         fetch('<?= base_url('admin/pbx/call-logs'); ?>/' + id + '/reveal', {
             method: 'POST',
             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
             body: body.toString()
         })
-        .then(r => r.json())
+        .then(r => {
+            const fresh = getLiveCsrf();
+            document.querySelectorAll('input[name="' + csrfName + '"]').forEach(el => { el.value = fresh; });
+            return r.json();
+        })
         .then(res => {
             if (res.success) {
                 const row = btn.closest('tr');
