@@ -6,6 +6,7 @@ use App\Models\CimsRegistryModel;
 use App\Services\Fleet\FleetService;
 use App\Services\Ims\ImsService;
 use App\Services\Waterworks\WaterworksService;
+use Config\Database;
 use Config\Services;
 use Throwable;
 
@@ -105,7 +106,7 @@ class DashboardService
     }
 
     /**
-     * Build Menu Management–authorized module groups with generated icons, tones, and descriptions.
+     * Build Menu Management–authorized module groups with generated icons, tones, deployment status, and descriptions.
      *
      * @return list<array{
      *   category_id: int,
@@ -118,6 +119,7 @@ class DashboardService
      *     icon: string,
      *     tone: string,
      *     description: string,
+     *     status: array{code: string, label: string, tone: string, detail: string},
      *     submenus: list<array{title: string, url: string}>
      *   }>
      * }>
@@ -126,7 +128,9 @@ class DashboardService
         array $menuCategories,
         array|int $role,
         ?callable $menuFetcher = null,
-        ?callable $submenuFetcher = null
+        ?callable $submenuFetcher = null,
+        ?callable $tableExists = null,
+        ?callable $routeChecker = null
     ): array {
         $roleIds = $this->normalizeRoleIds($role);
         if ($roleIds === []) {
@@ -188,14 +192,17 @@ class DashboardService
                 }
 
                 $meta = self::resolveModuleMetadata($slug, $title, (string) ($menu['icon'] ?? ''), $categoryName);
+                $resolvedSlug = $slug !== '' ? $slug : strtolower(preg_replace('/[^a-z0-9]+/i', '-', $title) ?? 'module');
+                $status = $this->resolveModuleDeploymentStatus($resolvedSlug, $targetUrl, $tableExists, $routeChecker);
                 $cards[] = [
                     'id'          => $menuId,
                     'title'       => $title,
                     'url'         => $targetUrl,
-                    'slug'        => $slug !== '' ? $slug : strtolower(preg_replace('/[^a-z0-9]+/i', '-', $title) ?? 'module'),
+                    'slug'        => $resolvedSlug,
                     'icon'        => $meta['icon'],
                     'tone'        => $meta['tone'],
                     'description' => $meta['description'],
+                    'status'      => $status,
                     'submenus'    => $submenus,
                 ];
             }
@@ -210,6 +217,159 @@ class DashboardService
         }
 
         return $groups;
+    }
+
+    /**
+     * Resolve actual module deployment status (Operational, Partial, In-Development, Not Deployed)
+     * by probing registered application routes and required database tables.
+     *
+     * @return array{code: string, label: string, tone: string, detail: string}
+     */
+    public function resolveModuleDeploymentStatus(
+        string $slug,
+        string $targetUrl,
+        ?callable $tableExists = null,
+        ?callable $routeChecker = null
+    ): array {
+        $tableMap = [
+            'executive-dashboard'   => ['users', 'offices'],
+            'transaction-documents' => ['tdms_transactions', 'tdms_documents', 'tdms_workflow_steps'],
+            'cims'                  => ['cims_citizens', 'cims_households', 'cims_barangays'],
+            'treasury'              => ['treasury_settings', 'treasury_collections', 'treasury_assessments'],
+            'business-permits'      => ['business_establishments', 'business_records', 'business_templates'],
+            'waterworks'            => ['waterworks_customers', 'waterworks_transactions', 'waterworks_billing_batches'],
+            'public-market'         => ['market_sections', 'market_stalls', 'market_tenants'],
+            'hr-system'             => ['hr_system_permissions', 'hr_system_role_permissions', 'hr_system_import_tables'],
+            'fleet'                 => ['fleet_numbering_series', 'fleet_print_templates', 'fleet_audit_logs'],
+            'ims'                   => ['ims_equipment', 'ims_service_requests', 'ims_supplies'],
+            'miso'                  => ['ims_equipment', 'ims_service_requests'],
+            'social-welfare'        => ['sw_beneficiaries', 'sw_assistance_requests', 'sw_cases'],
+            'legislative'           => ['leg_committees', 'leg_measures', 'leg_sessions'],
+            'sb-legislative'        => ['leg_committees', 'leg_measures', 'leg_sessions'],
+            'budget'                => ['budget_fiscal_years', 'budget_line_items', 'budget_obligations'],
+            'procurement'           => ['ppmps', 'ppmp_items', 'purchase_requests'],
+            'menu-management'       => ['user_menu_category', 'user_menu', 'user_submenu'],
+            'users'                 => ['users', 'user_role', 'user_access'],
+            'roles'                 => ['user_role', 'user_access'],
+            'settings'              => ['system_preferences'],
+            'system-preferences'    => ['system_preferences'],
+            'template-designer'     => ['document_templates'],
+            'messages'              => ['users'],
+            'notifications'         => ['users'],
+        ];
+
+        $normalizedSlug = strtolower(trim($slug));
+        $normalizedUrl = strtolower(trim($targetUrl, '/'));
+
+        $routeExists = $routeChecker !== null
+            ? (bool) $routeChecker($normalizedSlug, $normalizedUrl)
+            : $this->isRouteRegistered($normalizedUrl, $normalizedSlug);
+
+        $expectedTables = $tableMap[$normalizedSlug] ?? null;
+        $totalTables = is_array($expectedTables) ? count($expectedTables) : 0;
+        $presentTables = 0;
+        $dbChecked = false;
+
+        if ($totalTables > 0) {
+            if ($tableExists !== null) {
+                $dbChecked = true;
+                foreach ($expectedTables as $table) {
+                    if ($tableExists($table)) {
+                        $presentTables++;
+                    }
+                }
+            } else {
+                try {
+                    $db = Database::connect();
+                    $dbChecked = true;
+                    foreach ($expectedTables as $table) {
+                        if ($db->tableExists($table)) {
+                            $presentTables++;
+                        }
+                    }
+                } catch (Throwable) {
+                    $dbChecked = false;
+                }
+            }
+        }
+
+        if (! $routeExists && $presentTables === 0) {
+            return [
+                'code'   => 'not_deployed',
+                'label'  => 'Not Deployed',
+                'tone'   => 'secondary',
+                'detail' => 'No active route or schema tables detected.',
+            ];
+        }
+
+        if (! $routeExists && $presentTables > 0) {
+            return [
+                'code'   => 'in_development',
+                'label'  => 'In-Development',
+                'tone'   => 'info',
+                'detail' => 'Schema tables present without an active route.',
+            ];
+        }
+
+        if ($totalTables === 0 || ! $dbChecked) {
+            return [
+                'code'   => 'operational',
+                'label'  => 'Operational',
+                'tone'   => 'success',
+                'detail' => 'Route registered and active.',
+            ];
+        }
+
+        if ($presentTables === $totalTables) {
+            return [
+                'code'   => 'operational',
+                'label'  => 'Operational',
+                'tone'   => 'success',
+                'detail' => "{$presentTables}/{$totalTables} core tables active.",
+            ];
+        }
+
+        if ($presentTables > 0) {
+            return [
+                'code'   => 'partial',
+                'label'  => 'Partial',
+                'tone'   => 'warning',
+                'detail' => "{$presentTables}/{$totalTables} core tables deployed.",
+            ];
+        }
+
+        return [
+            'code'   => 'in_development',
+            'label'  => 'In-Development',
+            'tone'   => 'info',
+            'detail' => 'Route registered; database tables not yet migrated.',
+        ];
+    }
+
+    private function isRouteRegistered(string $targetUrl, string $slug): bool
+    {
+        try {
+            $routes = Services::routes(true);
+            $defined = $routes->getRoutes('get');
+            $candidates = array_filter(array_unique([$targetUrl, $slug]));
+
+            foreach ($defined as $pattern => $handler) {
+                $cleanPattern = strtolower(trim((string) $pattern, '/'));
+                foreach ($candidates as $candidate) {
+                    if (
+                        $cleanPattern === $candidate
+                        || str_starts_with($cleanPattern, $candidate . '/')
+                        || str_starts_with($candidate, rtrim(preg_replace('/\([^)]*\)/', '', $cleanPattern) ?? '', '/'))
+                    ) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable) {
+            return false;
+        }
+
+        return false;
     }
 
     /**

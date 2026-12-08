@@ -906,8 +906,11 @@ $routes->group('tts', ['filter' => 'isLoggedIn'], static function ($routes) {
     // UI Views
     $routes->get('/', 'TtsStudioController::index', ['filter' => 'tts_perm:tts.studio.access']);
     $routes->get('studio', 'TtsStudioController::index', ['filter' => 'tts_perm:tts.studio.access']);
+    $routes->get('voice-studio', 'TtsStudioController::index', ['filter' => 'tts_perm:tts.studio.access']);
     $routes->get('pronunciations', 'TtsStudioController::pronunciations', ['filter' => 'tts_perm:tts.lexicon.personal,tts.lexicon.global']);
+    $routes->get('tts-lexicon', 'TtsStudioController::pronunciations', ['filter' => 'tts_perm:tts.lexicon.personal,tts.lexicon.global']);
     $routes->get('settings', 'TtsStudioController::settings', ['filter' => 'tts_perm:tts.settings.manage']);
+    $routes->get('tts-settings', 'TtsStudioController::settings', ['filter' => 'tts_perm:tts.settings.manage']);
 
     // JSON APIs
     $routes->post('api/synthesize', 'TtsApiController::synthesize', ['filter' => 'tts_perm:tts.synthesize.sync,tts.synthesize.queue']);

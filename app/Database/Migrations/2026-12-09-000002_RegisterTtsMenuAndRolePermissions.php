@@ -151,15 +151,17 @@ class RegisterTtsMenuAndRolePermissions extends Migration
             $submenuIds = [];
             if ($this->db->tableExists('user_submenu')) {
                 $submenus = [
-                    ['title' => 'Synthesis Studio',        'url' => 'studio'],
-                    ['title' => 'Pronunciation Lexicon',   'url' => 'pronunciations'],
-                    ['title' => 'Engine & Quota Settings', 'url' => 'settings'],
+                    ['title' => 'Synthesis Studio',          'url' => 'voice-studio'],
+                    ['title' => 'Pronunciation Lexicon',     'url' => 'tts-lexicon'],
+                    ['title' => 'TTS Engine & Quota Settings', 'url' => 'tts-settings'],
                 ];
 
                 foreach ($submenus as $sub) {
                     $existingSub = $this->db->table('user_submenu')
-                        ->where('menu', $menuId)
+                        ->groupStart()
                         ->where('url', $sub['url'])
+                        ->orWhere('title', $sub['title'])
+                        ->groupEnd()
                         ->get()
                         ->getRowArray();
 

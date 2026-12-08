@@ -131,5 +131,47 @@ final class DashboardServiceTest extends CIUnitTestCase
         $this->assertSame('custom-portal/page', $custom['url']);
         $this->assertSame('settings', $custom['icon']);
         $this->assertStringContainsString('Custom Portal', $custom['description']);
+        $this->assertArrayHasKey('status', $custom);
+    }
+
+    public function testResolveModuleDeploymentStatusCoversAllFourStates(): void
+    {
+        $service = new DashboardService();
+
+        $operational = $service->resolveModuleDeploymentStatus(
+            'treasury',
+            'treasury',
+            static fn (string $table): bool => true,
+            static fn (string $slug, string $url): bool => true
+        );
+        $this->assertSame('operational', $operational['code']);
+        $this->assertSame('Operational', $operational['label']);
+
+        $partial = $service->resolveModuleDeploymentStatus(
+            'treasury',
+            'treasury',
+            static fn (string $table): bool => $table === 'treasury_settings',
+            static fn (string $slug, string $url): bool => true
+        );
+        $this->assertSame('partial', $partial['code']);
+        $this->assertSame('Partial', $partial['label']);
+
+        $inDev = $service->resolveModuleDeploymentStatus(
+            'treasury',
+            'treasury',
+            static fn (string $table): bool => false,
+            static fn (string $slug, string $url): bool => true
+        );
+        $this->assertSame('in_development', $inDev['code']);
+        $this->assertSame('In-Development', $inDev['label']);
+
+        $notDeployed = $service->resolveModuleDeploymentStatus(
+            'treasury',
+            'treasury',
+            static fn (string $table): bool => false,
+            static fn (string $slug, string $url): bool => false
+        );
+        $this->assertSame('not_deployed', $notDeployed['code']);
+        $this->assertSame('Not Deployed', $notDeployed['label']);
     }
 }
