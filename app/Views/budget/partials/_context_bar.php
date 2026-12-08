@@ -63,6 +63,16 @@ $stage = $activeFy['current_stage'] ?? 'Preparation';
                         <i data-feather="bar-chart-2" class="feather-sm"></i><span>View SAAODB</span>
                     </a>
                 <?php endif; ?>
+                <?php
+                $guideAnchor = match ($subsegment ?? '') {
+                    'preparation', 'authorization', 'review', 'execution', 'cafoa', 'settings' => '#sec-manual',
+                    'accountability', 'lbp-forms' => '#sec-features',
+                    default => '#sec-overview',
+                };
+                ?>
+                <a href="<?= base_url('budget/info') . $guideAnchor; ?>" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0" title="Budget Management General Information &amp; User Guide">
+                    <i data-feather="help-circle" class="feather-sm"></i><span>Guide</span>
+                </a>
             </form>
         </div>
     </div>

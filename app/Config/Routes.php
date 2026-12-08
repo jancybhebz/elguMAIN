@@ -772,6 +772,8 @@ $routes->get('budget', 'Budget\BudgetDashboardController::index', ['filter' => '
 $routes->group('budget', ['filter' => 'budgetAuth:dashboard,R'], static function ($routes) {
     $routes->get('overview', 'Budget\BudgetDashboardController::index');
     $routes->get('dashboard', 'Budget\BudgetDashboardController::index');
+    $routes->get('info', 'Budget\BudgetInfoController::index');
+    $routes->get('info/pdf', 'Budget\BudgetInfoController::exportPdf');
 
     // Phase 1: Preparation
     $routes->get('preparation', 'Budget\BudgetPreparationController::index', ['filter' => 'budgetAuth:lbp2,R']);

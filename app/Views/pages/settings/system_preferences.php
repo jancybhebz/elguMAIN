@@ -650,6 +650,7 @@ $(function () {
 
     const pbxCsrfName = <?= json_encode(csrf_token()); ?>;
     const pbxCsrfCookie = <?= json_encode(config(\Config\Security::class)->cookieName); ?>;
+    const pbxCsrfHeader = <?= json_encode(csrf_header()); ?>;
     let pbxCsrfHash = <?= json_encode(csrf_hash()); ?>;
 
     function getLiveCsrfToken() {
@@ -661,7 +662,10 @@ $(function () {
         return pbxCsrfHash;
     }
 
-    function syncCsrfInputs() {
+    function syncCsrfInputs(freshToken) {
+        if (freshToken) {
+            pbxCsrfHash = freshToken;
+        }
         const fresh = getLiveCsrfToken();
         document.querySelectorAll('input[name="' + pbxCsrfName + '"]').forEach(el => {
             el.value = fresh;
@@ -677,8 +681,13 @@ $(function () {
             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
             body: body.toString()
         }).then(r => {
-            syncCsrfInputs();
-            return r.json();
+            syncCsrfInputs(r.headers.get(pbxCsrfHeader));
+            return r.json().then(data => {
+                if (data && data.csrf_hash) {
+                    syncCsrfInputs(data.csrf_hash);
+                }
+                return data;
+            });
         });
     }
 
@@ -688,9 +697,15 @@ $(function () {
         btn.prop('disabled', true);
         pbxPost('<?= base_url('admin/pbx/settings/test-connection'); ?>', {})
             .then(res => {
+                const details = [
+                    !res.oauth.ok && res.oauth.message ? `OAuth2: ${res.oauth.message}` : null,
+                    !res.graphql.ok && res.graphql.message ? `GraphQL: ${res.graphql.message}` : null,
+                    !res.ami.ok && res.ami.message ? `AMI: ${res.ami.message}` : null,
+                ].filter(Boolean);
                 const msg = `OAuth2: ${res.oauth.ok ? 'OK' : 'FAIL'} (${res.oauth.latency_ms}ms) | `
                     + `GraphQL: ${res.graphql.ok ? 'OK' : 'FAIL'} (${res.graphql.latency_ms}ms) | `
-                    + `AMI 5038: ${res.ami.ok ? 'OK' : 'FAIL'} (${res.ami.latency_ms}ms)`;
+                    + `AMI 5038: ${res.ami.ok ? 'OK' : 'FAIL'} (${res.ami.latency_ms}ms)`
+                    + (details.length ? ` — ${details.join(' | ')}` : '');
                 $('#pbxTestReadout').text(msg);
                 $('#pbxStatusBadge')
                     .removeClass('bg-success bg-secondary bg-danger')

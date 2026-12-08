@@ -18,9 +18,22 @@ use App\Models\PbxSettingModel;
 use App\Models\PbxTtsPromptModel;
 use App\Models\PbxUserExtensionModel;
 use Config\Freepbx as FreepbxConfig;
+use CodeIgniter\HTTP\IncomingRequest;
+use CodeIgniter\HTTP\RequestInterface;
+use CodeIgniter\HTTP\ResponseInterface;
+use Psr\Log\LoggerInterface;
 
 class PbxAdminController extends BaseController
 {
+    public function initController(RequestInterface $request, ResponseInterface $response, LoggerInterface $logger)
+    {
+        parent::initController($request, $response, $logger);
+
+        if ($request instanceof IncomingRequest && $request->isAJAX()) {
+            $this->response->setHeader(csrf_header(), csrf_hash());
+        }
+    }
+
     public function saveSettings()
     {
         $settings = new PbxSettingModel();
