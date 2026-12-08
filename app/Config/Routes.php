@@ -870,5 +870,26 @@ $routes->group('admin/pbx', static function ($routes) {
     $routes->post('originate', 'PbxRealtimeController::originate', ['filter' => 'pbxPermission:pbx.calls.originate']);
 });
 
+// Municipal LGU WordPress Integration Routes
+$routes->group('system-preferences/wordpress', ['filter' => 'isLoggedIn'], static function ($routes) {
+    $routes->get('/', 'SystemPreferences\WordpressSettingsController::index', ['filter' => 'wpPermission:syspref.wordpress.view']);
+    $routes->post('connection', 'SystemPreferences\WordpressSettingsController::saveConnection', ['filter' => 'wpPermission:syspref.wordpress.manage_connection']);
+    $routes->post('rotate-secret', 'SystemPreferences\WordpressSettingsController::rotateSecret', ['filter' => 'wpPermission:syspref.wordpress.manage_connection']);
+    $routes->post('toggle-global', 'SystemPreferences\WordpressSettingsController::toggleGlobalSync', ['filter' => 'wpPermission:syspref.wordpress.manage_connection']);
+    $routes->post('reset-circuit-breaker', 'SystemPreferences\WordpressSettingsController::resetCircuitBreaker', ['filter' => 'wpPermission:syspref.wordpress.manage_connection']);
+    $routes->post('test-connection', 'SystemPreferences\WordpressSettingsController::testConnection', ['filter' => 'wpPermission:syspref.wordpress.view,syspref.wordpress.manage_connection']);
+    $routes->post('mappings/(:segment)', 'SystemPreferences\WordpressSettingsController::saveModuleMapping/$1', ['filter' => 'wpPermission:syspref.wordpress.manage_mappings']);
+    $routes->post('mappings/(:segment)/reset', 'SystemPreferences\WordpressSettingsController::resetModuleMapping/$1', ['filter' => 'wpPermission:syspref.wordpress.manage_mappings']);
+    $routes->post('queue-policy', 'SystemPreferences\WordpressSettingsController::saveQueuePolicy', ['filter' => 'wpPermission:syspref.wordpress.manage_connection']);
+    $routes->get('logs', 'SystemPreferences\WordpressSettingsController::logsJson', ['filter' => 'wpPermission:syspref.wordpress.view']);
+    $routes->post('resync', 'SystemPreferences\WordpressSettingsController::triggerResync', ['filter' => 'wpPermission:syspref.wordpress.trigger_sync']);
+    $routes->post('resync-bulk', 'SystemPreferences\WordpressSettingsController::triggerBulkResync', ['filter' => 'wpPermission:syspref.wordpress.trigger_sync']);
+});
+
+$routes->group('api/webhooks/wordpress', ['filter' => ['wp_webhook_throttle', 'wp_webhook_auth']], static function ($routes) {
+    $routes->post('/', 'Api\Webhooks\WordpressWebhookController::handle');
+    $routes->post('post-status', 'Api\Webhooks\WordpressWebhookController::handle');
+});
+
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');

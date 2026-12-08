@@ -27,6 +27,9 @@ use App\Filters\MaintenanceModeFilter;
 use App\Filters\BudgetAuthFilter;
 use App\Filters\PbxPermissionFilter;
 use App\Filters\PbxWebhookAuthFilter;
+use App\Filters\WpPermissionFilter;
+use App\Filters\WpWebhookAuthFilter;
+use App\Filters\WpWebhookThrottleFilter;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -79,8 +82,11 @@ class Filters extends BaseFilters
         'legislativeRole' => LegislativeRoleFilter::class,
         'maintenanceMode' => MaintenanceModeFilter::class,
         'budgetAuth'    => BudgetAuthFilter::class,
-        'pbxPermission' => PbxPermissionFilter::class,
-        'pbxWebhookAuth' => PbxWebhookAuthFilter::class,
+        'pbxPermission'       => PbxPermissionFilter::class,
+        'pbxWebhookAuth'      => PbxWebhookAuthFilter::class,
+        'wpPermission'        => WpPermissionFilter::class,
+        'wp_webhook_auth'     => WpWebhookAuthFilter::class,
+        'wp_webhook_throttle' => WpWebhookThrottleFilter::class,
     ];
 
     /**
@@ -104,7 +110,6 @@ class Filters extends BaseFilters
         'after' => [
             'pagecache',   // Web Page Caching
             'performance', // Performance Metrics
-            'toolbar',     // Debug Toolbar
         ],
     ];
 
@@ -117,14 +122,15 @@ class Filters extends BaseFilters
     public array $globals = [
         'before' => [
             'maintenanceMode',
-            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'ordinances', 'ordinances/*', 'business-permits/verify/*', 'api/waterworks/v1/*', 'api/pbx/webhook', 'api/pbx/webhook/*']],
-            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'ordinances', 'ordinances/*', 'sb-legislative', 'sb-legislative/*', 'business-permits/verify/*', 'api/waterworks/v1/*', 'api/pbx/webhook', 'api/pbx/webhook/*']],
-            'csrf'       => ['except' => ['auth/sso/acs', 'auth/sso/sls', 'api/waterworks/v1/*', 'api/pbx/webhook', 'api/pbx/webhook/*']],
+            'isLoggedIn' => ['except' => ['/', 'register', 'login', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'ordinances', 'ordinances/*', 'business-permits/verify/*', 'api/waterworks/v1/*', 'api/pbx/webhook', 'api/pbx/webhook/*', 'api/webhooks/wordpress', 'api/webhooks/wordpress/*']],
+            'isGranted'  => ['except' => ['/', 'register', 'login', 'logout', 'blocked', 'auth/sso/*', 'auth/entra/*', 'miso/track/*', 'cims/verify/*', 'fleet/verify_vehicle/*', 'fleet/verify_trip/*', 'fleet/verify_fuel/*', 'transactions/verify/*', 'documents/verify/*', 'social-welfare/verify/*', 'legislative/verify/*', 'ordinances', 'ordinances/*', 'sb-legislative', 'sb-legislative/*', 'business-permits/verify/*', 'api/waterworks/v1/*', 'api/pbx/webhook', 'api/pbx/webhook/*', 'api/webhooks/wordpress', 'api/webhooks/wordpress/*', 'system-preferences/wordpress', 'system-preferences/wordpress/*']],
+            'csrf'       => ['except' => ['auth/sso/acs', 'auth/sso/sls', 'api/waterworks/v1/*', 'api/pbx/webhook', 'api/pbx/webhook/*', 'api/webhooks/wordpress', 'api/webhooks/wordpress/*']],
             // 'invalidchars',
         ],
         'after' => [
             'secureheaders',
             'applicationsecurity',
+            'toolbar' => ['except' => ['api/*']],
         ],
     ];
 
