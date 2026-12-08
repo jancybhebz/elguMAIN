@@ -426,6 +426,12 @@ $routes->group('menu-management', ['filter' => 'isAdmin'], static function ($rou
 $routes->group('system-preferences', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->get('/', 'Settings::systemPreferences');
     $routes->post('save', 'Settings::saveSystemPreferences');
+    $routes->post('ui-theme/save', 'Settings::saveUiTheme');
+    $routes->post('ui-theme/reset', 'Settings::resetUiTheme');
+    $routes->post('ui-theme/templates/save', 'Settings::saveUiThemeTemplate');
+    $routes->post('ui-theme/templates/delete', 'Settings::deleteUiThemeTemplate');
+    $routes->get('ui-theme/export', 'Settings::exportUiTheme');
+    $routes->post('ui-theme/import', 'Settings::importUiTheme');
     $routes->post('email/save', 'Settings::saveEmailSettings');
     $routes->get('email/connect', 'Settings::connectEmailOAuth');
     $routes->get('email/oauth-callback', 'Settings::emailOAuthCallback');

@@ -18,11 +18,19 @@
 	<link href="https://cdn.datatables.net/responsive/3.0.7/css/responsive.bootstrap5.min.css" rel="stylesheet">
 	<link href="<?= base_url('assets/css/layout-tuning.css') ?>?v=<?= @filemtime(FCPATH . 'assets/css/layout-tuning.css') ?: '1'; ?>" rel="stylesheet">
 	<link href="<?= base_url('assets/css/legislative.css') ?>" rel="stylesheet">
+	<link href="<?= base_url('assets/css/ui-theme.css') ?>?v=<?= @filemtime(FCPATH . 'assets/css/ui-theme.css') ?: '1'; ?>" rel="stylesheet">
+	<?php
+	$uiThemeService = new \App\Services\UiThemeService();
+	$uiThemeResolved = $uiThemeService->resolveFromPreferences($preferences);
+	$uiThemeConfig = $uiThemeResolved['config'];
+	?>
+	<style <?= csp_style_nonce() ?>><?= $uiThemeService->renderCssVariables($uiThemeConfig); ?></style>
 	<script <?= csp_script_nonce() ?>>
 		(function () {
 			try {
+				var defaultScale = <?= (int) ($uiThemeConfig['font_scale'] ?? 100); ?>;
 				var raw = window.localStorage.getItem('elgu_root_scale');
-				var scale = raw ? parseInt(raw, 10) : 100;
+				var scale = raw ? parseInt(raw, 10) : defaultScale;
 				if (!isNaN(scale) && scale >= 75 && scale <= 125 && scale !== 100) {
 					document.documentElement.style.fontSize = scale + '%';
 				}
@@ -33,7 +41,7 @@
 
 </head>
 
-<body data-theme="light" class="admin-shell">
+<body data-theme="light" class="admin-shell <?= esc($uiThemeService->getBodyClasses($uiThemeConfig), 'attr'); ?>" data-user-override="<?= ! empty($uiThemeConfig['allow_user_override']) ? '1' : '0'; ?>">
 	<div class="wrapper admin-shell__wrapper">
 		<div class="main admin-shell__main">
 			<?= $this->include('layouts/header'); ?>
@@ -235,6 +243,32 @@
 						adjustTables();
 					});
 				}
+			})();
+
+			(function () {
+				if (document.body.getAttribute('data-user-override') !== '1') return;
+				var DENSITY_KEY = 'elgu_ui_density';
+				var densityButtons = document.querySelectorAll('[data-ui-density-btn]');
+				function applyDensity(mode, persist) {
+					if (['table', 'compact', 'touch'].indexOf(mode) === -1) return;
+					document.body.classList.remove('ui-density-table', 'ui-density-compact', 'ui-density-touch');
+					document.body.classList.add('ui-density-' + mode);
+					densityButtons.forEach(function (b) {
+						b.classList.toggle('is-active', b.getAttribute('data-ui-density-btn') === mode);
+					});
+					if (persist) {
+						try { window.localStorage.setItem(DENSITY_KEY, mode); } catch (e) {}
+					}
+				}
+				try {
+					var savedDensity = window.localStorage.getItem(DENSITY_KEY);
+					if (savedDensity) applyDensity(savedDensity, false);
+				} catch (e) {}
+				densityButtons.forEach(function (btn) {
+					btn.addEventListener('click', function () {
+						applyDensity(this.getAttribute('data-ui-density-btn'), true);
+					});
+				});
 			})();
 		});
 	</script>

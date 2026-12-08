@@ -262,6 +262,9 @@ class ApplicationModel extends Model
             'default_language'    => 'en',
             'maintenance_mode'    => 0,
             'maintenance_message' => 'System is currently undergoing scheduled maintenance.',
+            'ui_theme_preset'     => 'elgu-default',
+            'ui_theme_json'       => null,
+            'ui_custom_templates_json' => null,
         ];
 
         try {

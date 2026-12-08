@@ -1,4 +1,12 @@
-<?php $preferences = $SystemPreferences ?? ['application_name' => 'Municipal Government of Paete', 'favicon_path' => null, 'logo_path' => null]; ?>
+<?php
+$preferences = $SystemPreferences ?? ['application_name' => 'Municipal Government of Paete', 'favicon_path' => null, 'logo_path' => null];
+$loginThemeService = new \App\Services\UiThemeService();
+$loginThemeResolved = $loginThemeService->resolveFromPreferences($preferences);
+$loginThemeConfig = $loginThemeResolved['config'];
+$isShowcaseLogin = ($loginThemeConfig['login_style'] ?? 'classic') === 'kiosk-showcase';
+$loginBodyClasses = 'auth-page ' . $loginThemeService->getBodyClasses($loginThemeConfig) . ($isShowcaseLogin ? ' auth-showcase' : '');
+$loginPanelClasses = 'auth-panel' . ($isShowcaseLogin && ! empty($loginThemeConfig['login_glass_card']) ? ' auth-panel--glass' : '');
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -12,10 +20,18 @@
     <link href="<?= base_url('assets/css/app.css'); ?>" rel="stylesheet">
     <link href="<?= base_url('assets/css/layout-tuning.css'); ?>" rel="stylesheet">
     <link href="<?= base_url('assets/css/login.css'); ?>" rel="stylesheet">
+    <link href="<?= base_url('assets/css/ui-theme.css'); ?>?v=<?= @filemtime(FCPATH . 'assets/css/ui-theme.css') ?: '1'; ?>" rel="stylesheet">
+    <style <?= csp_style_nonce() ?>><?= $loginThemeService->renderCssVariables($loginThemeConfig); ?></style>
 </head>
-<body class="auth-page">
+<body class="<?= esc($loginBodyClasses, 'attr'); ?>">
+    <?php if ($isShowcaseLogin && ! empty($loginThemeConfig['login_grid_overlay'])) : ?>
+        <div class="auth-grid-overlay" aria-hidden="true"></div>
+    <?php endif; ?>
     <main class="auth-layout">
-        <section class="auth-panel" aria-labelledby="signInTitle">
+        <section class="<?= esc($loginPanelClasses, 'attr'); ?>" aria-labelledby="signInTitle">
+            <?php if ($isShowcaseLogin && ! empty($loginThemeConfig['login_badge_text'])) : ?>
+                <div class="auth-showcase-badge"><?= esc($loginThemeConfig['login_badge_text']); ?></div>
+            <?php endif; ?>
             <a class="auth-brand" href="<?= base_url(); ?>" aria-label="<?= esc($preferences['application_name'], 'attr'); ?> home">
                 <?php if (! empty($preferences['logo_path'])) : ?>
                     <img class="auth-brand__logo" src="<?= esc(base_url($preferences['logo_path']), 'attr'); ?>" alt="">

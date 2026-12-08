@@ -73,6 +73,8 @@ class Settings extends BaseController
             'pbxDepartmentMappings' => (new \App\Models\PbxDepartmentMappingModel())->orderBy('office_code', 'ASC')->findAll(),
             'pbxUserExtensions' => (new \App\Models\PbxUserExtensionModel())->listWithUsers(),
             'pbxTtsPrompts' => (new \App\Models\PbxTtsPromptModel())->orderBy('id', 'DESC')->findAll(),
+            'uiThemePresets' => (new \App\Services\UiThemeService())->getBuiltInPresets(),
+            'uiThemeResolved' => (new \App\Services\UiThemeService())->resolveFromPreferences($this->data['SystemPreferences'] ?? []),
         ]));
     }
 
@@ -1501,6 +1503,212 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', '<b>Failed to update submenu</b>');
         }
         return redirect()->to(base_url('menu-management'));
+    }
+
+    public function saveUiTheme()
+    {
+        $service = new \App\Services\UiThemeService();
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $presets = $service->getBuiltInPresets();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+
+        $presetKey = trim((string) $this->request->getPost('ui_theme_preset'));
+        if (! isset($presets[$presetKey]) && ! isset($customTemplates[$presetKey])) {
+            $presetKey = 'elgu-default';
+        }
+
+        $fallback = $presets[$presetKey]['config']
+            ?? $customTemplates[$presetKey]['config']
+            ?? $presets['elgu-default']['config'];
+
+        $post = $this->request->getPost();
+        $post['login_grid_overlay'] = ! empty($post['login_grid_overlay']);
+        $post['login_glass_card'] = ! empty($post['login_glass_card']);
+        $post['allow_user_override'] = ! empty($post['allow_user_override']);
+
+        $sanitized = $service->sanitizeThemeConfig($post, $fallback);
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'ui_theme_preset' => $presetKey,
+            'ui_theme_json'   => json_encode($sanitized, JSON_UNESCAPED_SLASHES),
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ]);
+
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'UI theme and customization settings saved.' : 'Could not save UI theme settings.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    public function resetUiTheme()
+    {
+        $service = new \App\Services\UiThemeService();
+        $presets = $service->getBuiltInPresets();
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+
+        $presetKey = trim((string) $this->request->getPost('ui_theme_preset'));
+        if (! isset($presets[$presetKey]) && ! isset($customTemplates[$presetKey])) {
+            $presetKey = 'elgu-default';
+        }
+
+        $defaultConfig = $presets[$presetKey]['config']
+            ?? $customTemplates[$presetKey]['config']
+            ?? $presets['elgu-default']['config'];
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'ui_theme_preset' => $presetKey,
+            'ui_theme_json'   => json_encode($defaultConfig, JSON_UNESCAPED_SLASHES),
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ]);
+
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'UI theme reset to template defaults.' : 'Could not reset UI theme.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    public function saveUiThemeTemplate()
+    {
+        $name = trim((string) $this->request->getPost('template_name'));
+        $description = trim((string) $this->request->getPost('template_description'));
+
+        if ($name === '' || mb_strlen($name) > 60) {
+            session()->setFlashdata('notif_error', 'Provide a template name (1–60 characters).');
+            return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+        }
+
+        $service = new \App\Services\UiThemeService();
+        $slug = $service->slugifyTemplateKey($name);
+        if ($slug === '' || isset($service->getBuiltInPresets()[$slug])) {
+            session()->setFlashdata('notif_error', 'Choose a unique template name that does not conflict with built-in presets.');
+            return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+        }
+
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+
+        $rawConfig = $this->request->getPost('template_config_json');
+        $decodedConfig = is_string($rawConfig) && trim($rawConfig) !== '' ? json_decode($rawConfig, true) : null;
+        $resolved = $service->resolveFromPreferences($current);
+        $config = is_array($decodedConfig)
+            ? $service->sanitizeThemeConfig($decodedConfig, $resolved['config'])
+            : $resolved['config'];
+
+        $customTemplates[$slug] = [
+            'key'         => $slug,
+            'name'        => $name,
+            'description' => $description !== '' ? mb_substr(strip_tags($description), 0, 140) : 'Custom saved theme template.',
+            'config'      => $config,
+            'is_custom'   => true,
+        ];
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'ui_theme_preset'          => $slug,
+            'ui_theme_json'            => json_encode($config, JSON_UNESCAPED_SLASHES),
+            'ui_custom_templates_json' => json_encode($customTemplates, JSON_UNESCAPED_SLASHES),
+            'updated_at'               => date('Y-m-d H:i:s'),
+        ]);
+
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'Custom theme template "' . $name . '" saved and applied.' : 'Could not save custom theme template.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    public function deleteUiThemeTemplate()
+    {
+        $slug = trim((string) $this->request->getPost('template_key'));
+        $service = new \App\Services\UiThemeService();
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+
+        if (! isset($customTemplates[$slug])) {
+            session()->setFlashdata('notif_error', 'Custom template not found.');
+            return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+        }
+
+        unset($customTemplates[$slug]);
+        $updatePayload = [
+            'ui_custom_templates_json' => json_encode($customTemplates, JSON_UNESCAPED_SLASHES),
+            'updated_at'               => date('Y-m-d H:i:s'),
+        ];
+
+        if (($current['ui_theme_preset'] ?? '') === $slug) {
+            $updatePayload['ui_theme_preset'] = 'elgu-default';
+            $updatePayload['ui_theme_json'] = null;
+        }
+
+        $updated = $this->ApplicationModel->updateSystemPreferences($updatePayload);
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'Custom theme template deleted.' : 'Could not delete custom theme template.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    public function exportUiTheme()
+    {
+        $service = new \App\Services\UiThemeService();
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $resolved = $service->resolveFromPreferences($current);
+        $json = $service->exportJson($resolved['preset'], $resolved['config']);
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/json; charset=utf-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="elgu-ui-theme-' . $resolved['preset'] . '.json"')
+            ->setBody($json);
+    }
+
+    public function importUiTheme()
+    {
+        $rawJson = (string) $this->request->getPost('theme_json_payload');
+        $file = $this->request->getFile('theme_json_file');
+        if ($file !== null && $file->getError() !== UPLOAD_ERR_NO_FILE) {
+            if (! $file->isValid() || $file->getSize() > 256 * 1024) {
+                session()->setFlashdata('notif_error', 'Theme JSON file must be valid and under 256 KB.');
+                return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+            }
+            $contents = @file_get_contents($file->getTempName());
+            if (is_string($contents)) {
+                $rawJson = $contents;
+            }
+        }
+
+        $service = new \App\Services\UiThemeService();
+        $parsed = $service->importJson($rawJson);
+        if (! $parsed['ok']) {
+            session()->setFlashdata('notif_error', $parsed['error'] ?? 'Invalid theme JSON.');
+            return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+        }
+
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $presets = $service->getBuiltInPresets();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+        $presetKey = $parsed['preset'] ?? 'elgu-default';
+        if (! isset($presets[$presetKey]) && ! isset($customTemplates[$presetKey])) {
+            $presetKey = 'elgu-default';
+        }
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'ui_theme_preset' => $presetKey,
+            'ui_theme_json'   => json_encode($parsed['config'], JSON_UNESCAPED_SLASHES),
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ]);
+
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'Theme JSON imported and applied.' : 'Could not apply imported theme.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
     }
 
 }

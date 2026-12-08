@@ -1,4 +1,9 @@
-<?php $portalPreferences = (new \App\Models\ApplicationModel())->getSystemPreferences(); ?>
+<?php
+$portalPreferences = (new \App\Models\ApplicationModel())->getSystemPreferences();
+$portalThemeService = new \App\Services\UiThemeService();
+$portalThemeResolved = $portalThemeService->resolveFromPreferences($portalPreferences);
+$portalThemeConfig = $portalThemeResolved['config'];
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -7,8 +12,10 @@
     <title><?= esc($title ?? 'Citizen Portal'); ?> | Municipal Government of Paete</title>
     <link href="<?= base_url('assets/css/app.css'); ?>" rel="stylesheet">
     <link href="<?= base_url('assets/css/layout-tuning.css'); ?>" rel="stylesheet">
+    <link href="<?= base_url('assets/css/ui-theme.css'); ?>?v=<?= @filemtime(FCPATH . 'assets/css/ui-theme.css') ?: '1'; ?>" rel="stylesheet">
+    <style <?= csp_style_nonce() ?>><?= $portalThemeService->renderCssVariables($portalThemeConfig); ?></style>
 </head>
-<body class="bg-light">
+<body class="bg-light <?= esc($portalThemeService->getBodyClasses($portalThemeConfig), 'attr'); ?>">
     <header class="bg-white border-bottom">
         <div class="container py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
             <a class="text-decoration-none text-dark fw-semibold d-inline-flex align-items-center" href="<?= base_url('citizen-portal'); ?>"><?php if (!empty($portalPreferences['logo_path'])) : ?><img class="application-logo application-logo--portal me-2" src="<?= esc(base_url($portalPreferences['logo_path']), 'attr'); ?>" alt=""><?php endif; ?><?= esc($portalPreferences['application_name'] ?? 'Municipal Citizen Portal'); ?></a>

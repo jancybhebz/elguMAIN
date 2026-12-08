@@ -15,6 +15,7 @@
     <li class="nav-item" role="presentation"><button class="nav-link" id="sso-login-tab" data-bs-toggle="tab" data-bs-target="#sso-login-panel" type="button" role="tab" aria-controls="sso-login-panel" aria-selected="false">SSO Login</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="maintenance-tab" data-bs-toggle="tab" data-bs-target="#maintenance-panel" type="button" role="tab" aria-controls="maintenance-panel" aria-selected="false">Maintenance</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="freepbx-integration-tab" data-bs-toggle="tab" data-bs-target="#freepbx-integration-panel" type="button" role="tab" aria-controls="freepbx-integration-panel" aria-selected="false">FreePBX Telephony</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="ui-theme-tab" data-bs-toggle="tab" data-bs-target="#ui-theme-panel" type="button" role="tab" aria-controls="ui-theme-panel" aria-selected="false">UI Theme</button></li>
 </ul>
 
 <div class="tab-content management-content">
@@ -482,6 +483,9 @@
     <section class="tab-pane fade" id="freepbx-integration-panel" role="tabpanel" aria-labelledby="freepbx-integration-tab" tabindex="0">
         <?= $this->include('admin/system_preferences/tabs/freepbx_integration'); ?>
     </section>
+    <section class="tab-pane fade" id="ui-theme-panel" role="tabpanel" aria-labelledby="ui-theme-tab" tabindex="0">
+        <?= $this->include('admin/system_preferences/tabs/ui_theme'); ?>
+    </section>
 </div>
 <?= $this->include('admin/system_preferences/tabs/freepbx_modals'); ?>
 
@@ -578,6 +582,12 @@
 <?= $this->section('javascript'); ?>
 <script <?= csp_script_nonce() ?>>
 $(function () {
+    if (window.location.hash) {
+        const targetTab = document.querySelector('#systemPreferencesTabs button[data-bs-target="' + window.location.hash + '"]');
+        if (targetTab && window.bootstrap && window.bootstrap.Tab) {
+            window.bootstrap.Tab.getOrCreateInstance(targetTab).show();
+        }
+    }
     const officeModal = $('#officeModal');
     $('#addOfficeButton').on('click', function () {
         $('#officeForm').attr('action', '<?= base_url('system-preferences/offices/create'); ?>')[0].reset();

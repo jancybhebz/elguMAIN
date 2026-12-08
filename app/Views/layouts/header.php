@@ -49,6 +49,16 @@
                 <button type="button" class="admin-scale__preset" data-scale-preset="110">110%</button>
                 <button type="button" class="admin-scale__preset" data-scale-preset="120">120%</button>
             </div>
+            <?php if (! empty($uiThemeConfig['allow_user_override'])) : ?>
+                <div class="mt-2 pt-2 border-top">
+                    <div class="small fw-semibold mb-1">Display density</div>
+                    <div class="admin-scale__presets" role="group" aria-label="Display density">
+                        <button type="button" class="admin-scale__preset" data-ui-density-btn="table">Table</button>
+                        <button type="button" class="admin-scale__preset" data-ui-density-btn="compact">Compact</button>
+                        <button type="button" class="admin-scale__preset" data-ui-density-btn="touch">Touch</button>
+                    </div>
+                </div>
+            <?php endif; ?>
             <div class="admin-scale__footer">
                 <small class="admin-scale__hint">Root <code>&lt;html&gt;</code> rem lever</small>
                 <button type="button" class="admin-scale__reset" data-scale-reset>Reset</button>
