@@ -901,5 +901,30 @@ $routes->group('api/webhooks/wordpress', ['filter' => ['wp_webhook_throttle', 'w
     $routes->post('post-status', 'Api\Webhooks\WordpressWebhookController::handle');
 });
 
+// Local CPU Generative Voice TTS Module Routes
+$routes->group('tts', ['filter' => 'isLoggedIn'], static function ($routes) {
+    // UI Views
+    $routes->get('/', 'TtsStudioController::index', ['filter' => 'tts_perm:tts.studio.access']);
+    $routes->get('pronunciations', 'TtsStudioController::pronunciations', ['filter' => 'tts_perm:tts.lexicon.personal,tts.lexicon.global']);
+    $routes->get('settings', 'TtsStudioController::settings', ['filter' => 'tts_perm:tts.settings.manage']);
+
+    // JSON APIs
+    $routes->post('api/synthesize', 'TtsApiController::synthesize', ['filter' => 'tts_perm:tts.synthesize.sync,tts.synthesize.queue']);
+    $routes->post('api/preview', 'TtsApiController::preview', ['filter' => 'tts_perm:tts.synthesize.sync']);
+    $routes->get('api/status/(:segment)', 'TtsApiController::status/$1', ['filter' => 'tts_perm:tts.studio.access']);
+    $routes->post('api/cancel/(:segment)', 'TtsApiController::cancel/$1', ['filter' => 'tts_perm:tts.synthesize.queue,tts.audio.delete']);
+    $routes->get('api/history', 'TtsApiController::history', ['filter' => 'tts_perm:tts.studio.access']);
+    $routes->delete('api/history/(:segment)', 'TtsApiController::deleteHistory/$1', ['filter' => 'tts_perm:tts.audio.delete']);
+    $routes->post('api/presets', 'TtsApiController::savePreset', ['filter' => 'tts_perm:tts.presets.personal,tts.presets.shared']);
+    $routes->post('api/pronunciations', 'TtsApiController::savePronunciation', ['filter' => 'tts_perm:tts.lexicon.personal,tts.lexicon.global']);
+    $routes->post('api/pronunciations/test', 'TtsApiController::testPronunciation', ['filter' => 'tts_perm:tts.lexicon.personal,tts.lexicon.global,tts.studio.access']);
+    $routes->post('api/settings', 'TtsApiController::saveSettings', ['filter' => 'tts_perm:tts.settings.manage']);
+    $routes->post('api/health-probe', 'TtsApiController::healthProbe', ['filter' => 'tts_perm:tts.studio.access,tts.settings.manage']);
+
+    // Media Streaming & Downloads
+    $routes->get('stream/(:segment)', 'TtsDownloadController::stream/$1', ['filter' => 'tts_perm:tts.studio.access,tts.audio.download']);
+    $routes->get('download/(:segment)', 'TtsDownloadController::download/$1', ['filter' => 'tts_perm:tts.audio.download']);
+});
+
 $routes->get('(:segment)', 'MenuPage::index/$1');
 $routes->get('(:segment)/(:segment)', 'MenuPage::index/$1/$2');
