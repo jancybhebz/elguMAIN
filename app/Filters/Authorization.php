@@ -28,10 +28,10 @@ class Authorization implements FilterInterface
     protected $ApplicationModel;
     public function before(RequestInterface $request, $arguments = null)
     {
-        // CIMS has action-level permissions and a separately authenticated citizen portal.
+        // CIMS and FreePBX admin routes use module/action-level permissions rather than menu-segment lookup.
         $path = trim($request->getUri()->getPath(), '/');
         if (preg_match('~(?:^|/)api/v1/cims(?:/|$)~', $path) === 1
-            || preg_match('~(?:^|/)(?:miso(?:/|$)|citizen-portal(?:/|$)|cims/verify(?:/|$)|cims/certificates/verify(?:/|$)|social-welfare/verify(?:/|$))~', $path) === 1) {
+            || preg_match('~(?:^|/)(?:admin/pbx(?:/|$)|miso(?:/|$)|citizen-portal(?:/|$)|cims/verify(?:/|$)|cims/certificates/verify(?:/|$)|social-welfare/verify(?:/|$))~', $path) === 1) {
             return;
         }
 
