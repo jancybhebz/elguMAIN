@@ -85,8 +85,8 @@ $hasSftpKey      = ! empty($s['tts_sftp_private_key']);
                             <input type="url" class="form-control form-control-sm" id="pbxGraphqlUrl" name="graphql_url" form="pbxSettingsForm" value="<?= esc($s['graphql_url'] ?? 'http://192.168.10.45/admin/api/api/gql', 'attr'); ?>">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold" for="pbxScopes">OAuth2 Scopes (space-delimited)</label>
-                            <input type="text" class="form-control form-control-sm" id="pbxScopes" name="oauth_scopes" form="pbxSettingsForm" value="<?= esc($s['oauth_scopes'] ?? 'gql:cdr:read gql:core:read gql:ringgroups:read gql:queues:read', 'attr'); ?>">
+                            <label class="form-label small fw-semibold" for="pbxScopes">OAuth2 Scopes (space-delimited, optional)</label>
+                            <input type="text" class="form-control form-control-sm" id="pbxScopes" name="oauth_scopes" form="pbxSettingsForm" value="<?= esc($s['oauth_scopes'] ?? '', 'attr'); ?>" placeholder="Leave blank to use API app scopes">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold" for="pbxClientId">Client ID</label>

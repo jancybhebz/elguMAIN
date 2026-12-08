@@ -22,9 +22,9 @@ class Freepbx extends BaseConfig
     public string $graphqlUrl = 'http://192.168.10.45/admin/api/api/gql';
 
     /**
-     * Default space-delimited OAuth2 scopes.
+     * Default space-delimited OAuth2 scopes (empty = use scopes granted to the API app).
      */
-    public string $oauthScopes = 'gql:cdr:read gql:core:read gql:ringgroups:read gql:queues:read';
+    public string $oauthScopes = '';
 
     /**
      * Strict HTTP/socket timeout in seconds.

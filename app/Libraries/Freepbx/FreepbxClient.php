@@ -193,7 +193,8 @@ query ($first: Int, $after: Int, $startDate: String, $endDate: String) {
       disposition
       recordingfile
       cnum
-      cnam
+      outbound_cnam
+      dst_cnam
     }
   }
 }
@@ -394,9 +395,13 @@ GQL;
                 ];
             }
 
-            $err = is_array($body)
-                ? (string) ($body['message'] ?? $body['error'] ?? ('HTTP ' . $status))
-                : ('HTTP ' . $status);
+            if (is_array($body) && ! empty($body['errors'][0]['message'])) {
+                $err = (string) $body['errors'][0]['message'];
+            } else {
+                $err = is_array($body)
+                    ? (string) ($body['message'] ?? $body['error'] ?? ('HTTP ' . $status))
+                    : ('HTTP ' . $status);
+            }
             log_message('warning', '[PBX] GraphQL HTTP failure: ' . $err);
             return ['ok' => false, 'data' => [], 'error' => $err, 'http_status' => $status];
         } catch (\Throwable $e) {

@@ -66,14 +66,17 @@ class CdrSyncService
                 $fromDt = $baseDt->modify("-{$lookback} minutes");
             }
 
-            $fromStr = $fromDt->format('Y-m-d H:i:s');
-            $toStr   = $nowDt->format('Y-m-d H:i:s');
+            $fromDate = $fromDt->format('Y-m-d');
+            $toDate   = $nowDt->format('Y-m-d');
+            $fromTs   = $fromDt->format('Y-m-d H:i:s');
+            $toTs     = $nowDt->format('Y-m-d H:i:s');
 
             $pageSize = 100;
             $offset   = 0;
+            $reachedWindowStart = false;
 
             do {
-                $res = $this->client->fetchAllCdrs($fromStr, $toStr, $pageSize, $offset);
+                $res = $this->client->fetchAllCdrs($fromDate, $toDate, $pageSize, $offset);
                 if (! $res['ok']) {
                     return ['ok' => false, 'synced' => $synced, 'missed_events' => $missedEvents, 'message' => (string) $res['error']];
                 }
@@ -81,6 +84,11 @@ class CdrSyncService
                 $items = $res['items'];
                 foreach ($items as $cdr) {
                     if (! is_array($cdr)) {
+                        continue;
+                    }
+                    $cdrDate = trim((string) ($cdr['calldate'] ?? ''));
+                    if ($cdrDate !== '' && $cdrDate < $fromTs) {
+                        $reachedWindowStart = true;
                         continue;
                     }
                     $triggeredMissed = $this->upsertCdrRow($cdr);
@@ -91,15 +99,15 @@ class CdrSyncService
                 }
 
                 $offset += count($items);
-            } while (count($items) === $pageSize && $offset < (int) $res['total']);
+            } while (! $reachedWindowStart && count($items) === $pageSize && $offset < (int) $res['total']);
 
-            $this->settings->setSetting('routing', 'last_cdr_sync_at', $toStr, 'string');
+            $this->settings->setSetting('routing', 'last_cdr_sync_at', $toTs, 'string');
 
             return [
                 'ok'            => true,
                 'synced'        => $synced,
                 'missed_events' => $missedEvents,
-                'message'       => "Synced {$synced} CDR record(s) from {$fromStr} to {$toStr}.",
+                'message'       => "Synced {$synced} CDR record(s) from {$fromTs} to {$toTs}.",
             ];
         } catch (\Throwable $e) {
             log_message('error', '[PBX_CDR] Sync exception: ' . $e->getMessage());
@@ -122,7 +130,7 @@ class CdrSyncService
         $linkedid  = trim((string) ($cdr['linkedid'] ?? $uniqueid));
         $src       = trim((string) ($cdr['src'] ?? $cdr['cnum'] ?? ''));
         $dst       = trim((string) ($cdr['dst'] ?? ''));
-        $cnam      = trim((string) ($cdr['cnam'] ?? ''));
+        $cnam      = $this->resolveCallerName($cdr);
         $callDate  = trim((string) ($cdr['calldate'] ?? date('Y-m-d H:i:s')));
         $duration  = (int) ($cdr['duration'] ?? 0);
         $billsec   = (int) ($cdr['billsec'] ?? 0);
@@ -185,6 +193,28 @@ class CdrSyncService
         }
 
         return false;
+    }
+
+    /**
+     * Resolves a caller display name from GraphQL CDR fields (`cnam`, `outbound_cnam`, or `clid`).
+     *
+     * @param array<string, mixed> $cdr
+     */
+    private function resolveCallerName(array $cdr): string
+    {
+        foreach (['cnam', 'outbound_cnam'] as $key) {
+            $val = trim((string) ($cdr[$key] ?? ''));
+            if ($val !== '') {
+                return $val;
+            }
+        }
+
+        $clid = trim((string) ($cdr['clid'] ?? ''));
+        if ($clid !== '' && preg_match('/^"([^"]+)"\s*</', $clid, $m)) {
+            return trim($m[1]);
+        }
+
+        return '';
     }
 
     private function inferDirection(string $src, string $dst, string $dcontext): string
