@@ -20,6 +20,7 @@ class Settings extends BaseController
         'procurement' => ['label' => 'Procurement (PPMP & APP)', 'permissions' => 'procurement_permissions', 'grants' => 'procurement_role_permissions'],
         'social_welfare' => ['label' => 'Social Welfare Assistance', 'permissions' => 'sw_permissions', 'grants' => 'sw_role_permissions'],
         'legislative' => ['label' => 'Legislative Information System (SB)', 'permissions' => 'legis_permissions', 'grants' => 'legis_role_permissions'],
+        'wordpress' => ['label' => 'WordPress Portal Integration', 'permissions' => 'wp_permissions', 'grants' => 'wp_role_permissions'],
     ];
 
     public function systemPreferences()

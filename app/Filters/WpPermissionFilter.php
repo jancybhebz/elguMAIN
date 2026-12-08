@@ -6,6 +6,7 @@ use App\Models\ApplicationModel;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Config\Database;
 
 class WpPermissionFilter implements FilterInterface
 {
@@ -33,7 +34,30 @@ class WpPermissionFilter implements FilterInterface
             return null;
         }
 
-        // Check session-cached permissions if populated by authentication/RBAC layer.
+        // Any WordPress management/sync permission implicitly grants view access.
+        if (in_array('syspref.wordpress.view', $required, true)) {
+            $required = self::VALID_PERMISSIONS;
+        }
+
+        // Check database-backed wp_role_permissions grants.
+        try {
+            $db = Database::connect();
+            if ($db->tableExists('wp_role_permissions') && $db->tableExists('wp_permissions')) {
+                $count = $db->table('wp_role_permissions rp')
+                    ->join('wp_permissions p', 'p.id = rp.permission_id')
+                    ->whereIn('rp.role_id', $roleIds)
+                    ->whereIn('p.permission_code', $required)
+                    ->countAllResults();
+
+                if ($count > 0) {
+                    return null;
+                }
+            }
+        } catch (\Throwable $e) {
+            log_message('error', '[WP_RBAC] Permission check failed: ' . $e->getMessage());
+        }
+
+        // Fallback: check session-cached permissions if populated by authentication/RBAC layer.
         $sessionPerms = session()->get('permissions');
         if (is_array($sessionPerms)) {
             foreach ($required as $perm) {

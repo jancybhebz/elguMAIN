@@ -14,7 +14,7 @@ class WordpressIntegrationSeeder extends Seeder
             [
                 'setting_group' => 'global',
                 'setting_key'   => 'global_sync_enabled',
-                'setting_value' => '0',
+                'setting_value' => '1',
                 'value_type'    => 'boolean',
                 'is_encrypted'  => 0,
             ],

@@ -1,0 +1,38 @@
+<module>
+    <rawname>elgumain</rawname>
+    <repo>standard</repo>
+    <name>eLGU Main Integration</name>
+    <version>1.0.0</version>
+    <publisher>Municipality of Paete</publisher>
+    <license>GPLv3+</license>
+    <licenselink>https://www.gnu.org/licenses/gpl-3.0.txt</licenselink>
+    <category>Admin</category>
+    <description>
+        Integrates FreePBX 17 and Asterisk 22 with elguMAIN: real-time AMI-to-Webhook event bridge (HMAC-SHA256),
+        outbound TTS broadcast dialplan context ([lgu-tts-broadcast]), and TTS sound directory provisioning.
+    </description>
+    <menuitems>
+        <elgumain needsenginedb="yes">eLGU Integration</elgumain>
+    </menuitems>
+    <supported>
+        <version>17.0</version>
+    </supported>
+    <database>
+        <table name="elgumain_settings">
+            <field name="setting_key" type="string" length="64" primarykey="true"/>
+            <field name="setting_value" type="text" notnull="false"/>
+        </table>
+        <table name="elgumain_webhook_logs">
+            <field name="id" type="integer" primarykey="true" autoincrement="true"/>
+            <field name="event_name" type="string" length="64"/>
+            <field name="uniqueid" type="string" length="64" notnull="false"/>
+            <field name="http_status" type="integer" default="0"/>
+            <field name="success" type="boolean" default="0"/>
+            <field name="error_message" type="string" length="255" notnull="false"/>
+            <field name="created_at" type="datetime"/>
+            <key name="idx_created_at" type="index">
+                <column name="created_at"/>
+            </key>
+        </table>
+    </database>
+</module>
