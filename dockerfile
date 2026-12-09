@@ -7,10 +7,11 @@ RUN apt-get update && apt-get install -y \
     libpng-dev \
     libjpeg-dev \
     libfreetype6-dev \
+    memcached \
     unzip \
     git \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install intl mysqli pdo pdo_mysql memcached zip gd \
+    && docker-php-ext-install intl mysqli pdo pdo_mysql zip gd \
     && rm -rf /var/lib/apt/lists/*
 
 # Enable Apache mod_rewrite
