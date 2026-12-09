@@ -6,6 +6,8 @@ use App\Models\Budget\AccountCodeModel;
 use App\Models\Budget\AipItemModel;
 use App\Models\Budget\CapSettingModel;
 use App\Models\Budget\FiscalYearModel;
+use App\Services\Budget\AipExcelImportService;
+use App\Services\Budget\BudgetAuditService;
 
 class BudgetSettingsController extends BaseBudgetController
 {
@@ -51,6 +53,10 @@ class BudgetSettingsController extends BaseBudgetController
         $ps = (float) ($this->request->getPost('aip_ps_ceiling') ?? 0);
         $mooe = (float) ($this->request->getPost('aip_mooe_ceiling') ?? 0);
         $co = (float) ($this->request->getPost('aip_co_ceiling') ?? 0);
+        $ccAdapt = (float) ($this->request->getPost('cc_adaptation_amount') ?? 0);
+        $ccMitig = (float) ($this->request->getPost('cc_mitigation_amount') ?? 0);
+        $ccCode = trim((string) ($this->request->getPost('cc_typology_code') ?? ''));
+        $isCc = (! empty($this->request->getPost('is_climate_change_tagged')) || $ccAdapt > 0 || $ccMitig > 0 || $ccCode !== '') ? 1 : 0;
 
         (new AipItemModel())->insert([
             'fiscal_year_id'           => (int) $fy['id'],
@@ -58,6 +64,9 @@ class BudgetSettingsController extends BaseBudgetController
             'aip_reference_code'       => (string) $this->request->getPost('aip_reference_code'),
             'sector_code'              => (string) $this->request->getPost('sector_code'),
             'ppa_description'          => (string) $this->request->getPost('ppa_description'),
+            'expected_output'          => $this->request->getPost('expected_output') ?: null,
+            'start_date'               => $this->request->getPost('start_date') ?: null,
+            'completion_date'          => $this->request->getPost('completion_date') ?: null,
             'funding_source'           => (string) ($this->request->getPost('funding_source') ?: 'GF'),
             'ppa_type'                 => (string) ($this->request->getPost('ppa_type') ?: 'ACTIVITY'),
             'aip_ps_ceiling'           => $ps,
@@ -66,12 +75,131 @@ class BudgetSettingsController extends BaseBudgetController
             'aip_total_amount'         => round($ps + $mooe + $co, 2),
             'is_gad_tagged'            => ! empty($this->request->getPost('is_gad_tagged')) ? 1 : 0,
             'gad_attributed_amount'    => (float) ($this->request->getPost('gad_attributed_amount') ?? 0),
-            'is_climate_change_tagged' => ! empty($this->request->getPost('is_climate_change_tagged')) ? 1 : 0,
-            'cc_typology_code'         => $this->request->getPost('cc_typology_code') ?: null,
+            'is_climate_change_tagged' => $isCc,
+            'cc_adaptation_amount'     => $ccAdapt,
+            'cc_mitigation_amount'     => $ccMitig,
+            'cc_typology_code'         => $ccCode !== '' ? $ccCode : null,
             'sb_aip_resolution_no'     => $this->request->getPost('sb_aip_resolution_no') ?: null,
         ]);
 
         return redirect()->to(base_url('budget/settings#aip'))->with('success', 'AIP item registered.');
+    }
+
+    public function previewAipImport()
+    {
+        $fy = $this->resolveFiscalYear();
+        if ($fy === null) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'         => false,
+                'message'    => 'No active fiscal year selected.',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
+        $file = $this->request->getFile('aip_excel');
+        if ($file === null || ! $file->isValid() || $file->hasMoved()) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'         => false,
+                'message'    => 'Please upload a valid Excel workbook (.xlsx or .xls).',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
+        $ext = strtolower((string) $file->getClientExtension());
+        if (! in_array($ext, ['xlsx', 'xls'], true)) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'         => false,
+                'message'    => 'Unsupported file type. Only .xlsx and .xls files are allowed.',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
+        $fallbackDeptId = (int) ($this->request->getPost('fallback_department_id') ?? 0);
+        if ($fallbackDeptId <= 0) {
+            $offices = $this->getOffices();
+            $fallbackDeptId = (int) ($offices[0]['id'] ?? 0);
+        }
+
+        try {
+            $parsed = (new AipExcelImportService())->parseWorkbook(
+                $file->getTempName(),
+                (int) $fy['id'],
+                $fallbackDeptId,
+                $this->getOffices()
+            );
+        } catch (\Throwable $e) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'         => false,
+                'message'    => 'Unable to parse Excel file: ' . $e->getMessage(),
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'ok'         => true,
+            'fiscalYear' => $fy['fiscal_year'],
+            'summary'    => $parsed['summary'],
+            'rows'       => $parsed['rows'],
+            'warnings'   => $parsed['warnings'],
+            'csrf_token' => csrf_hash(),
+        ]);
+    }
+
+    public function commitAipImport()
+    {
+        $fy = $this->resolveFiscalYear();
+        if ($fy === null) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'         => false,
+                'message'    => 'No active fiscal year selected.',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
+        $rawRows = $this->request->getPost('rows_json');
+        $rows = is_string($rawRows) ? json_decode($rawRows, true) : null;
+        if (! is_array($rows) || $rows === []) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'         => false,
+                'message'    => 'No AIP rows provided for import.',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
+        $mode = (string) ($this->request->getPost('duplicate_mode') ?: 'upsert');
+        if (! in_array($mode, ['upsert', 'skip', 'insert_all'], true)) {
+            $mode = 'upsert';
+        }
+
+        $result = (new AipItemModel())->upsertImportedItems((int) $fy['id'], $rows, $mode);
+
+        (new BudgetAuditService())->log(
+            (int) $fy['id'],
+            'aip_bulk_import',
+            'budget_aip_items',
+            null,
+            null,
+            [
+                'mode'     => $mode,
+                'inserted' => $result['inserted'],
+                'updated'  => $result['updated'],
+                'skipped'  => $result['skipped'],
+                'total'    => count($rows),
+            ]
+        );
+
+        return $this->response->setJSON([
+            'ok'         => true,
+            'result'     => $result,
+            'message'    => sprintf(
+                'AIP import complete: %d inserted, %d updated, %d skipped.',
+                $result['inserted'],
+                $result['updated'],
+                $result['skipped']
+            ),
+            'redirect'   => base_url('budget/settings#aip'),
+            'csrf_token' => csrf_hash(),
+        ]);
     }
 
     public function storeUacs()

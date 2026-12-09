@@ -829,6 +829,8 @@ $routes->group('budget', ['filter' => 'budgetAuth:dashboard,R'], static function
     $routes->get('settings', 'Budget\BudgetSettingsController::index', ['filter' => 'budgetAuth:fiscal_year,R']);
     $routes->post('settings/fiscal-year/store', 'Budget\BudgetSettingsController::storeFiscalYear', ['filter' => 'budgetAuth:fiscal_year,C']);
     $routes->post('settings/aip/store', 'Budget\BudgetSettingsController::storeAip', ['filter' => 'budgetAuth:fiscal_year,C']);
+    $routes->post('settings/aip/import-preview', 'Budget\BudgetSettingsController::previewAipImport', ['filter' => 'budgetAuth:fiscal_year,C']);
+    $routes->post('settings/aip/import-commit', 'Budget\BudgetSettingsController::commitAipImport', ['filter' => 'budgetAuth:fiscal_year,C']);
     $routes->post('settings/uacs/store', 'Budget\BudgetSettingsController::storeUacs', ['filter' => 'budgetAuth:uacs,C']);
 });
 

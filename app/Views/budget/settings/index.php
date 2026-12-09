@@ -80,27 +80,222 @@
     </div>
 </div>
 
-<!-- Modal: New AIP -->
+<!-- Modal: New AIP (Single Entry + Bulk Excel Import) -->
 <div class="modal fade app-form-modal" id="modalNewAip" tabindex="-1" aria-labelledby="modalNewAipLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
-        <form method="post" action="<?= base_url('budget/settings/aip/store'); ?>" class="modal-content">
-            <?= csrf_field(); ?>
-            <div class="modal-header"><h5 class="modal-title" id="modalNewAipLabel">Register AIP Item</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <div class="modal-body row g-3">
-                <div class="col-md-6"><label class="form-label">Department</label><select name="department_id" class="form-select" required><?php foreach ($offices as $o): ?><option value="<?= (int) $o['id']; ?>"><?= esc($o['office_name']); ?></option><?php endforeach; ?></select></div>
-                <div class="col-md-6"><label class="form-label">AIP Reference Code</label><input type="text" name="aip_reference_code" class="form-control" required placeholder="1000-000-3-1-01-001-001"></div>
-                <div class="col-md-4"><label class="form-label">Sector Code</label><select name="sector_code" class="form-select"><option value="1000">1000 - General Public</option><option value="3000">3000 - Social</option><option value="8000">8000 - Economic</option><option value="9000">9000 - Other</option></select></div>
-                <div class="col-md-4"><label class="form-label">Funding Source</label><select name="funding_source" class="form-select"><option value="GF">General Fund</option><option value="20_DF">20% Development Fund</option><option value="LDRRMF">LDRRMF</option><option value="SEF">SEF</option><option value="TF">Trust Fund</option></select></div>
-                <div class="col-md-4"><label class="form-label">PPA Type</label><select name="ppa_type" class="form-select"><option value="PROGRAM">PROGRAM</option><option value="PROJECT">PROJECT</option><option value="ACTIVITY" selected>ACTIVITY</option></select></div>
-                <div class="col-12"><label class="form-label">PPA Description</label><input type="text" name="ppa_description" class="form-control" required></div>
-                <div class="col-md-4"><label class="form-label">PS Ceiling</label><input type="number" step="0.01" name="aip_ps_ceiling" class="form-control" value="0"></div>
-                <div class="col-md-4"><label class="form-label">MOOE Ceiling</label><input type="number" step="0.01" name="aip_mooe_ceiling" class="form-control" value="0"></div>
-                <div class="col-md-4"><label class="form-label">CO Ceiling</label><input type="number" step="0.01" name="aip_co_ceiling" class="form-control" value="0"></div>
-                <div class="col-md-6"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="is_gad_tagged" value="1" id="chkGad"><label class="form-check-label" for="chkGad">GAD Tagged</label></div></div>
-                <div class="col-md-6"><label class="form-label">GAD Attributed Amount</label><input type="number" step="0.01" name="gad_attributed_amount" class="form-control" value="0"></div>
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content">
+            <div class="modal-header flex-column align-items-stretch pb-0">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h5 class="modal-title" id="modalNewAipLabel">Register AIP Item</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <ul class="nav nav-tabs border-bottom-0" id="aipModalTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="tabBtnAipSingle" data-bs-toggle="tab" data-bs-target="#tabPaneAipSingle" type="button" role="tab" aria-controls="tabPaneAipSingle" aria-selected="true">
+                            Single Entry
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tabBtnAipImport" data-bs-toggle="tab" data-bs-target="#tabPaneAipImport" type="button" role="tab" aria-controls="tabPaneAipImport" aria-selected="false">
+                            Import Excel (All AIP Items)
+                        </button>
+                    </li>
+                </ul>
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save AIP</button></div>
-        </form>
+
+            <div class="modal-body">
+                <div class="tab-content" id="aipModalTabContent">
+                    <!-- Tab 1: Single Entry -->
+                    <div class="tab-pane fade show active" id="tabPaneAipSingle" role="tabpanel" aria-labelledby="tabBtnAipSingle">
+                        <form id="formSingleAip" method="post" action="<?= base_url('budget/settings/aip/store'); ?>" class="row g-3">
+                            <?= csrf_field(); ?>
+                            <div class="col-md-6">
+                                <label class="form-label">Department</label>
+                                <select name="department_id" class="form-select" required>
+                                    <?php foreach ($offices as $o): ?>
+                                        <option value="<?= (int) $o['id']; ?>"><?= esc($o['office_name']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">AIP Reference Code</label>
+                                <input type="text" name="aip_reference_code" class="form-control" required placeholder="1000-1011-001">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Sector Code</label>
+                                <select name="sector_code" class="form-select">
+                                    <option value="1000">1000 - General Public</option>
+                                    <option value="3000">3000 - Social</option>
+                                    <option value="8000">8000 - Economic</option>
+                                    <option value="9000">9000 - Other</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Funding Source</label>
+                                <select name="funding_source" class="form-select">
+                                    <option value="GF">General Fund</option>
+                                    <option value="20_DF">20% Development Fund</option>
+                                    <option value="LDRRMF">LDRRMF</option>
+                                    <option value="SEF">SEF</option>
+                                    <option value="TF">Trust Fund / NGA</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">PPA Type</label>
+                                <select name="ppa_type" class="form-select">
+                                    <option value="PROGRAM">PROGRAM</option>
+                                    <option value="PROJECT">PROJECT</option>
+                                    <option value="ACTIVITY" selected>ACTIVITY</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">PPA Description</label>
+                                <input type="text" name="ppa_description" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Expected Output</label>
+                                <input type="text" name="expected_output" class="form-control" placeholder="Expected deliverable / output">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Starting Date</label>
+                                <input type="text" name="start_date" class="form-control" placeholder="January 2027">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Completion Date</label>
+                                <input type="text" name="completion_date" class="form-control" placeholder="December 2027">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">PS Ceiling</label>
+                                <input type="number" step="0.01" name="aip_ps_ceiling" class="form-control" value="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">MOOE Ceiling</label>
+                                <input type="number" step="0.01" name="aip_mooe_ceiling" class="form-control" value="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">CO Ceiling</label>
+                                <input type="number" step="0.01" name="aip_co_ceiling" class="form-control" value="0">
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-check mt-4">
+                                    <input class="form-check-input" type="checkbox" name="is_gad_tagged" value="1" id="chkGad">
+                                    <label class="form-check-label" for="chkGad">GAD Tagged</label>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">GAD Attributed Amount</label>
+                                <input type="number" step="0.01" name="gad_attributed_amount" class="form-control" value="0">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">CC Adaptation</label>
+                                <input type="number" step="0.01" name="cc_adaptation_amount" class="form-control" value="0">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">CC Mitigation</label>
+                                <input type="number" step="0.01" name="cc_mitigation_amount" class="form-control" value="0">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">CC Typology Code</label>
+                                <input type="text" name="cc_typology_code" class="form-control" placeholder="A414-05">
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Tab 2: Bulk Excel Import -->
+                    <div class="tab-pane fade" id="tabPaneAipImport" role="tabpanel" aria-labelledby="tabBtnAipImport">
+                        <div class="alert alert-info py-2 mb-3 small">
+                            Upload a single AIP Excel workbook (e.g., <code>AIP 2027 - Final.xlsx</code>). Sector sheets (<strong>GENERAL PUBLIC</strong>, <strong>SOCIAL</strong>, <strong>ECONOMIC</strong>, <strong>OTHER with NGA's</strong>) are detected automatically, headers/sub-totals are skipped, and vertically merged ceilings are kept on the top row only to prevent double counting.
+                        </div>
+
+                        <form id="formAipImportPreview" class="row g-3 align-items-end mb-3" enctype="multipart/form-data">
+                            <div class="col-md-5">
+                                <label class="form-label fw-semibold" for="aipExcelFile">AIP Excel File (.xlsx / .xls)</label>
+                                <input type="file" id="aipExcelFile" name="aip_excel" class="form-control" accept=".xlsx,.xls" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="aipFallbackDept">Fallback Department (for External / Blank)</label>
+                                <select id="aipFallbackDept" name="fallback_department_id" class="form-select">
+                                    <?php foreach ($offices as $o): ?>
+                                        <?php $isMayorDefault = strtoupper((string) ($o['department_abbreviation'] ?? '')) === 'MO'; ?>
+                                        <option value="<?= (int) $o['id']; ?>" <?= $isMayorDefault ? 'selected' : ''; ?>><?= esc($o['office_name']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-semibold" for="aipDuplicateMode">Existing AIP Code Action</label>
+                                <select id="aipDuplicateMode" name="duplicate_mode" class="form-select">
+                                    <option value="upsert" selected>Update existing (Upsert)</option>
+                                    <option value="skip">Skip existing</option>
+                                    <option value="insert_all">Insert all as new</option>
+                                </select>
+                            </div>
+                            <div class="col-12 d-flex gap-2 align-items-center">
+                                <button type="submit" id="btnParseAipExcel" class="btn btn-outline-primary btn-sm">
+                                    <span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
+                                    Parse &amp; Preview Workbook
+                                </button>
+                                <span id="aipImportStatusText" class="small text-muted"></span>
+                            </div>
+                        </form>
+
+                        <div id="aipImportErrorBox" class="alert alert-danger py-2 small d-none"></div>
+
+                        <div id="aipImportPreviewContainer" class="d-none">
+                            <div id="aipImportSummaryBar" class="d-flex flex-wrap gap-2 mb-2"></div>
+
+                            <div class="row g-2 mb-2 align-items-center">
+                                <div class="col-md-4">
+                                    <select id="aipPreviewSectorFilter" class="form-select form-select-sm">
+                                        <option value="">All Sectors</option>
+                                        <option value="1000">1000 - General Public</option>
+                                        <option value="3000">3000 - Social</option>
+                                        <option value="8000">8000 - Economic</option>
+                                        <option value="9000">9000 - Other with NGA's</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="form-check form-check-sm">
+                                        <input class="form-check-input" type="checkbox" id="aipPreviewWarningsOnly">
+                                        <label class="form-check-label small" for="aipPreviewWarningsOnly">Show warnings / auto-mapped rows only</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-4 text-md-end small text-muted" id="aipPreviewVisibleCount"></div>
+                            </div>
+
+                            <div class="table-responsive border rounded" style="max-height: 360px; overflow-y: auto;">
+                                <table class="table table-sm table-hover align-middle mb-0 small" id="aipPreviewTable">
+                                    <thead class="table-light sticky-top">
+                                        <tr>
+                                            <th>Sheet / Row</th>
+                                            <th style="min-width: 140px;">AIP Code</th>
+                                            <th style="min-width: 110px;">Sector</th>
+                                            <th style="min-width: 190px;">Department</th>
+                                            <th style="min-width: 240px;">PPA Description</th>
+                                            <th style="min-width: 110px;">Source</th>
+                                            <th class="text-end">Total Ceiling</th>
+                                            <th>Flags</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="aipPreviewTbody" style="font-variant-numeric: tabular-nums;"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="formSingleAip" id="btnSaveSingleAip" class="btn btn-primary">
+                    <span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
+                    Save AIP
+                </button>
+                <button type="button" id="btnCommitAipImport" class="btn btn-success d-none" disabled>
+                    <span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
+                    Import All AIP Items
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -122,4 +317,302 @@
         </form>
     </div>
 </div>
+
+<script>
+(function () {
+    const csrfName = '<?= esc(csrf_token()); ?>';
+    let csrfToken = '<?= esc(csrf_hash()); ?>';
+    const previewUrl = '<?= base_url('budget/settings/aip/import-preview'); ?>';
+    const commitUrl = '<?= base_url('budget/settings/aip/import-commit'); ?>';
+    const officesList = <?= json_encode(array_map(static fn ($o) => [
+        'id'   => (int) $o['id'],
+        'name' => (string) $o['office_name'],
+    ], $offices), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+
+    let parsedRows = [];
+
+    const tabSingle = document.getElementById('tabBtnAipSingle');
+    const tabImport = document.getElementById('tabBtnAipImport');
+    const btnSaveSingle = document.getElementById('btnSaveSingleAip');
+    const btnCommitImport = document.getElementById('btnCommitAipImport');
+    const formSingle = document.getElementById('formSingleAip');
+    const formPreview = document.getElementById('formAipImportPreview');
+    const btnParse = document.getElementById('btnParseAipExcel');
+    const statusText = document.getElementById('aipImportStatusText');
+    const errorBox = document.getElementById('aipImportErrorBox');
+    const previewContainer = document.getElementById('aipImportPreviewContainer');
+    const summaryBar = document.getElementById('aipImportSummaryBar');
+    const tbody = document.getElementById('aipPreviewTbody');
+    const sectorFilter = document.getElementById('aipPreviewSectorFilter');
+    const warningsOnlyChk = document.getElementById('aipPreviewWarningsOnly');
+    const visibleCountEl = document.getElementById('aipPreviewVisibleCount');
+
+    function setLoading(btn, loading) {
+        if (!btn) return;
+        btn.disabled = loading;
+        const spinner = btn.querySelector('.spinner-border');
+        if (spinner) {
+            spinner.classList.toggle('d-none', !loading);
+        }
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function formatMoney(num) {
+        return '₱' + Number(num || 0).toLocaleString('en-PH', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
+    }
+
+    if (tabSingle && tabImport) {
+        tabSingle.addEventListener('shown.bs.tab', function () {
+            btnSaveSingle.classList.remove('d-none');
+            btnCommitImport.classList.add('d-none');
+        });
+        tabImport.addEventListener('shown.bs.tab', function () {
+            btnSaveSingle.classList.add('d-none');
+            btnCommitImport.classList.remove('d-none');
+        });
+    }
+
+    if (formSingle) {
+        formSingle.addEventListener('submit', function () {
+            setLoading(btnSaveSingle, true);
+        });
+    }
+
+    function renderSummary(summary) {
+        const badges = [
+            '<span class="badge bg-primary-subtle text-primary border">Rows: ' + summary.total_rows + '</span>',
+            '<span class="badge bg-success-subtle text-success border">Total Ceiling: ' + formatMoney(summary.total_ceiling) + '</span>',
+            '<span class="badge bg-light text-dark border">Sheets: ' + escapeHtml((summary.sheets_detected || []).join(', ')) + '</span>',
+        ];
+        if (summary.auto_generated_codes > 0) {
+            badges.push('<span class="badge bg-warning-subtle text-dark border">Auto-Codes: ' + summary.auto_generated_codes + '</span>');
+        }
+        if (summary.duplicate_suffixed > 0) {
+            badges.push('<span class="badge bg-warning-subtle text-dark border">Duplicate Suffixed: ' + summary.duplicate_suffixed + '</span>');
+        }
+        if (summary.fallback_office_rows > 0) {
+            badges.push('<span class="badge bg-info-subtle text-dark border">Fallback Office: ' + summary.fallback_office_rows + '</span>');
+        }
+        if (summary.merged_ceiling_children > 0) {
+            badges.push('<span class="badge bg-secondary-subtle text-dark border">Merged Ceiling Children (₱0): ' + summary.merged_ceiling_children + '</span>');
+        }
+        summaryBar.innerHTML = badges.join(' ');
+    }
+
+    function buildOfficeOptions(selectedId) {
+        return officesList.map(function (o) {
+            const sel = Number(o.id) === Number(selectedId) ? ' selected' : '';
+            return '<option value="' + o.id + '"' + sel + '>' + escapeHtml(o.name) + '</option>';
+        }).join('');
+    }
+
+    function buildSectorOptions(selected) {
+        const opts = [
+            ['1000', '1000 - General Public'],
+            ['3000', '3000 - Social'],
+            ['8000', '8000 - Economic'],
+            ['9000', '9000 - Other'],
+        ];
+        return opts.map(function (item) {
+            const sel = item[0] === String(selected) ? ' selected' : '';
+            return '<option value="' + item[0] + '"' + sel + '>' + item[1] + '</option>';
+        }).join('');
+    }
+
+    function buildSourceOptions(selected) {
+        const opts = [
+            ['GF', 'GF'],
+            ['20_DF', '20_DF'],
+            ['LDRRMF', 'LDRRMF'],
+            ['SEF', 'SEF'],
+            ['TF', 'TF'],
+        ];
+        return opts.map(function (item) {
+            const sel = item[0] === String(selected) ? ' selected' : '';
+            return '<option value="' + item[0] + '"' + sel + '>' + item[1] + '</option>';
+        }).join('');
+    }
+
+    function renderPreviewTable() {
+        const sectorVal = sectorFilter ? sectorFilter.value : '';
+        const warningsOnly = warningsOnlyChk ? warningsOnlyChk.checked : false;
+        let visibleCount = 0;
+
+        const html = [];
+        parsedRows.forEach(function (row, idx) {
+            if (sectorVal !== '' && String(row.sector_code) !== sectorVal) {
+                return;
+            }
+            const hasFlags = (row.warnings && row.warnings.length > 0) || row.is_merged_ceiling_child;
+            if (warningsOnly && !hasFlags) {
+                return;
+            }
+            visibleCount++;
+
+            const flagBadges = [];
+            if (row.auto_generated_code) {
+                flagBadges.push('<span class="badge bg-warning text-dark">Auto Code</span>');
+            }
+            if (row.duplicate_auto_suffixed) {
+                flagBadges.push('<span class="badge bg-warning text-dark">Dup Suffixed</span>');
+            }
+            if (row.used_fallback_department) {
+                flagBadges.push('<span class="badge bg-info text-dark" title="' + escapeHtml(row.implementing_office_label || 'Blank') + '">Fallback: ' + escapeHtml(row.implementing_office_label || 'Blank') + '</span>');
+            }
+            if (row.is_merged_ceiling_child) {
+                flagBadges.push('<span class="badge bg-secondary">Merged Ceiling</span>');
+            }
+            if (row.is_gad_tagged) {
+                flagBadges.push('<span class="badge bg-success">GAD</span>');
+            }
+            if (row.is_climate_change_tagged) {
+                flagBadges.push('<span class="badge bg-primary">CC</span>');
+            }
+
+            html.push(
+                '<tr data-row-idx="' + idx + '">' +
+                    '<td><span class="text-muted">' + escapeHtml(row.sheet_name) + ' #' + row.excel_row + '</span></td>' +
+                    '<td><input type="text" class="form-control form-control-sm aip-edit-code" value="' + escapeHtml(row.aip_reference_code) + '"></td>' +
+                    '<td><select class="form-select form-select-sm aip-edit-sector">' + buildSectorOptions(row.sector_code) + '</select></td>' +
+                    '<td><select class="form-select form-select-sm aip-edit-dept">' + buildOfficeOptions(row.department_id) + '</select></td>' +
+                    '<td><div class="text-wrap" style="max-width: 280px;">' + escapeHtml(row.ppa_description) + '</div></td>' +
+                    '<td><select class="form-select form-select-sm aip-edit-source">' + buildSourceOptions(row.funding_source) + '</select>' +
+                        (row.funding_source_label ? '<div class="text-muted" style="font-size: 0.7rem;">Excel: ' + escapeHtml(row.funding_source_label) + '</div>' : '') +
+                    '</td>' +
+                    '<td class="text-end fw-semibold">' + formatMoney(row.aip_total_amount) + '</td>' +
+                    '<td>' + flagBadges.join(' ') + '</td>' +
+                '</tr>'
+            );
+        });
+
+        tbody.innerHTML = html.join('');
+        if (visibleCountEl) {
+            visibleCountEl.textContent = 'Showing ' + visibleCount + ' of ' + parsedRows.length + ' rows';
+        }
+    }
+
+    if (tbody) {
+        tbody.addEventListener('change', function (e) {
+            const tr = e.target.closest('tr[data-row-idx]');
+            if (!tr) return;
+            const idx = Number(tr.getAttribute('data-row-idx'));
+            if (!parsedRows[idx]) return;
+
+            if (e.target.classList.contains('aip-edit-code')) {
+                parsedRows[idx].aip_reference_code = e.target.value.trim();
+            } else if (e.target.classList.contains('aip-edit-sector')) {
+                parsedRows[idx].sector_code = e.target.value;
+            } else if (e.target.classList.contains('aip-edit-dept')) {
+                parsedRows[idx].department_id = Number(e.target.value);
+            } else if (e.target.classList.contains('aip-edit-source')) {
+                parsedRows[idx].funding_source = e.target.value;
+            }
+        });
+    }
+
+    if (sectorFilter) {
+        sectorFilter.addEventListener('change', renderPreviewTable);
+    }
+    if (warningsOnlyChk) {
+        warningsOnlyChk.addEventListener('change', renderPreviewTable);
+    }
+
+    if (formPreview) {
+        formPreview.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            errorBox.classList.add('d-none');
+            errorBox.textContent = '';
+
+            const fileInput = document.getElementById('aipExcelFile');
+            if (!fileInput || !fileInput.files || !fileInput.files.length) {
+                errorBox.textContent = 'Please select an Excel file first.';
+                errorBox.classList.remove('d-none');
+                return;
+            }
+
+            const fd = new FormData(formPreview);
+            fd.append(csrfName, csrfToken);
+
+            setLoading(btnParse, true);
+            statusText.textContent = 'Parsing workbook...';
+
+            try {
+                const res = await fetch(previewUrl, {
+                    method: 'POST',
+                    body: fd,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await res.json();
+                if (data.csrf_token) {
+                    csrfToken = data.csrf_token;
+                }
+                if (!res.ok || !data.ok) {
+                    throw new Error(data.message || 'Failed to parse workbook.');
+                }
+
+                parsedRows = data.rows || [];
+                renderSummary(data.summary || {});
+                renderPreviewTable();
+                previewContainer.classList.remove('d-none');
+                btnCommitImport.disabled = parsedRows.length === 0;
+                statusText.textContent = 'Parsed ' + parsedRows.length + ' AIP items for FY ' + (data.fiscalYear || '') + '.';
+            } catch (err) {
+                previewContainer.classList.add('d-none');
+                btnCommitImport.disabled = true;
+                statusText.textContent = '';
+                errorBox.textContent = err.message || 'An error occurred while parsing the workbook.';
+                errorBox.classList.remove('d-none');
+            } finally {
+                setLoading(btnParse, false);
+            }
+        });
+    }
+
+    if (btnCommitImport) {
+        btnCommitImport.addEventListener('click', async function () {
+            if (!parsedRows.length) return;
+            errorBox.classList.add('d-none');
+            setLoading(btnCommitImport, true);
+            statusText.textContent = 'Importing ' + parsedRows.length + ' AIP items...';
+
+            try {
+                const fd = new FormData();
+                fd.append(csrfName, csrfToken);
+                fd.append('duplicate_mode', document.getElementById('aipDuplicateMode')?.value || 'upsert');
+                fd.append('rows_json', JSON.stringify(parsedRows));
+
+                const res = await fetch(commitUrl, {
+                    method: 'POST',
+                    body: fd,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await res.json();
+                if (data.csrf_token) {
+                    csrfToken = data.csrf_token;
+                }
+                if (!res.ok || !data.ok) {
+                    throw new Error(data.message || 'Import failed.');
+                }
+
+                window.location.href = data.redirect || '<?= base_url('budget/settings#aip'); ?>';
+            } catch (err) {
+                errorBox.textContent = err.message || 'Failed to commit AIP import.';
+                errorBox.classList.remove('d-none');
+                statusText.textContent = '';
+                setLoading(btnCommitImport, false);
+            }
+        });
+    }
+})();
+</script>
 <?= $this->endSection(); ?>
