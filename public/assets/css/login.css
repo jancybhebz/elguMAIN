@@ -68,6 +68,7 @@ body.auth-page {
   height: 42px;
   flex: 0 0 42px;
   object-fit: contain;
+  background-color: transparent;
 }
 
 .auth-brand__name { overflow-wrap: anywhere; }
@@ -108,6 +109,46 @@ body.auth-page {
 
 .auth-submit:hover, .auth-submit:focus { background: #2068ae; }
 .auth-submit svg { width: 17px; height: 17px; }
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--auth-muted);
+  font-size: .78rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1 1 0;
+  height: 1px;
+  background: var(--auth-border);
+}
+
+.auth-sso {
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #d5dde4;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--auth-ink);
+  font-size: .88rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.auth-sso:hover, .auth-sso:focus {
+  border-color: #b7c4d0;
+  background: #f8fafc;
+  color: var(--auth-ink);
+}
 
 .auth-registration {
   margin: 23px 0 0;

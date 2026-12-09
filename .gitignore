@@ -85,7 +85,7 @@ phpunit
 # Composer
 #-------------------------
 vendor/
-
+android-meter-reader/
 #-------------------------
 # IDE / Development Files
 #-------------------------

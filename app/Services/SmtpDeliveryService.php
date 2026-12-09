@@ -22,7 +22,7 @@ class SmtpDeliveryService
         return ['access_token' => $token->getToken(), 'refresh_token' => (string) $token->getRefreshToken(), 'expires' => $token->getExpires()];
     }
 
-    public function send(array $settings, string $to, string $subject, string $body): void
+    public function send(array $settings, string $to, string $subject, string $body, bool $html = false, array $attachments = []): void
     {
         $mail = new PHPMailer(true);
         $mail->isSMTP();
@@ -33,7 +33,9 @@ class SmtpDeliveryService
         $mail->SMTPSecure = $encryption === 'ssl' ? PHPMailer::ENCRYPTION_SMTPS : ($encryption === 'none' ? '' : PHPMailer::ENCRYPTION_STARTTLS);
         $mail->SMTPAutoTLS = $encryption === 'tls';
         $mail->Timeout = 15;
-        if (($settings['auth'] ?? 'password') === 'oauth') {
+        $auth = (string) ($settings['auth'] ?? 'authlogin');
+        $secretPassword = (string) ($settings['secret_password'] ?? $settings['password'] ?? '');
+        if (in_array($auth, ['xoauth2', 'oauth'], true) && (! empty($settings['refresh_token']) || ! empty($settings['access_token']) || $secretPassword === '')) {
             $this->refreshAccessToken($settings);
             $mail->AuthType = 'XOAUTH2';
             $username = (string) $settings['username'];
@@ -43,13 +45,26 @@ class SmtpDeliveryService
                 public function getOauth64(): string { return base64_encode('user=' . $this->username . "\1auth=Bearer " . $this->accessToken . "\1\1"); }
             });
         } else {
+            $mail->AuthType = 'LOGIN';
             $mail->Username = (string) $settings['username'];
-            $mail->Password = (string) ($settings['password'] ?? '');
+            $mail->Password = $secretPassword;
         }
         $mail->setFrom((string) $settings['from_email'], (string) $settings['from_name']);
         $mail->addAddress($to);
         $mail->Subject = $subject;
+        if ($html) $mail->isHTML(true);
         $mail->Body = $body;
+        foreach ($attachments as $attachment) {
+            if (! is_array($attachment) || ! isset($attachment['content'], $attachment['filename'])) {
+                continue;
+            }
+            $mail->addStringAttachment(
+                (string) $attachment['content'],
+                (string) $attachment['filename'],
+                PHPMailer::ENCODING_BASE64,
+                (string) ($attachment['mime'] ?? 'application/pdf')
+            );
+        }
         $mail->send();
     }
 
@@ -57,7 +72,12 @@ class SmtpDeliveryService
     {
         if (! empty($settings['expires']) && (int) $settings['expires'] > time() + 60) return;
         if (empty($settings['refresh_token'])) throw new RuntimeException('Reconnect the mailbox to refresh its authorization.');
-        $provider = $this->oauthProvider((string) $settings['provider'], (string) $settings['client_id'], (string) $settings['client_secret'], (string) $settings['redirect_uri']);
+        $provider = $this->oauthProvider(
+            (string) $settings['provider'],
+            (string) ($settings['client_id'] ?? env('EMAIL_OAUTH_CLIENT_ID', '')),
+            (string) ($settings['client_secret'] ?? env('EMAIL_OAUTH_CLIENT_SECRET', '')),
+            (string) $settings['redirect_uri']
+        );
         $token = $provider->getAccessToken('refresh_token', ['refresh_token' => $settings['refresh_token']]);
         $settings['access_token'] = $token->getToken();
         $settings['expires'] = $token->getExpires();

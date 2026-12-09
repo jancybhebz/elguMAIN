@@ -1,7 +1,84 @@
-<?= $this->extend('layouts/main'); ?><?= $this->section('content'); ?><?= $this->include('waterworks/_nav'); ?>
-<div class="container-fluid px-3 px-md-4 py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div><div class="small text-uppercase text-secondary">Waterworks Operations</div><h1 class="h3 mb-0">Overview</h1></div><a class="btn btn-primary" href="<?= base_url('waterworks/customers/new'); ?>">Register consumer</a></div>
-    <nav class="d-flex flex-wrap gap-2 pb-3 border-bottom mb-3" aria-label="Waterworks"><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('waterworks/requests'); ?>">Service requests</a><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('waterworks/ledger'); ?>">Billing and ledger</a><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('waterworks/work-orders'); ?>">Work orders</a><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('waterworks/rates'); ?>">Rates and officers</a></nav>
-    <div class="row g-3 mb-4"><?php foreach ([['Consumer accounts', $stats['customers']], ['Active connections', $stats['active']], ['Open requests', $stats['open_requests']], ['Awaiting payment', $stats['pending_payment']], ['Outstanding balance', '₱' . number_format($stats['unpaid_balance'], 2)]] as [$label, $value]): ?><div class="col-6 col-xl"><div class="card h-100"><div class="card-body"><div class="small text-secondary"><?= esc($label); ?></div><div class="h4 mb-0 mt-2"><?= is_numeric($value) ? number_format((int) $value) : esc($value); ?></div></div></div></div><?php endforeach; ?></div>
-    <section class="border-top pt-3"><div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h5 mb-0">Latest service requests</h2><a href="<?= base_url('waterworks/requests'); ?>">All requests</a></div><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Request</th><th>Consumer</th><th>Service</th><th>Status</th><th>Submitted</th></tr></thead><tbody><?php foreach ($requests as $row): ?><tr><td><?= esc($row['request_number']); ?></td><td><?= esc($row['last_name'] . ', ' . $row['first_name'] . ' ' . ($row['middle_name'] ?? '')); ?><div class="small text-secondary"><?= esc($row['customer_id']); ?></div></td><td><?= esc(ucwords(str_replace('_', ' ', $row['type_of_service']))); ?></td><td><?= esc(ucwords(str_replace('_', ' ', $row['status']))); ?></td><td><?= esc($row['created_at']); ?></td></tr><?php endforeach; ?><?php if ($requests === []): ?><tr><td colspan="5" class="text-secondary">No requests recorded.</td></tr><?php endif; ?></tbody></table></div></section>
-</div><?= $this->endSection(); ?>
+<?= $this->extend('layouts/main'); ?>
+<?= $this->section('content'); ?>
+<div class="app-page">
+    <header class="app-header">
+        <div>
+            <div class="app-eyebrow">Waterworks Operations</div>
+            <h1 class="app-header__title">Overview</h1>
+        </div>
+        <div class="app-header__actions">
+            <a class="btn btn-primary" href="<?= base_url('waterworks/customers/new'); ?>">
+                <i data-feather="user-plus" aria-hidden="true"></i>
+                <span>Register consumer</span>
+            </a>
+        </div>
+    </header>
+
+    <?= $this->include('waterworks/_nav'); ?>
+
+    <?php
+    $statCards = [
+        ['Consumer accounts', $stats['customers'], 'users', '', false],
+        ['Active connections', $stats['active'], 'check-circle', 'app-stat-card__icon--success', false],
+        ['Open requests', $stats['open_requests'], 'inbox', 'app-stat-card__icon--info', false],
+        ['Awaiting payment', $stats['pending_payment'], 'clock', 'app-stat-card__icon--warning', false],
+        ['Outstanding balance', $stats['unpaid_balance'], 'dollar-sign', 'app-stat-card__icon--danger', true],
+    ];
+    ?>
+    <div class="row g-3">
+        <?php foreach ($statCards as [$label, $value, $icon, $tone, $isMoney]): ?>
+            <div class="col-6 col-xl">
+                <div class="app-stat-card">
+                    <div class="app-stat-card__top">
+                        <span class="app-stat-card__label"><?= esc($label); ?></span>
+                        <span class="app-stat-card__icon <?= esc($tone, 'attr'); ?>">
+                            <i data-feather="<?= esc($icon, 'attr'); ?>" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="app-stat-card__value"><?= $isMoney ? '₱' . number_format((float) $value, 2) : number_format((int) $value); ?></div>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <section class="app-card">
+        <div class="app-card__header">
+            <h2 class="app-card__title">Latest service requests</h2>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= base_url('waterworks/requests'); ?>">
+                <span>All requests</span>
+                <i data-feather="arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Request</th>
+                        <th>Consumer</th>
+                        <th>Service</th>
+                        <th>Status</th>
+                        <th>Submitted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($requests as $row): ?>
+                        <tr>
+                            <td class="fw-semibold"><?= esc($row['request_number']); ?></td>
+                            <td>
+                                <?= esc($row['last_name'] . ', ' . $row['first_name'] . ' ' . ($row['middle_name'] ?? '')); ?>
+                                <div class="small text-secondary"><?= esc($row['customer_id']); ?></div>
+                            </td>
+                            <td><?= esc(ucwords(str_replace('_', ' ', $row['type_of_service']))); ?></td>
+                            <td><span class="badge text-bg-light border"><?= esc(ucwords(str_replace('_', ' ', $row['status']))); ?></span></td>
+                            <td class="text-secondary small"><?= esc($row['created_at']); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <?php if ($requests === []): ?>
+                        <tr><td colspan="5" class="text-secondary">No requests recorded.</td></tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+<?= $this->endSection(); ?>

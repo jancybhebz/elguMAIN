@@ -1,0 +1,53 @@
+#visual-editor {
+    height: 58vh;
+    min-height: 430px;
+    border: 1px solid var(--admin-line, #e7ebef);
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.template-designer-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-height: 58vh;
+    overflow-y: auto;
+}
+
+.template-designer-panel {
+    border: 1px solid var(--admin-line, #e7ebef);
+    border-radius: 5px;
+    background: #fafbfc;
+    padding: 0.5rem;
+}
+
+.template-token-picker {
+    max-width: 340px;
+}
+
+.template-preview-frame {
+    width: 100%;
+    height: 65vh;
+    border: 1px solid var(--admin-line, #e7ebef);
+    border-radius: 5px;
+    background: #fff;
+}
+
+#rich-editor .tox-tinymce {
+    max-width: 100%;
+}
+
+.template-section {
+    padding: 16px;
+}
+
+.template-signatures {
+    display: flex;
+    gap: 24px;
+}
+
+.template-signatures > div {
+    flex: 1;
+    border-top: 1px solid #333;
+    padding-top: 6px;
+}

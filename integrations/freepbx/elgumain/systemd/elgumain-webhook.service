@@ -1,0 +1,17 @@
+[Unit]
+Description=FreePBX 17 AMI-to-Webhook Bridge for elguMAIN
+After=network.target asterisk.service mariadb.service
+Wants=asterisk.service
+
+[Service]
+Type=simple
+User=asterisk
+Group=asterisk
+ExecStart=/usr/bin/php /var/www/html/admin/modules/elgumain/bin/webhook-daemon.php
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

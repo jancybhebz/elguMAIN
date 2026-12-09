@@ -52,6 +52,10 @@ class CimsCitizenServicesService
             ]);
             $id = (int) $this->db->insertID();
         }
+        $designer=new \App\Services\TemplateDesignerService($this->db);
+        $designer->ensureDefaults();
+        $shared=$this->db->table('document_templates')->where('template_code','cims.certificate.'.$code)->orderBy('id','DESC')->get()->getRowArray();
+        if($shared!==null)$designer->save(['template_code'=>'cims.certificate.'.$code,'template_name'=>$shared['template_name'],'content_html'=>$template,'content_css'=>$shared['content_css'],'active'=>(string)$shared['active']],(int)$shared['id']);
         $this->audit->record($actorId, 'certificate.type_configured', 'certificate_type', $id, ['template_version' => $existing === null ? 1 : (int) $existing['template_version'] + 1, 'active' => (bool) ! empty($input['activate'])]);
         return $id;
     }
@@ -66,7 +70,24 @@ class CimsCitizenServicesService
         if ($activeOnly) {
             $builder->where('active', 1);
         }
-        return $builder->get()->getResultArray();
+        $rows=$builder->get()->getResultArray();
+        if(!$activeOnly&&$this->db->tableExists('document_templates'))foreach($rows as &$row){$shared=$this->db->table('document_templates')->where(['template_code'=>'cims.certificate.'.$row['code'],'active'=>1])->orderBy('id','DESC')->get()->getRowArray();if($shared)$row['template_html']=$shared['content_html'];}
+        return $rows;
+    }
+
+    public function toggleCertificateType(int $id, int $actorId): void
+    {
+        $existing = $this->db->table('cims_certificate_types')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Certificate type not found.');
+        }
+        $newState = empty($existing['active']) ? 1 : 0;
+        $this->db->table('cims_certificate_types')->where('id', $id)->update([
+            'active'     => $newState,
+            'updated_by' => $actorId,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+        $this->audit->record($actorId, 'certificate.type_toggled', 'certificate_type', $id, ['active' => (bool) $newState]);
     }
 
     public function requestCertificate(int $userId, int $citizenId, int $typeId, string $purpose): int
@@ -286,6 +307,55 @@ class CimsCitizenServicesService
         $id = (int) $this->db->insertID();
         $this->audit->record($actorId, 'appointment.service_created', 'appointment_service', $id, ['service_code' => $code]);
         return $id;
+    }
+
+    public function appointmentServices(bool $activeOnly = false): array
+    {
+        $builder = $this->db->table('cims_appointment_services')->orderBy('office_name')->orderBy('name');
+        if ($activeOnly) {
+            $builder->where('active', 1);
+        }
+        return $builder->get()->getResultArray();
+    }
+
+    public function updateAppointmentService(int $id, array $input, int $actorId): void
+    {
+        $existing = $this->db->table('cims_appointment_services')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Appointment service not found.');
+        }
+        $code = strtolower(trim((string) ($input['service_code'] ?? '')));
+        $name = trim((string) ($input['name'] ?? ''));
+        $office = trim((string) ($input['office_name'] ?? ''));
+        $duration = (int) ($input['duration_minutes'] ?? 30);
+        $capacity = (int) ($input['default_capacity'] ?? 1);
+        if (preg_match('/^[a-z0-9_-]{3,50}$/', $code) !== 1 || $name === '' || mb_strlen($name) > 150 || $office === '' || mb_strlen($office) > 150 || $duration < 5 || $duration > 480 || $capacity < 1 || $capacity > 500) {
+            throw new InvalidArgumentException('Enter a valid service code, name, office, duration, and slot capacity.');
+        }
+        if ($this->db->table('cims_appointment_services')->where('service_code', $code)->where('id !=', $id)->countAllResults() > 0) {
+            throw new InvalidArgumentException('That appointment service code already exists.');
+        }
+        $this->db->table('cims_appointment_services')->where('id', $id)->update([
+            'service_code'     => $code,
+            'name'             => $name,
+            'office_name'      => $office,
+            'description'      => mb_substr(trim((string) ($input['description'] ?? '')), 0, 500) ?: null,
+            'duration_minutes' => $duration,
+            'default_capacity' => $capacity,
+            'active'           => (int) ! empty($input['active']),
+        ]);
+        $this->audit->record($actorId, 'appointment.service_updated', 'appointment_service', $id, ['service_code' => $code]);
+    }
+
+    public function toggleAppointmentService(int $id, int $actorId): void
+    {
+        $existing = $this->db->table('cims_appointment_services')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Appointment service not found.');
+        }
+        $newState = empty($existing['active']) ? 1 : 0;
+        $this->db->table('cims_appointment_services')->where('id', $id)->update(['active' => $newState]);
+        $this->audit->record($actorId, 'appointment.service_toggled', 'appointment_service', $id, ['active' => (bool) $newState]);
     }
 
     public function createAppointmentSlot(int $serviceId, string $startsAt, string $endsAt, int $capacity, int $actorId): int
@@ -511,10 +581,10 @@ class CimsCitizenServicesService
             '{{issued_date}}' => date('F j, Y', strtotime($issuedAt)), '{{issuing_office}}' => $type['issuing_office'],
             '{{barangay}}' => (string) ($citizen['barangay'] ?? 'Municipality of Paete'),
         ];
-        foreach ($replacements as $placeholder => $value) {
-            $template = str_replace($placeholder, esc((string) $value), $template);
-        }
-        return $template;
+        $tokens=[];
+        foreach($replacements as $placeholder=>$value)$tokens[trim($placeholder,'{}')]=$value;
+        $rendered=(new \App\Services\TemplateDesignerService())->render('cims.certificate.'.strtolower((string)$type['code']),$tokens,$template);
+        return '<style>'.$rendered['css'].'</style>'.$rendered['html'];
     }
 
     private function sanitizeTemplate(string $html): string

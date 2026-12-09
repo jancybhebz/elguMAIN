@@ -1,0 +1,3 @@
+"Transaction number","Request type",Subject,Citizen,Email,Mobile,"Assigned office","Assigned role",Status,Priority,"SLA due",Created
+TRX-0000002,"General request","Request 2","Citizen 2",frank.delarosa+1@paete.gov.ph,09065554690,"Office of the MISO",,received,normal,"2026-12-06 16:45:59","2026-12-01 16:45:59"
+TRX-0000001,"General request","Request 1","Citizen 1",frank.delarosa+1@paete.gov.ph,09065554690,,,received,normal,"2026-12-06 15:48:19","2026-12-01 15:48:19"

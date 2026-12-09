@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\HTTP\Files\UploadedFile;
 use DomainException;
 use InvalidArgumentException;
 use RuntimeException;
@@ -28,6 +29,7 @@ class BusinessPermitService
     private const NUMERIC = ['capital_investment', 'gross_sales', 'total_amount_paid', 'male_employees', 'female_employees', 'employee_count', 'business_area', 'floor_area', 'gross_sales_essential', 'gross_sales_non_essential', 'surcharge', 'interest'];
     private const DATE_FIELDS = ['application_date', 'or_date', 'or_date_2', 'or_date_3', 'or_date_4', 'date_issued', 'valid_until'];
     private const TYPES = ['compliance', 'case', 'notice', 'issuance'];
+    public const ISSUANCE_TYPES = ['permit' => 'Business Permit', 'certification' => 'Certification'];
     private BaseConnection $db;
 
     public function __construct(?BaseConnection $db = null) { $this->db = $db ?? db_connect(); }
@@ -47,9 +49,34 @@ class BusinessPermitService
 
     public function establishments(string $query = ''): array
     {
-        $builder = $this->db->table('business_establishments')->orderBy('business_name');
+        $builder = $this->db->table('business_establishments')
+            ->select('id, business_identification_number, permit_no, business_name, trade_name, first_name, middle_name, last_name, extension_name, business_address, barangay, tax_year, date_issued, valid_until, email_address, contact_number, nature_of_business')
+            ->orderBy('business_name');
         if (trim($query) !== '') $builder->groupStart()->like('business_name', trim($query))->orLike('trade_name', trim($query))->orLike('business_identification_number', trim($query))->orLike('permit_no', trim($query))->orLike('last_name', trim($query))->orLike('barangay', trim($query))->groupEnd();
         return $builder->limit(2000)->get()->getResultArray();
+    }
+
+    public function expiringEstablishments(int $days = 60, int $limit = 8): array
+    {
+        $cutoff = date('Y-m-d', strtotime('+' . $days . ' days'));
+        return $this->db->table('business_establishments')
+            ->select('id, business_identification_number, permit_no, business_name, trade_name, barangay, valid_until')
+            ->where('valid_until IS NOT NULL', null, false)
+            ->where('valid_until <=', $cutoff)
+            ->orderBy('valid_until', 'ASC')
+            ->limit($limit)
+            ->get()
+            ->getResultArray();
+    }
+
+    public function establishmentOptions(int $limit = 500): array
+    {
+        return $this->db->table('business_establishments')
+            ->select('id, business_name, business_identification_number, permit_no')
+            ->orderBy('business_name', 'ASC')
+            ->limit($limit)
+            ->get()
+            ->getResultArray();
     }
 
     public function establishmentsData(array $request): array
@@ -190,26 +217,396 @@ class BusinessPermitService
     public function records(string $type): array
     {
         if (! in_array($type, self::TYPES, true)) throw new InvalidArgumentException('Unknown record type.');
-        return $this->db->table('business_records r')->select('r.*, e.business_name, e.business_identification_number, e.permit_no')->join('business_establishments e', 'e.id = r.establishment_id')->where('r.record_type', $type)->orderBy('r.created_at', 'DESC')->limit(2000)->get()->getResultArray();
+        $rows = $this->db->table('business_records r')
+            ->select('r.*, e.business_name, e.business_identification_number, e.permit_no, e.first_name, e.middle_name, e.last_name, e.extension_name')
+            ->join('business_establishments e', 'e.id = r.establishment_id')
+            ->where('r.record_type', $type)
+            ->orderBy('r.created_at', 'DESC')
+            ->limit(2000)
+            ->get()
+            ->getResultArray();
+
+        if ($type === 'case' && $rows !== [] && $this->db->tableExists('business_record_attachments')) {
+            $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
+            $byRecord = [];
+            foreach ($this->db->table('business_record_attachments')
+                ->select('id, record_id, original_name, mime_type, file_size, created_at')
+                ->whereIn('record_id', $ids)
+                ->orderBy('created_at', 'ASC')
+                ->get()
+                ->getResultArray() as $att) {
+                $byRecord[(int) $att['record_id']][] = $att;
+            }
+            foreach ($rows as &$row) {
+                $row['attachments'] = $byRecord[(int) $row['id']] ?? [];
+            }
+            unset($row);
+        }
+
+        return $rows;
     }
 
-    public function saveRecord(string $type, array $input, int $actor, ?int $id = null): int
+    public static function formatRecordNumber(string $type, int $sequence): string
+    {
+        $prefix = match ($type) {
+            'case' => 'C',
+            'notice' => 'N',
+            default => '',
+        };
+        if ($prefix === '') {
+            return '';
+        }
+        return $prefix . str_pad((string) max(1, $sequence), 8, '0', STR_PAD_LEFT);
+    }
+
+    public function nextRecordNumber(string $type): string
+    {
+        $prefix = match ($type) {
+            'case' => 'C',
+            'notice' => 'N',
+            default => '',
+        };
+        if ($prefix === '') {
+            return '';
+        }
+        $max = 0;
+        $rows = $this->db->table('business_records')
+            ->select('reference_no')
+            ->where('record_type', $type)
+            ->like('reference_no', $prefix, 'after')
+            ->get()
+            ->getResultArray();
+        foreach ($rows as $row) {
+            $ref = trim((string) ($row['reference_no'] ?? ''));
+            if (preg_match('/^' . preg_quote($prefix, '/') . '(\d{8})$/', $ref, $matches) === 1) {
+                $max = max($max, (int) $matches[1]);
+            }
+        }
+        return self::formatRecordNumber($type, $max + 1);
+    }
+
+    public static function ownerFullName(array $establishment): string
+    {
+        $raw = $establishment['data'] ?? json_decode((string) ($establishment['raw_data_json'] ?? ''), true);
+        $raw = is_array($raw) ? $raw : [];
+        $parts = array_filter([
+            trim((string) ($establishment['first_name'] ?? $raw['first_name'] ?? '')),
+            trim((string) ($establishment['middle_name'] ?? $raw['middle_name'] ?? '')),
+            trim((string) ($establishment['last_name'] ?? $raw['last_name'] ?? '')),
+            trim((string) ($establishment['extension_name'] ?? $raw['extension_name'] ?? '')),
+        ], static fn (string $part): bool => $part !== '');
+        return implode(' ', $parts);
+    }
+
+    public static function ownerEmail(array $establishment): string
+    {
+        $raw = $establishment['data'] ?? json_decode((string) ($establishment['raw_data_json'] ?? ''), true);
+        $raw = is_array($raw) ? $raw : [];
+        return trim((string) ($establishment['email_address'] ?? $raw['email_address'] ?? ''));
+    }
+
+    public function sendNoticeEmail(array $input, array $preferences = []): string
+    {
+        $establishmentId = (int) ($input['establishment_id'] ?? 0);
+        $title = trim((string) ($input['title'] ?? ''));
+        if ($establishmentId < 1 || $title === '') {
+            throw new InvalidArgumentException('Select a business and enter a notice title before sending.');
+        }
+
+        $establishment = $this->establishment($establishmentId);
+        if ($establishment === null) {
+            throw new InvalidArgumentException('The selected business was not found.');
+        }
+
+        $email = self::ownerEmail($establishment);
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new InvalidArgumentException('The selected business owner does not have a valid email address.');
+        }
+
+        $settings = (new SystemMessagingSettings())->get('email');
+        if (empty($settings['provider']) || empty($settings['host']) || empty($settings['from_email'])) {
+            throw new RuntimeException('Email delivery is not configured in System Preferences.');
+        }
+
+        $templateService = new BusinessPermitTemplateService($this->db);
+        $templateId = (int) ($input['template_id'] ?? 0);
+        $template = $templateId > 0 ? $templateService->template($templateId) : $templateService->defaultTemplate('notice');
+        if ($templateId > 0 && ($template === null || $template['template_type'] !== 'notice')) {
+            throw new InvalidArgumentException('Choose a valid notice template.');
+        }
+
+        $referenceNo = trim((string) ($input['reference_no'] ?? '')) ?: $this->nextRecordNumber('notice');
+        $bodyHtml = trim((string) ($input['notes'] ?? ''));
+        if ($bodyHtml === '' && $template !== null) {
+            $rendered = $templateService->render((int) $template['id'], [
+                'title' => $title,
+                'status' => trim((string) ($input['status'] ?? 'draft')),
+                'reference_no' => $referenceNo,
+                'recipient' => self::ownerFullName($establishment),
+                'start_date' => trim((string) ($input['start_date'] ?? '')),
+                'due_date' => trim((string) ($input['due_date'] ?? '')),
+                'closed_date' => trim((string) ($input['closed_date'] ?? '')),
+                'notes' => '',
+            ], $establishment, $preferences);
+            $bodyHtml = $rendered['html'];
+        }
+        if ($bodyHtml === '') {
+            throw new InvalidArgumentException('Notice Contents cannot be empty.');
+        }
+
+        $bodyHtml = $this->sanitizeNoticeHtml($bodyHtml);
+        $css = (string) ($template['content_css'] ?? '');
+        $fullHtml = '<!doctype html><html lang="en"><head><meta charset="utf-8"><style>' . $css . '</style></head><body>' . $bodyHtml . '</body></html>';
+
+        $pdfBytes = $this->renderHtmlToPdf($fullHtml);
+        $safeNumber = preg_replace('/[^A-Za-z0-9_-]/', '', $referenceNo) ?: 'notice';
+        $subject = '[' . $referenceNo . '] ' . $title;
+
+        (new SmtpDeliveryService())->send(
+            $settings,
+            $email,
+            $subject,
+            $fullHtml,
+            true,
+            [[
+                'content' => $pdfBytes,
+                'filename' => $safeNumber . '.pdf',
+                'mime' => 'application/pdf',
+            ]]
+        );
+
+        return $email;
+    }
+
+    private function renderHtmlToPdf(string $html): string
+    {
+        $options = new \Dompdf\Options();
+        $options->setIsRemoteEnabled(false);
+        $options->setIsPhpEnabled(false);
+        $options->setChroot(WRITEPATH);
+        $dompdf = new \Dompdf\Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+        return $dompdf->output();
+    }
+
+    public function establishmentRecordStatus(int $establishmentId): array
+    {
+        $summary = [];
+        foreach (self::TYPES as $type) {
+            $summary[$type] = ['total' => 0, 'statuses' => []];
+        }
+        foreach ($this->db->table('business_records')
+            ->select('record_type, status, COUNT(*) AS total')
+            ->where('establishment_id', $establishmentId)
+            ->groupBy(['record_type', 'status'])
+            ->get()->getResultArray() as $row) {
+            $type = (string) $row['record_type'];
+            $status = (string) $row['status'];
+            if (! isset($summary[$type])) continue;
+            $count = (int) $row['total'];
+            $summary[$type]['statuses'][$status] = $count;
+            $summary[$type]['total'] += $count;
+        }
+        return $summary;
+    }
+
+    public function saveRecord(string $type, array $input, int $actor, ?int $id = null, array $attachments = []): int
     {
         if (! in_array($type, self::TYPES, true)) throw new InvalidArgumentException('Unknown record type.');
         $establishmentId = (int) ($input['establishment_id'] ?? 0); $title = trim((string) ($input['title'] ?? ''));
         if ($establishmentId < 1 || $title === '') throw new InvalidArgumentException('Select a business and enter a record title.');
-        if ($this->db->table('business_establishments')->where('id', $establishmentId)->countAllResults() === 0) throw new InvalidArgumentException('The selected business was not found.');
+        $establishment = $this->establishment($establishmentId);
+        if ($establishment === null) throw new InvalidArgumentException('The selected business was not found.');
         $allowed = match ($type) { 'compliance' => ['open', 'compliant', 'non_compliant', 'follow_up'], 'case' => ['open', 'under_review', 'resolved', 'closed'], 'notice' => ['draft', 'issued', 'served', 'cancelled'], default => ['draft', 'issued', 'active', 'revoked'] };
         $status = trim((string) ($input['status'] ?? ($type === 'notice' || $type === 'issuance' ? 'draft' : 'open')));
         if (! in_array($status, $allowed, true)) throw new InvalidArgumentException('Choose a valid status.');
-        $row = ['establishment_id' => $establishmentId, 'title' => $title, 'status' => $status, 'start_date' => $this->nullableDate($input['start_date'] ?? ''), 'due_date' => $this->nullableDate($input['due_date'] ?? ''), 'closed_date' => $this->nullableDate($input['closed_date'] ?? ''), 'recipient' => trim((string) ($input['recipient'] ?? '')) ?: null, 'reference_no' => trim((string) ($input['reference_no'] ?? '')) ?: null, 'notes' => trim((string) ($input['notes'] ?? '')) ?: null, 'updated_by' => $actor, 'updated_at' => gmdate('Y-m-d H:i:s')];
+        $issuanceType = null;
+        if ($type === 'issuance') {
+            $issuanceType = trim((string) ($input['issuance_type'] ?? 'permit'));
+            if ($issuanceType === '') {
+                $issuanceType = 'permit';
+            }
+            if (! array_key_exists($issuanceType, self::ISSUANCE_TYPES)) {
+                throw new InvalidArgumentException('Choose a valid issuance type.');
+            }
+        }
+
+        $existing = null;
         if ($id !== null) {
             $existing = $this->db->table('business_records')->where(['id' => $id, 'record_type' => $type])->get()->getRowArray();
             if ($existing === null) throw new DomainException('Record not found.');
-            $this->db->table('business_records')->where('id', $id)->update($row); return $id;
         }
-        $row['record_type'] = $type; $row['created_by'] = $actor; $row['created_at'] = gmdate('Y-m-d H:i:s');
-        $this->db->table('business_records')->insert($row); return (int) $this->db->insertID();
+
+        $usesOwnerRecipient = in_array($type, ['case', 'notice'], true);
+        $recipient = $usesOwnerRecipient
+            ? (self::ownerFullName($establishment) ?: null)
+            : (trim((string) ($input['recipient'] ?? '')) ?: null);
+
+        if ($usesOwnerRecipient) {
+            $referenceNo = $existing !== null
+                ? (trim((string) ($existing['reference_no'] ?? '')) ?: $this->nextRecordNumber($type))
+                : $this->nextRecordNumber($type);
+        } else {
+            $referenceNo = trim((string) ($input['reference_no'] ?? '')) ?: null;
+        }
+
+        $notes = trim((string) ($input['notes'] ?? ''));
+        if ($type === 'notice' && $notes !== '') {
+            $notes = $this->sanitizeNoticeHtml($notes);
+        }
+
+        $row = [
+            'establishment_id' => $establishmentId,
+            'issuance_type' => $issuanceType,
+            'title' => $title,
+            'status' => $status,
+            'start_date' => $this->nullableDate($input['start_date'] ?? ''),
+            'due_date' => $this->nullableDate($input['due_date'] ?? ''),
+            'closed_date' => $this->nullableDate($input['closed_date'] ?? ''),
+            'recipient' => $recipient,
+            'reference_no' => $referenceNo,
+            'notes' => $notes !== '' ? $notes : null,
+            'updated_by' => $actor,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ];
+
+        if ($this->db->fieldExists('template_id', 'business_records')) {
+            $templateId = $type === 'notice' ? ((int) ($input['template_id'] ?? 0) ?: null) : null;
+            if ($templateId !== null) {
+                $validTemplate = $this->db->table('business_templates')
+                    ->where(['id' => $templateId, 'template_type' => 'notice'])
+                    ->countAllResults() > 0;
+                if (! $validTemplate) {
+                    throw new InvalidArgumentException('Choose a valid notice template.');
+                }
+            }
+            $row['template_id'] = $templateId;
+        }
+
+        if ($id !== null) {
+            $this->db->table('business_records')->where('id', $id)->update($row);
+            $recordId = $id;
+        } else {
+            $row['record_type'] = $type;
+            $row['created_by'] = $actor;
+            $row['created_at'] = gmdate('Y-m-d H:i:s');
+            $this->db->table('business_records')->insert($row);
+            $recordId = (int) $this->db->insertID();
+        }
+
+        if ($type === 'case' && $attachments !== []) {
+            $files = array_values(array_filter(
+                $attachments,
+                static fn ($file): bool => $file instanceof UploadedFile && $file->getError() !== UPLOAD_ERR_NO_FILE
+            ));
+            if (count($files) > 10) {
+                throw new InvalidArgumentException('Attach no more than 10 files at once.');
+            }
+            foreach ($files as $file) {
+                $this->storeRecordAttachment($recordId, $actor, $file);
+            }
+        }
+
+        return $recordId;
+    }
+
+    public function recordAttachments(int $recordId): array
+    {
+        if (! $this->db->tableExists('business_record_attachments')) {
+            return [];
+        }
+        return $this->db->table('business_record_attachments')
+            ->where('record_id', $recordId)
+            ->orderBy('created_at', 'ASC')
+            ->get()
+            ->getResultArray();
+    }
+
+    public function attachmentPath(int $attachmentId): ?array
+    {
+        if (! $this->db->tableExists('business_record_attachments')) {
+            return null;
+        }
+        $doc = $this->db->table('business_record_attachments')->where('id', $attachmentId)->get()->getRowArray();
+        if ($doc === null || preg_match('/^[a-f0-9]{48}\.[a-z0-9]+$/', (string) $doc['storage_key']) !== 1) {
+            return null;
+        }
+        $path = $this->attachmentDirectory() . DIRECTORY_SEPARATOR . $doc['storage_key'];
+        if (! is_file($path) || ! hash_equals((string) $doc['checksum'], (string) hash_file('sha256', $path))) {
+            return null;
+        }
+        $doc['absolute_path'] = $path;
+        return $doc;
+    }
+
+    private function storeRecordAttachment(int $recordId, int $actor, UploadedFile $file): int
+    {
+        if (! $this->db->tableExists('business_record_attachments')) {
+            throw new RuntimeException('Case attachments table is not migrated yet.');
+        }
+        if (! $file->isValid() || $file->hasMoved()) {
+            throw new InvalidArgumentException('One of the selected attachment files is invalid.');
+        }
+        $maximum = 10 * 1024 * 1024;
+        if ($file->getSize() < 1 || $file->getSize() > $maximum) {
+            throw new InvalidArgumentException('Each attachment must be between 1 byte and 10 MB.');
+        }
+        $original = mb_substr(basename((string) $file->getClientName()), 0, 180);
+        $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+        $allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx', 'txt'];
+        if (! in_array($extension, $allowedExtensions, true)) {
+            throw new InvalidArgumentException('Unsupported attachment file type: ' . $original);
+        }
+
+        $tmp = $file->getTempName();
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: ($file->getClientMimeType() ?: 'application/octet-stream');
+        $directory = $this->attachmentDirectory();
+        if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
+            throw new RuntimeException('Attachment storage directory is unavailable.');
+        }
+        $public = realpath(FCPATH);
+        $resolvedDirectory = realpath($directory);
+        if ($public !== false && $resolvedDirectory !== false && str_starts_with(strtolower(rtrim($resolvedDirectory, "\\/") . DIRECTORY_SEPARATOR), strtolower(rtrim($public, "\\/") . DIRECTORY_SEPARATOR))) {
+            throw new DomainException('Case attachments must be stored outside the public web directory.');
+        }
+        @chmod($directory, 0700);
+        $key = bin2hex(random_bytes(24)) . '.' . $extension;
+        $file->move($directory, $key, false);
+        $path = $directory . DIRECTORY_SEPARATOR . $key;
+        @chmod($path, 0600);
+        try {
+            $this->db->table('business_record_attachments')->insert([
+                'record_id' => $recordId,
+                'original_name' => $original,
+                'storage_key' => $key,
+                'mime_type' => mb_substr($mime, 0, 120),
+                'file_size' => (int) filesize($path),
+                'checksum' => hash_file('sha256', $path),
+                'uploaded_by' => $actor > 0 ? $actor : null,
+                'created_at' => gmdate('Y-m-d H:i:s'),
+            ]);
+            return (int) $this->db->insertID();
+        } catch (\Throwable $e) {
+            @unlink($path);
+            throw $e;
+        }
+    }
+
+    private function attachmentDirectory(): string
+    {
+        return rtrim(WRITEPATH . 'business-permits-attachments', "\\/");
+    }
+
+    private function sanitizeNoticeHtml(string $html): string
+    {
+        if (
+            preg_match('/<\s*(script|iframe|object|embed|form|svg|style|link|meta|base)\b|\son[a-z]+\s*=|javascript\s*:/i', $html) === 1
+        ) {
+            throw new DomainException('Scripts, embedded content, event handlers, and unsafe URLs are not allowed in Notice Contents.');
+        }
+        return $html;
     }
 
     public function record(string $type, int $id): ?array { return $this->db->table('business_records')->where(['id' => $id, 'record_type' => $type])->get()->getRowArray(); }

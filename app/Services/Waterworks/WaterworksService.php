@@ -39,7 +39,15 @@ class WaterworksService
             ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')->join('waterworks_areas a', 'a.id = w.area_id', 'left');
         if (trim($keyword) !== '') {
             $needle = trim($keyword);
-            $builder->groupStart()->like('w.account_number', $needle)->orLike('w.first_name', $needle)->orLike('w.middle_name', $needle)->orLike('w.last_name', $needle)->orLike('w.contact_number', $needle)->orLike('w.purok', $needle)->groupEnd();
+            $builder->groupStart()
+                ->like('w.account_number', $needle)
+                ->orLike('w.first_name', $needle)
+                ->orLike('w.middle_name', $needle)
+                ->orLike('w.last_name', $needle)
+                ->orLike('w.contact_number', $needle)
+                ->orLike('w.purok', $needle)
+                ->orLike('w.meter_number', $needle)
+                ->groupEnd();
         }
         return $builder->orderBy('last_name')->orderBy('first_name')->limit(100)->get()->getResultArray();
     }
@@ -275,8 +283,99 @@ class WaterworksService
         if ($customer === null) throw new InvalidArgumentException('Consumer account was not found.');
         $transactions = $this->db->table('waterworks_transactions')->where('customer_id', $account)->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->limit(100)->get()->getResultArray();
         $customer['transactions'] = $transactions;
+        $customer['payments'] = $this->db->table('waterworks_payments p')
+            ->select('p.*, t.billing_number, t.period_covered')
+            ->join('waterworks_transactions t', 't.id = p.transaction_id', 'left')
+            ->where('p.customer_id', $account)
+            ->orderBy('p.payment_date', 'DESC')
+            ->orderBy('p.id', 'DESC')
+            ->limit(100)
+            ->get()
+            ->getResultArray();
+        $customer['work_order_payments'] = $this->db->table('waterworks_work_order_payments wp')
+            ->select('wp.*, s.request_number, s.type_of_service')
+            ->join('waterworks_services s', 's.id = wp.service_id', 'left')
+            ->where('wp.customer_id', $account)
+            ->orderBy('wp.created_at', 'DESC')
+            ->limit(50)
+            ->get()
+            ->getResultArray();
         $customer['services'] = $this->db->table('waterworks_services')->where('customer_id', $account)->orderBy('created_at', 'DESC')->limit(30)->get()->getResultArray();
+        $customer['citizen_links'] = $this->db->table('waterworks_citizen_links l')
+            ->select('l.*, c.cid, c.first_name, c.middle_name, c.last_name')
+            ->join('cims_citizens c', 'c.id = l.citizen_id', 'left')
+            ->where('l.account_number', $account)
+            ->orderBy('l.created_at', 'DESC')
+            ->limit(10)
+            ->get()
+            ->getResultArray();
         return $customer;
+    }
+
+    public function billingTransaction(int $transactionId): ?array
+    {
+        $transaction=$this->db->table('waterworks_transactions')->where('id',$transactionId)->get()->getRowArray();
+        if($transaction===null)return null;
+        $customer=$this->customer((string)$transaction['customer_id']);
+        if($customer===null)return null;
+        $row=array_merge($customer,$transaction);
+        $row['payments']=$this->db->table('waterworks_payments')->where('transaction_id',$transactionId)->orderBy('payment_date')->orderBy('id')->get()->getResultArray();
+        return $row;
+    }
+
+    /** Load one bounded page of generated bills with their recorded payments. */
+    public function billingBatchBills(int $batchId, int $page = 1, int $pageSize = 40): ?array
+    {
+        $batch = $this->db->table('waterworks_billing_batches b')
+            ->select("b.*, COALESCE(br.name, 'All barangays') AS barangay, COALESCE(a.name, 'All areas') AS area", false)
+            ->join('cims_barangays br', 'br.id = b.barangay_id', 'left')
+            ->join('waterworks_areas a', 'a.id = b.area_id', 'left')
+            ->where('b.id', $batchId)
+            ->get()->getRowArray();
+        if ($batch === null) return null;
+
+        $page = max(1, $page);
+        $pageSize = max(1, min(100, $pageSize));
+        $count = $this->db->table('waterworks_billing_batch_items')
+            ->where('batch_id', $batchId)
+            ->where('status !=', 'skipped')
+            ->where('transaction_id IS NOT NULL', null, false)
+            ->countAllResults();
+        $page = min($page, max(1, (int) ceil($count / $pageSize)));
+
+        $bills = $this->db->table('waterworks_billing_batch_items i')
+            ->select('w.*, COALESCE(b.name, w.barangay) AS barangay, a.name AS area, t.*, t.id AS transaction_id', false)
+            ->join('waterworks_transactions t', 't.id = i.transaction_id')
+            ->join('waterworks_customers w', 'w.account_number = t.customer_id')
+            ->join('cims_barangays b', 'b.id = w.barangay_id', 'left')
+            ->join('waterworks_areas a', 'a.id = w.area_id', 'left')
+            ->where('i.batch_id', $batchId)
+            ->where('i.status !=', 'skipped')
+            ->where('i.transaction_id IS NOT NULL', null, false)
+            ->orderBy('t.billing_number', 'ASC')
+            ->orderBy('t.id', 'ASC')
+            ->limit($pageSize, ($page - 1) * $pageSize)
+            ->get()->getResultArray();
+
+        $paymentsByTx = [];
+        $txIds = array_values(array_filter(array_map(static fn($row) => (int) ($row['transaction_id'] ?? 0), $bills)));
+        if ($txIds !== []) {
+            $payments = $this->db->table('waterworks_payments')
+                ->whereIn('transaction_id', $txIds)
+                ->orderBy('payment_date')
+                ->orderBy('id')
+                ->get()->getResultArray();
+            foreach ($payments as $payment) {
+                $paymentsByTx[(int) $payment['transaction_id']][] = $payment;
+            }
+        }
+
+        foreach ($bills as &$bill) {
+            $bill['payments'] = $paymentsByTx[(int) $bill['transaction_id']] ?? [];
+        }
+        unset($bill);
+
+        return ['batch' => $batch, 'bills' => $bills, 'total' => $count, 'page' => $page, 'pageSize' => $pageSize];
     }
 
     public function suggestedPeriod(string $account): string
@@ -292,20 +391,199 @@ class WaterworksService
         return $this->readingQuote($account, $readingDate, $meter, $period);
     }
 
-    public function postReading(string $account, string $readingDate, float $meter, string $period, int $actorId): int
+    public function billingBatches(): array
+    {
+        return $this->db->table('waterworks_billing_batches b')
+            ->select("b.*, COALESCE(br.name, 'All barangays') AS barangay, COALESCE(a.name, 'All areas') AS area", false)
+            ->join('cims_barangays br', 'br.id = b.barangay_id', 'left')->join('waterworks_areas a', 'a.id = b.area_id', 'left')
+            ->orderBy('b.id', 'DESC')->get()->getResultArray();
+    }
+
+    /** Create one provisional 10-unit ledger bill for each eligible active account. */
+    public function generateBillingBatch(string $from, string $to, int $barangayId, int $areaId, int $actorId): array
+    {
+        $today = date('Y-m-d');
+        if (! $this->validDate($from) || ! $this->validDate($to) || $from > $to || $to > $today) {
+            throw new InvalidArgumentException('Choose a valid billing date range ending today or earlier.');
+        }
+        if ($barangayId < 0 || $areaId < 0) throw new InvalidArgumentException('Choose valid barangay and area filters.');
+        if ($barangayId > 0 && $this->db->table('cims_barangays')->where(['id' => $barangayId, 'active' => 1])->countAllResults() !== 1) {
+            throw new InvalidArgumentException('Choose an active barangay.');
+        }
+        if ($areaId > 0) {
+            $areaQuery = $this->db->table('waterworks_areas')->where('id', $areaId);
+            if ($barangayId > 0) $areaQuery->where('barangay_id', $barangayId);
+            if ($areaQuery->countAllResults() !== 1) throw new InvalidArgumentException('Choose an area matching the selected barangay.');
+        }
+
+        $builder = $this->db->table('waterworks_customers')->where('connection_status', 'active');
+        if ($barangayId > 0) $builder->where('barangay_id', $barangayId);
+        if ($areaId > 0) $builder->where('area_id', $areaId);
+        $accounts = $builder->orderBy('account_number')->get()->getResultArray();
+        if ($accounts === []) throw new DomainException('No active consumer accounts match the selected locations.');
+
+        $this->db->transBegin();
+        try {
+            $now = gmdate('Y-m-d H:i:s');
+            $sequence = $this->db->query('SELECT next_number FROM waterworks_billing_number_sequence WHERE id = 1 FOR UPDATE')->getRowArray();
+            if ($sequence === null) throw new DomainException('Billing number sequence is unavailable. Apply database migrations first.');
+            $nextNumber = (int) $sequence['next_number'];
+            $this->db->table('waterworks_billing_batches')->insert([
+                'cycle_from' => $from, 'cycle_to' => $to,
+                'barangay_id' => $barangayId > 0 ? $barangayId : null,
+                'area_id' => $areaId > 0 ? $areaId : null,
+                'actor_id' => $actorId, 'created_at' => $now,
+            ]);
+            $batchId = (int) $this->db->insertID();
+            $generated = 0;
+            $skipped = 0;
+            foreach ($accounts as $account) {
+                $accountNumber = (string) $account['account_number'];
+                $this->db->query('SELECT account_number FROM waterworks_customers WHERE account_number = ? FOR UPDATE', [$accountNumber]);
+                $previous = $this->db->table('waterworks_transactions')->where('customer_id', $accountNumber)
+                    ->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->get()->getRowArray();
+                if ($previous !== null && $previous['reading_date'] > $to) {
+                    $this->db->table('waterworks_billing_batch_items')->insert([
+                        'batch_id' => $batchId, 'customer_id' => $accountNumber, 'status' => 'skipped',
+                        'note' => 'A later reading already exists.', 'created_at' => $now,
+                    ]);
+                    $skipped++;
+                    continue;
+                }
+                if ($nextNumber > 9999999999) throw new DomainException('The 10-digit billing number sequence is exhausted.');
+                try {
+                    $meter = (float) ($previous['reading_meter'] ?? 0) + 10;
+                    $period = $from . ' to ' . $to;
+                    $quote = $this->readingQuote($accountNumber, $to, $meter, $period, false);
+                } catch (DomainException|InvalidArgumentException $exception) {
+                    $this->db->table('waterworks_billing_batch_items')->insert([
+                        'batch_id' => $batchId, 'customer_id' => $accountNumber, 'status' => 'skipped',
+                        'note' => mb_substr($exception->getMessage(), 0, 255), 'created_at' => $now,
+                    ]);
+                    $skipped++;
+                    continue;
+                }
+                $billingNumber = str_pad((string) $nextNumber, 10, '0', STR_PAD_LEFT);
+                $this->insertQuotedTransaction($accountNumber, $to, $meter, $quote, $actorId, $now, $billingNumber);
+                $transactionId = (int) $this->db->insertID();
+                $this->db->table('waterworks_billing_batch_items')->insert([
+                    'batch_id' => $batchId, 'customer_id' => $accountNumber, 'transaction_id' => $transactionId,
+                    'status' => 'generated', 'created_at' => $now,
+                ]);
+                $this->audit($actorId, 'billing.batch_posted', 'transaction', (string) $transactionId,
+                    ['batch_id' => $batchId, 'account' => $accountNumber, 'billing_number' => $billingNumber]);
+                $generated++;
+                $nextNumber++;
+            }
+            $this->db->table('waterworks_billing_number_sequence')->where('id', 1)->update(['next_number' => $nextNumber]);
+            $this->db->table('waterworks_billing_batches')->where('id', $batchId)->update([
+                'generated_count' => $generated, 'skipped_count' => $skipped,
+            ]);
+            if (! $this->db->transStatus()) throw new DomainException('Billing batch could not be saved.');
+            $this->db->transCommit();
+            return ['id' => $batchId, 'generated' => $generated, 'skipped' => $skipped];
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function searchBillingBatchAccounts(int $batchId, string $keyword): array
+    {
+        $needle = trim($keyword);
+        if ($needle === '') return [];
+        return $this->db->table('waterworks_billing_batch_items i')
+            ->select('i.customer_id AS account_number, i.transaction_id, i.status, c.first_name, c.middle_name, c.last_name, t.reading_meter, t.previous_reading, t.billing_number', false)
+            ->join('waterworks_customers c', 'c.account_number = i.customer_id')
+            ->join('waterworks_transactions t', 't.id = i.transaction_id', 'left')
+            ->where('i.batch_id', $batchId)->where('i.status !=', 'skipped')->like('i.customer_id', $needle)
+            ->orderBy('i.customer_id')->limit(20)->get()->getResultArray();
+    }
+
+    public function skippedBillingBatchAccounts(int $batchId): array
+    {
+        return $this->db->table('waterworks_billing_batch_items i')
+            ->select('i.customer_id AS account_number, i.note, c.first_name, c.middle_name, c.last_name', false)
+            ->join('waterworks_customers c', 'c.account_number = i.customer_id')
+            ->where(['i.batch_id' => $batchId, 'i.status' => 'skipped'])
+            ->orderBy('i.customer_id')->get()->getResultArray();
+    }
+
+    /** Replace the provisional batch reading and recalculate the bill in place. */
+    public function replaceBatchReading(int $batchId, string $account, float $meter, int $actorId, ?string $clientUuid = null): void
+    {
+        if (! is_finite($meter) || $meter < 0) throw new InvalidArgumentException('Enter a valid meter reading.');
+        $this->db->transBegin();
+        try {
+            $item = $this->db->query(
+                'SELECT i.*, b.cycle_from, b.cycle_to FROM waterworks_billing_batch_items i '
+                . 'JOIN waterworks_billing_batches b ON b.id = i.batch_id '
+                . 'WHERE i.batch_id = ? AND i.customer_id = ? FOR UPDATE', [$batchId, trim($account)]
+            )->getRowArray();
+            if ($item === null || $item['status'] === 'skipped' || $item['transaction_id'] === null) {
+                throw new DomainException('Choose an account with a generated bill in this batch.');
+            }
+            $transaction = $this->db->query('SELECT * FROM waterworks_transactions WHERE id = ? FOR UPDATE', [(int) $item['transaction_id']])->getRowArray();
+            if ($transaction === null || $transaction['billing_number'] === null) throw new DomainException('The batch bill could not be found.');
+            $later = $this->db->table('waterworks_transactions')->where('customer_id', trim($account))
+                ->groupStart()->where('reading_date >', $transaction['reading_date'])
+                ->orGroupStart()->where('reading_date', $transaction['reading_date'])->where('id >', $transaction['id'])->groupEnd()->groupEnd()
+                ->countAllResults();
+            if ($later > 0) throw new DomainException('This bill is no longer the account’s latest reading and cannot be replaced.');
+            $period = (string) $transaction['period_covered'];
+            $quote = $this->readingQuote(trim($account), (string) $transaction['reading_date'], $meter, $period, true, (int) $transaction['id']);
+            $paid = (float) ($this->db->table('waterworks_payments')->selectSum('payment_amount', 'paid')
+                ->where('transaction_id', (int) $transaction['id'])->get()->getRowArray()['paid'] ?? 0);
+            if ($paid > $quote['total']) throw new DomainException('The new bill total is less than payments already recorded.');
+            $updateData = [
+                'previous_reading' => $quote['previous_reading'], 'reading_meter' => $meter,
+                'reading_consumption' => $quote['consumption'], 'billing_amount' => $quote['amount'],
+                'billing_surcharge' => $quote['surcharge'], 'billing_total' => $quote['total'],
+                'balance' => round($quote['total'] - $paid, 2), 'updated_at' => gmdate('Y-m-d H:i:s'),
+            ];
+            if ($clientUuid !== null && $this->db->fieldExists('client_uuid', 'waterworks_transactions')) {
+                $updateData['client_uuid'] = $clientUuid;
+            }
+            $this->db->table('waterworks_transactions')->where('id', (int) $transaction['id'])->update($updateData);
+            $this->db->table('waterworks_billing_batch_items')->where('id', (int) $item['id'])->update([
+                'status' => 'reading_updated', 'updated_at' => gmdate('Y-m-d H:i:s'),
+            ]);
+            $this->audit($actorId, 'billing.batch_reading_updated', 'transaction', (string) $transaction['id'], [
+                'batch_id' => $batchId, 'account' => trim($account), 'billing_number' => $transaction['billing_number'],
+                'reading_meter' => $meter, 'balance' => round($quote['total'] - $paid, 2),
+            ]);
+            if (! $this->db->transStatus()) throw new DomainException('Actual meter reading could not be saved.');
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    private function insertQuotedTransaction(string $account, string $readingDate, float $meter, array $quote, int $actorId, string $now, ?string $billingNumber = null, ?string $clientUuid = null): void
+    {
+        $row = [
+            'customer_id' => $account, 'billing_number' => $billingNumber,
+            'period_covered' => $quote['period'], 'reading_date' => $readingDate,
+            'previous_reading' => $quote['previous_reading'], 'reading_meter' => $meter, 'reading_consumption' => $quote['consumption'],
+            'billing_amount' => $quote['amount'], 'billing_surcharge' => $quote['surcharge'], 'billing_meter_ips' => 0,
+            'billing_total' => $quote['total'], 'balance' => $quote['total'], 'posted_by' => $actorId, 'user_id' => $actorId,
+            'created_at' => $now, 'updated_at' => $now,
+        ];
+        if ($clientUuid !== null && $this->db->fieldExists('client_uuid', 'waterworks_transactions')) {
+            $row['client_uuid'] = $clientUuid;
+        }
+        $this->db->table('waterworks_transactions')->insert($row);
+    }
+
+    public function postReading(string $account, string $readingDate, float $meter, string $period, int $actorId, ?string $clientUuid = null): int
     {
         $this->db->transBegin();
         try {
             $this->db->query('SELECT account_number FROM waterworks_customers WHERE account_number = ? FOR UPDATE', [$account]);
             $quote = $this->readingQuote($account, $readingDate, $meter, $period, true);
             $now = gmdate('Y-m-d H:i:s');
-            $this->db->table('waterworks_transactions')->insert([
-                'customer_id' => $account, 'period_covered' => $quote['period'], 'reading_date' => $readingDate,
-                'previous_reading' => $quote['previous_reading'], 'reading_meter' => $meter, 'reading_consumption' => $quote['consumption'],
-                'billing_amount' => $quote['amount'], 'billing_surcharge' => $quote['surcharge'], 'billing_meter_ips' => 0,
-                'billing_total' => $quote['total'], 'balance' => $quote['total'], 'posted_by' => $actorId, 'user_id' => $actorId,
-                'created_at' => $now, 'updated_at' => $now,
-            ]);
+            $this->insertQuotedTransaction($account, $readingDate, $meter, $quote, $actorId, $now, null, $clientUuid);
             if (! $this->db->transStatus()) throw new DomainException('Water bill could not be saved.');
             $id = (int) $this->db->insertID();
             $this->audit($actorId, 'billing.posted', 'transaction', (string) $id, ['account' => $account, 'amount' => $quote['amount']]);
@@ -317,14 +595,21 @@ class WaterworksService
         }
     }
 
-    private function readingQuote(string $account, string $readingDate, float $meter, string $period, bool $lock = false): array
+    private function readingQuote(string $account, string $readingDate, float $meter, string $period, bool $lock = false, ?int $excludeTransactionId = null): array
     {
         $customer = $this->customer($account);
         if ($customer === null) throw new InvalidArgumentException('Consumer account was not found.');
         if (! $this->validDate($readingDate) || $readingDate > date('Y-m-d') || ! is_finite($meter) || $meter < 0 || trim($period) === '' || mb_strlen($period) > 255) throw new InvalidArgumentException('Enter a valid period, meter reading date, and value.');
-        $previous = $lock
-            ? $this->db->query('SELECT * FROM waterworks_transactions WHERE customer_id = ? ORDER BY reading_date DESC, id DESC LIMIT 1 FOR UPDATE', [$account])->getRowArray()
-            : $this->db->table('waterworks_transactions')->where('customer_id', $account)->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->get()->getRowArray();
+        if ($lock) {
+            $sql = 'SELECT * FROM waterworks_transactions WHERE customer_id = ?';
+            $params = [$account];
+            if ($excludeTransactionId !== null) { $sql .= ' AND id <> ?'; $params[] = $excludeTransactionId; }
+            $previous = $this->db->query($sql . ' ORDER BY reading_date DESC, id DESC LIMIT 1 FOR UPDATE', $params)->getRowArray();
+        } else {
+            $builder = $this->db->table('waterworks_transactions')->where('customer_id', $account);
+            if ($excludeTransactionId !== null) $builder->where('id !=', $excludeTransactionId);
+            $previous = $builder->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')->get()->getRowArray();
+        }
         $previousMeter = (float) ($previous['reading_meter'] ?? 0);
         if ($meter <= $previousMeter) throw new InvalidArgumentException('Current meter reading must be greater than the previous reading.');
         $consumption = $meter - $previousMeter;
@@ -387,6 +672,12 @@ class WaterworksService
         if ($this->db->affectedRows() !== 1) { $this->db->transRollback(); throw new DomainException('The request has already moved to another stage.'); }
         if ($this->db->transStatus()) $this->db->transCommit(); else { $this->db->transRollback(); throw new DomainException('Work order payment could not be recorded.'); }
         $this->audit($actorId, 'work_order.payment_posted', 'service', (string) $serviceId, ['or_no' => $or, 'amount' => $amount]);
+    }
+
+    public function connectionTypes(): array
+    {
+        $rows = $this->db->table('waterworks_rates')->select('type')->distinct()->orderBy('type')->get()->getResultArray();
+        return array_values(array_filter(array_column($rows, 'type'), static fn ($t): bool => trim((string) $t) !== ''));
     }
 
     public function rates(): array
@@ -544,6 +835,251 @@ class WaterworksService
     public function recordImport(string $hash, array $summary, ?int $actorId): void
     {
         $this->db->table('waterworks_import_runs')->insert(['source_hash' => $hash, 'status' => 'completed', 'summary_json' => json_encode($summary), 'actor_id' => $actorId, 'created_at' => gmdate('Y-m-d H:i:s'), 'completed_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    /** Bootstrap reference data for the Waterworks Meter Reader mobile app. */
+    public function mobileBootstrap(): array
+    {
+        $rates = $this->db->table('waterworks_rates')
+            ->select('id, type, consumption_max_range, min_rate, excess_rate')
+            ->orderBy('type')->orderBy('consumption_max_range')
+            ->get()->getResultArray();
+        $surchargeRow = $this->db->table('waterworks_surcharges')->orderBy('id', 'DESC')->get()->getRowArray();
+        $barangays = $this->db->table('cims_barangays')
+            ->select('id, name')
+            ->where('active', 1)
+            ->orderBy('name')
+            ->get()->getResultArray();
+        $areas = $this->db->table('waterworks_areas')
+            ->select('id, barangay_id, name')
+            ->orderBy('name')
+            ->get()->getResultArray();
+        $batches = $this->db->table('waterworks_billing_batches b')
+            ->select('b.id, b.cycle_from, b.cycle_to, b.barangay_id, b.area_id, b.generated_count, b.skipped_count, b.created_at')
+            ->orderBy('b.id', 'DESC')
+            ->limit(20)
+            ->get()->getResultArray();
+
+        return [
+            'rates' => array_map(static fn (array $r): array => [
+                'id' => (int) $r['id'],
+                'type' => (string) $r['type'],
+                'consumption_max_range' => (int) $r['consumption_max_range'],
+                'min_rate' => (float) $r['min_rate'],
+                'excess_rate' => (float) $r['excess_rate'],
+            ], $rates),
+            'surcharge_rate' => (float) ($surchargeRow['rate'] ?? 0),
+            'barangays' => array_map(static fn (array $b): array => [
+                'id' => (int) $b['id'],
+                'name' => (string) $b['name'],
+            ], $barangays),
+            'areas' => array_map(static fn (array $a): array => [
+                'id' => (int) $a['id'],
+                'barangay_id' => (int) $a['barangay_id'],
+                'name' => (string) $a['name'],
+            ], $areas),
+            'batches' => array_map(static fn (array $b): array => [
+                'id' => (int) $b['id'],
+                'cycle_from' => (string) $b['cycle_from'],
+                'cycle_to' => (string) $b['cycle_to'],
+                'barangay_id' => $b['barangay_id'] !== null ? (int) $b['barangay_id'] : null,
+                'area_id' => $b['area_id'] !== null ? (int) $b['area_id'] : null,
+                'generated_count' => (int) $b['generated_count'],
+                'skipped_count' => (int) $b['skipped_count'],
+                'created_at' => (string) $b['created_at'],
+            ], $batches),
+            'server_time' => gmdate('Y-m-d\TH:i:s\Z'),
+        ];
+    }
+
+    /** Paginated active consumer accounts with latest reading snapshot for offline route sync. */
+    public function mobileAccounts(array $filters = []): array
+    {
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = min(500, max(1, (int) ($filters['per_page'] ?? 200)));
+        $barangayId = (int) ($filters['barangay_id'] ?? 0);
+        $areaId = (int) ($filters['area_id'] ?? 0);
+        $batchId = (int) ($filters['batch_id'] ?? 0);
+        $q = trim((string) ($filters['q'] ?? ''));
+
+        $builder = $this->db->table('waterworks_customers c')
+            ->select('c.account_number, c.first_name, c.middle_name, c.last_name, c.purok, c.barangay, c.barangay_id, c.area_id, c.connection_type, c.connection_status, c.meter_number, a.name AS area_name')
+            ->join('waterworks_areas a', 'a.id = c.area_id', 'left')
+            ->where('c.connection_status', 'active');
+
+        if ($barangayId > 0) {
+            $builder->where('c.barangay_id', $barangayId);
+        }
+        if ($areaId > 0) {
+            $builder->where('c.area_id', $areaId);
+        }
+        if ($batchId > 0) {
+            $builder->join('waterworks_billing_batch_items bi', 'bi.customer_id = c.account_number AND bi.batch_id = ' . $batchId . ' AND bi.status != \'skipped\'', 'inner');
+        }
+        if ($q !== '') {
+            $builder->groupStart()
+                ->like('c.account_number', $q)
+                ->orLike('c.meter_number', $q)
+                ->orLike('c.first_name', $q)
+                ->orLike('c.last_name', $q)
+                ->groupEnd();
+        }
+
+        $total = (clone $builder)->countAllResults(false);
+        $rows = $builder->orderBy('c.barangay')->orderBy('c.purok')->orderBy('c.account_number')
+            ->limit($perPage, ($page - 1) * $perPage)
+            ->get()->getResultArray();
+
+        $accounts = [];
+        if ($rows !== []) {
+            $accountNumbers = array_column($rows, 'account_number');
+            $latestRows = $this->db->table('waterworks_transactions t')
+                ->select('t.customer_id, t.id, t.reading_meter, t.reading_date, t.period_covered, t.balance, t.billing_meter_ips')
+                ->whereIn('t.customer_id', $accountNumbers)
+                ->orderBy('t.reading_date', 'DESC')
+                ->orderBy('t.id', 'DESC')
+                ->get()->getResultArray();
+
+            $latestByAccount = [];
+            foreach ($latestRows as $lr) {
+                $cid = (string) $lr['customer_id'];
+                if (! isset($latestByAccount[$cid])) {
+                    $latestByAccount[$cid] = $lr;
+                }
+            }
+
+            foreach ($rows as $r) {
+                $acct = (string) $r['account_number'];
+                $prev = $latestByAccount[$acct] ?? null;
+                $fullName = trim($r['first_name'] . ' ' . ($r['middle_name'] ? $r['middle_name'] . ' ' : '') . $r['last_name']);
+                $accounts[] = [
+                    'account_number' => $acct,
+                    'full_name' => $fullName,
+                    'barangay_id' => $r['barangay_id'] !== null ? (int) $r['barangay_id'] : null,
+                    'barangay_name' => (string) $r['barangay'],
+                    'area_id' => $r['area_id'] !== null ? (int) $r['area_id'] : null,
+                    'area_name' => (string) ($r['area_name'] ?? $r['purok']),
+                    'purok' => (string) $r['purok'],
+                    'meter_number' => $r['meter_number'] !== null ? (string) $r['meter_number'] : null,
+                    'connection_type' => (string) $r['connection_type'],
+                    'connection_status' => (string) $r['connection_status'],
+                    'previous_reading' => $prev !== null ? (float) $prev['reading_meter'] : 0.0,
+                    'previous_reading_date' => $prev !== null ? (string) $prev['reading_date'] : null,
+                    'unpaid_balance' => $prev !== null ? (float) $prev['balance'] : 0.0,
+                    'billing_meter_ips' => $prev !== null ? (float) $prev['billing_meter_ips'] : 0.0,
+                    'suggested_period' => $this->suggestedPeriod($acct),
+                ];
+            }
+        }
+
+        return [
+            'data' => $accounts,
+            'meta' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'has_more' => ($page * $perPage) < $total,
+            ],
+        ];
+    }
+
+    /** Idempotent batch upload of offline meter readings from mobile clients. */
+    public function syncMobileReadings(array $readings, int $actorId): array
+    {
+        $results = [];
+        $hasClientUuid = $this->db->fieldExists('client_uuid', 'waterworks_transactions');
+
+        foreach ($readings as $item) {
+            $clientUuid = trim((string) ($item['client_uuid'] ?? ''));
+            $account = trim((string) ($item['account_number'] ?? ''));
+            $readingDate = trim((string) ($item['reading_date'] ?? ''));
+            $period = trim((string) ($item['period_covered'] ?? ''));
+            $meterRaw = $item['reading_meter'] ?? null;
+            $batchId = isset($item['batch_id']) && is_numeric($item['batch_id']) ? (int) $item['batch_id'] : null;
+
+            if ($clientUuid === '' || strlen($clientUuid) > 36 || $account === '') {
+                $results[] = [
+                    'client_uuid' => $clientUuid,
+                    'account_number' => $account,
+                    'status' => 'error',
+                    'message' => 'Missing client_uuid or account_number.',
+                ];
+                continue;
+            }
+
+            if ($hasClientUuid) {
+                $existing = $this->db->table('waterworks_transactions')
+                    ->where('client_uuid', $clientUuid)
+                    ->get()->getRowArray();
+                if ($existing !== null) {
+                    $results[] = [
+                        'client_uuid' => $clientUuid,
+                        'account_number' => (string) $existing['customer_id'],
+                        'status' => 'already_synced',
+                        'transaction_id' => (int) $existing['id'],
+                        'billing_number' => $existing['billing_number'] !== null ? (string) $existing['billing_number'] : null,
+                        'billing_amount' => (float) $existing['billing_amount'],
+                        'billing_surcharge' => (float) $existing['billing_surcharge'],
+                        'billing_total' => (float) $existing['billing_total'],
+                        'balance' => (float) $existing['balance'],
+                        'message' => 'Already synced.',
+                    ];
+                    continue;
+                }
+            }
+
+            if (! is_numeric($meterRaw)) {
+                $results[] = [
+                    'client_uuid' => $clientUuid,
+                    'account_number' => $account,
+                    'status' => 'error',
+                    'message' => 'Enter a valid meter reading.',
+                ];
+                continue;
+            }
+
+            try {
+                if ($batchId !== null && $batchId > 0) {
+                    $this->replaceBatchReading($batchId, $account, (float) $meterRaw, $actorId, $clientUuid);
+                    $tx = $this->db->table('waterworks_transactions')
+                        ->where('customer_id', $account)
+                        ->orderBy('reading_date', 'DESC')->orderBy('id', 'DESC')
+                        ->get()->getRowArray();
+                } else {
+                    $txId = $this->postReading($account, $readingDate, (float) $meterRaw, $period, $actorId, $clientUuid);
+                    $tx = $this->db->table('waterworks_transactions')->where('id', $txId)->get()->getRowArray();
+                }
+
+                $results[] = [
+                    'client_uuid' => $clientUuid,
+                    'account_number' => $account,
+                    'status' => 'synced',
+                    'transaction_id' => $tx !== null ? (int) $tx['id'] : null,
+                    'billing_number' => ($tx !== null && $tx['billing_number'] !== null) ? (string) $tx['billing_number'] : null,
+                    'billing_amount' => $tx !== null ? (float) $tx['billing_amount'] : null,
+                    'billing_surcharge' => $tx !== null ? (float) $tx['billing_surcharge'] : null,
+                    'billing_total' => $tx !== null ? (float) $tx['billing_total'] : null,
+                    'balance' => $tx !== null ? (float) $tx['balance'] : null,
+                    'message' => 'Reading synced.',
+                ];
+            } catch (InvalidArgumentException | DomainException $e) {
+                $results[] = [
+                    'client_uuid' => $clientUuid,
+                    'account_number' => $account,
+                    'status' => 'conflict',
+                    'message' => $e->getMessage(),
+                ];
+            } catch (\Throwable $e) {
+                $results[] = [
+                    'client_uuid' => $clientUuid,
+                    'account_number' => $account,
+                    'status' => 'error',
+                    'message' => 'Server error while saving reading.',
+                ];
+            }
+        }
+
+        return ['results' => $results];
     }
 
     private function audit(?int $actorId, string $action, string $subject, ?string $subjectId, array $details = []): void

@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Models\ApplicationModel;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -14,13 +15,13 @@ class CimsPermission implements FilterInterface
             return $this->unavailable($request);
         }
         $permission = $arguments[0] ?? '';
-        $roleId = (int) session()->get('role');
-        if ($permission === '' || $roleId < 1) {
+        $roleIds = ApplicationModel::resolveSessionRoleIds();
+        if ($permission === '' || $roleIds === []) {
             return $this->denied($request);
         }
         $allowed = db_connect()->table('cims_role_permissions rp')
             ->join('cims_permissions p', 'p.id = rp.permission_id')
-            ->where('rp.role_id', $roleId)->where('p.permission_code', $permission)->countAllResults() > 0;
+            ->whereIn('rp.role_id', $roleIds)->where('p.permission_code', $permission)->countAllResults() > 0;
         if (! $allowed) {
             return $this->denied($request);
         }

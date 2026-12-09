@@ -14,6 +14,6 @@
 </div>
 <section class="border-top pt-3">
     <h2 class="h5">Employee services</h2>
-    <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="<?= base_url('hr-system/employees'); ?>">Employee directory</a><a class="btn btn-outline-secondary" href="<?= base_url('hr-system/requests'); ?>">Work Authority requests</a><?php if (! empty($canManageReferences)) : ?><a class="btn btn-outline-secondary" href="<?= base_url('hr-system/reference-data'); ?>">Reference data</a><?php endif; ?><?php if ((int) ($user['role'] ?? 0) === 1) : ?><a class="btn btn-outline-secondary" href="<?= base_url('hr-system/permissions'); ?>">Role permissions</a><?php endif; ?></div>
+    <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="<?= base_url('hr-system/employees'); ?>">Employee directory</a><a class="btn btn-outline-secondary" href="<?= base_url('hr-system/requests'); ?>">Work Authority requests</a><?php if (! empty($canManageReferences)) : ?><a class="btn btn-outline-secondary" href="<?= base_url('hr-system/reference-data'); ?>">Reference data</a><?php endif; ?><?php if (in_array(1, array_map('intval', $user['role_ids'] ?? [(int) ($user['role'] ?? 0)]), true)) : ?><a class="btn btn-outline-secondary" href="<?= base_url('hr-system/permissions'); ?>">Role permissions</a><?php endif; ?></div>
 </section>
 <?= $this->endSection(); ?>

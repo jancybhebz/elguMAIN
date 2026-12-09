@@ -1,37 +1,61 @@
+<?php
+helper('menu');
+$MenuCategory = is_array($MenuCategory ?? null) ? $MenuCategory : [];
+$user = is_array($user ?? null) ? $user : [];
+$SystemPreferences = is_array($SystemPreferences ?? null) ? $SystemPreferences : [];
+$segment = trim((string) ($segment ?? ''), '/');
+$subsegment = trim((string) ($subsegment ?? ''), '/');
+$sidebarRoles = $user['role_ids'] ?? (session()->get('roles') ?? (int) ($user['role'] ?? session()->get('role') ?? 0));
+$hasSidebarRole = is_array($sidebarRoles) ? $sidebarRoles !== [] : (int) $sidebarRoles > 0;
+?>
 <nav id="sidebar" class="sidebar js-sidebar admin-sidebar" aria-label="Main navigation">
     <div class="sidebar-content js-simplebar">
-        <a class="sidebar-brand admin-sidebar__brand" href="<?= base_url(); ?>">
-            <?php if (! empty($SystemPreferences['logo_path'])) : ?><img class="application-logo application-logo--sidebar" src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt=""><?php else : ?><span class="admin-sidebar__brand-mark" aria-hidden="true">P</span><?php endif; ?>
-            <span class="admin-sidebar__brand-name"><?= esc($SystemPreferences['application_name'] ?? 'Municipal Government of Paete'); ?><small>ADMINISTRATION</small></span>
-        </a>
+        <div class="admin-sidebar__brand justify-content-between" style="min-height:68px;">
+            <span class="fw-semibold small text-uppercase text-muted" style="letter-spacing:0.06em;">Navigation</span>
+            <button type="button" class="btn btn-sm btn-light border js-sidebar-toggle" aria-label="Close navigation" title="Close navigation">
+                <i data-feather="x" style="width:16px;height:16px;" aria-hidden="true"></i>
+            </button>
+        </div>
         <ul class="sidebar-nav">
-            <?php foreach ($MenuCategory as $mCategory) : ?>
-                <li class="sidebar-header">
+            <?php foreach ($MenuCategory as $mCategory) :
+                $categoryId = (int) ($mCategory['menuCategoryID'] ?? $mCategory['id'] ?? 0);
+                $Menu = ($categoryId > 0 && $hasSidebarRole) ? getMenu($categoryId, $sidebarRoles) : [];
+                if ($Menu === []) {
+                    continue;
+                }
+            ?>
+                <li class="sidebar-header" data-category-id="<?= esc((string) $categoryId, 'attr'); ?>">
                     <?= esc($mCategory['menu_category']); ?>
                 </li>
-                <?php
-                $Menu = getMenu($mCategory['menuCategoryID'], $user['role']);
-                foreach ($Menu as $menu) :
-                    if ($menu['parent'] == 0) :
+                <?php foreach ($Menu as $menu) :
+                    $menuId = (int) ($menu['menu_id'] ?? $menu['id'] ?? 0);
+                    $menuUrl = trim((string) ($menu['url'] ?? ''), '/');
+                    $icon = normalizeFeatherIcon($menu['icon'] ?? '');
+                    $isParentActive = ($segment !== '' && $segment === $menuUrl);
+                    $SubMenu = ((int) ($menu['parent'] ?? 0) === 1 && $menuId > 0 && $hasSidebarRole) ? getSubMenu($menuId, $sidebarRoles) : [];
+
+                    if ($SubMenu === []) :
                 ?>
-                        <li class="sidebar-item <?= ($segment == $menu['url']) ? 'active' : ''; ?>">
-                            <a class="sidebar-link" href="<?= esc(base_url($menu['url']), 'attr'); ?>">
-                                <i class="align-middle" data-feather="<?= esc($menu['icon'], 'attr'); ?>"></i> <span class="align-middle"><?= esc($menu['title']); ?></span>
+                        <li class="sidebar-item<?= $isParentActive ? ' active' : ''; ?>" data-category-id="<?= esc((string) $categoryId, 'attr'); ?>">
+                            <a class="sidebar-link" href="<?= esc(base_url($menuUrl), 'attr'); ?>"<?= $isParentActive ? ' aria-current="page"' : ''; ?>>
+                                <i class="align-middle" data-feather="<?= esc($icon, 'attr'); ?>" aria-hidden="true"></i>
+                                <span class="align-middle"><?= esc($menu['title']); ?></span>
                             </a>
                         </li>
-                    <?php
-                    else :
-                        $SubMenu =  getSubMenu($menu['menu_id'], $user['role']);
-                    ?>
-                        <li class="sidebar-item <?= ($segment == $menu['url']) ? 'active' : ''; ?>">
-                            <a data-bs-target="#menu-<?= esc($menu['menu_id'], 'attr'); ?>" data-bs-toggle="collapse" class="sidebar-link collapsed" aria-expanded="<?= ($segment == $menu['url']) ? 'true' : 'false'; ?>">
-                                <i class="align-middle" data-feather="<?= esc($menu['icon'], 'attr'); ?>"></i> <span class="align-middle"><?= esc($menu['title']); ?></span>
+                    <?php else : ?>
+                        <li class="sidebar-item<?= $isParentActive ? ' active' : ''; ?>" data-category-id="<?= esc((string) $categoryId, 'attr'); ?>">
+                            <a href="#menu-<?= esc((string) $menuId, 'attr'); ?>" data-bs-target="#menu-<?= esc((string) $menuId, 'attr'); ?>" data-bs-toggle="collapse" class="sidebar-link<?= $isParentActive ? '' : ' collapsed'; ?>" aria-expanded="<?= $isParentActive ? 'true' : 'false'; ?>">
+                                <i class="align-middle" data-feather="<?= esc($icon, 'attr'); ?>" aria-hidden="true"></i>
+                                <span class="align-middle"><?= esc($menu['title']); ?></span>
                             </a>
-                            <ul id="menu-<?= esc($menu['menu_id'], 'attr'); ?>" class="sidebar-dropdown list-unstyled collapse <?= ($segment == $menu['url']) ? ' show' : ''; ?>" data-bs-parent="#sidebar">
-                                <?php foreach ($SubMenu as $subMenu) : ?>
-                                    <li class="sidebar-item <?= ($subsegment == $subMenu['url']) ? 'active' : ''; ?>">
-                                        <a class="sidebar-link" href="<?= esc(base_url($menu['url'] . '/' . $subMenu['url']), 'attr'); ?>">
-                                            <?= esc($subMenu['title']); ?>
+                            <ul id="menu-<?= esc((string) $menuId, 'attr'); ?>" class="sidebar-dropdown list-unstyled collapse<?= $isParentActive ? ' show' : ''; ?>" data-bs-parent="#sidebar">
+                                <?php foreach ($SubMenu as $subMenu) :
+                                    $subUrl = trim((string) ($subMenu['url'] ?? ''), '/');
+                                    $isSubActive = ($isParentActive && $subsegment !== '' && $subsegment === $subUrl);
+                                ?>
+                                    <li class="sidebar-item<?= $isSubActive ? ' active' : ''; ?>">
+                                        <a class="sidebar-link" href="<?= esc(base_url($menuUrl . '/' . $subUrl), 'attr'); ?>"<?= $isSubActive ? ' aria-current="page"' : ''; ?>>
+                                            <span><?= esc($subMenu['title']); ?></span>
                                         </a>
                                     </li>
                                 <?php endforeach; ?>

@@ -115,6 +115,12 @@ class CimsQrService
         return $result->getString();
     }
 
+    public function dataUriForCredential(array $credential): string
+    {
+        $token = service('encrypter')->decrypt(base64_decode((string) ($credential['token_encrypted'] ?? ''), true));
+        return 'data:image/svg+xml;base64,' . base64_encode($this->svgForToken($token));
+    }
+
     public function pdfCard(int $citizenId): string
     {
         $citizen = $this->db->table('cims_citizens')->where(['id' => $citizenId, 'record_status' => 'active'])->get()->getRowArray();
@@ -122,20 +128,21 @@ class CimsQrService
         if ($citizen === null || $credential === null) {
             throw new DomainException('An active citizen record and QR credential are required.');
         }
-        $token = service('encrypter')->decrypt(base64_decode($credential['token_encrypted'], true));
-        $qr = 'data:image/svg+xml;base64,' . base64_encode($this->svgForToken($token));
+        $qr = $this->dataUriForCredential($credential);
         $name = esc(trim(implode(' ', array_filter([$citizen['first_name'], $citizen['middle_name'], $citizen['last_name'], $citizen['suffix']]))));
         $cid = esc($citizen['cid']);
         $issued = esc(date('F j, Y', strtotime($credential['issued_at'])));
         $expiry = empty($credential['expires_at']) ? 'No expiration set' : 'Valid through ' . esc(date('F j, Y', strtotime($credential['expires_at'])));
-        $html = '<!doctype html><html><meta charset="utf-8"><style>@page{margin:0}body{font-family:DejaVu Sans,sans-serif;margin:0;color:#183b36}.card{width:85mm;height:54mm;box-sizing:border-box;padding:5mm 6mm;border:1px solid #b8cbc6;position:relative}.brand{font-size:9pt;color:#a33c32;font-weight:bold}.name{font-size:15pt;font-weight:bold;margin:4mm 0 1mm}.cid{font-size:9pt}.qr{position:absolute;right:6mm;top:11mm;width:27mm;height:27mm}.date{font-size:7pt;margin-top:2mm}.notice{font-size:6pt;color:#555;position:absolute;bottom:4mm;left:6mm}</style><div class="card"><div class="brand">MUNICIPAL GOVERNMENT OF PAETE</div><div class="name">' . $name . '</div><div class="cid">Citizen ID: ' . $cid . '</div><div class="date">Issued: ' . $issued . ' · ' . $expiry . '</div><img class="qr" src="' . $qr . '"><div class="notice">Municipal CIMS credential. Not a PhilSys National ID or substitute for government-issued identification.</div></div></html>';
+        $tokens=['citizen_name'=>trim(implode(' ',array_filter([$citizen['first_name'],$citizen['middle_name'],$citizen['last_name'],$citizen['suffix']]))),'cid'=>$citizen['cid'],'birth_date'=>$citizen['birth_date']??'—','barangay'=>$citizen['barangay']??'—','verification_status'=>ucfirst((string)($citizen['verification_status']??'registered')),'issued_date'=>date('F j, Y',strtotime($credential['issued_at'])),'expiry_date'=>empty($credential['expires_at'])?'No expiration set':'Valid through '.date('F j, Y',strtotime($credential['expires_at'])),'qr_data_uri'=>$qr,'photo_data_uri'=>!empty($citizen['photo_id'])?'data:image/jpeg;base64,'.base64_encode($citizen['photo_id']):'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=','notice'=>'Municipal CIMS credential. Not a PhilSys National ID.','system_name'=>'Municipal Government of Paete'];
+        $rendered=(new \App\Services\TemplateDesignerService())->render('cims.citizen-id',$tokens);
+        $html = '<!doctype html><html><meta charset="utf-8"><style>@page{margin:0;size:85.6mm 54mm}body{font-family:DejaVu Sans,sans-serif;margin:0;padding:0;color:#183b36}</style><style>'.$rendered['css'].'</style><body>'.$rendered['html'].'</body></html>';
         $options = new \Dompdf\Options();
         $options->setIsRemoteEnabled(false);
         $options->setIsPhpEnabled(false);
         $options->setChroot(WRITEPATH);
         $dompdf = new \Dompdf\Dompdf($options);
         $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper([0, 0, 241, 153], 'landscape');
+        $dompdf->setPaper([0, 0, 242.65, 153.07], 'landscape');
         $dompdf->render();
         return $dompdf->output();
     }

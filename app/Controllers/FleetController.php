@@ -12,8 +12,9 @@ class FleetController extends BaseController
     private function actor(): int { return (int)$this->session->get('userID'); }
     private function page(array $data=[])
     {
-        $rows=db_connect()->table('fleet_role_permissions rp')->select('p.permission_code')->join('fleet_permissions p','p.id=rp.permission_id')->where('rp.role_id',(int)$this->session->get('role'))->get()->getResultArray();
-        return view('fleet/index',array_merge($this->data,['title'=>'Fleet Management','fleetPermissions'=>array_column($rows,'permission_code')],$data));
+        $roleIds=\App\Models\ApplicationModel::resolveSessionRoleIds();
+        $rows=$roleIds===[]?[]:db_connect()->table('fleet_role_permissions rp')->select('p.permission_code')->join('fleet_permissions p','p.id=rp.permission_id')->whereIn('rp.role_id',$roleIds)->get()->getResultArray();
+        return view('fleet/index',array_merge($this->data,['title'=>'Fleet Management','fleetPermissions'=>array_values(array_unique(array_column($rows,'permission_code')))],$data));
     }
     private function result(array $result,string $ok,string $fail): void { $this->session->setFlashdata(!empty($result['success'])?'notif_success':'notif_error',$result['message']??(!empty($result['success'])?$ok:$fail)); }
     private function fields(array $names): array { $data=[]; foreach($names as $name)$data[$name]=$this->request->getPost($name); return $data; }

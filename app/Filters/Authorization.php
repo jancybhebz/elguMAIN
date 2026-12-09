@@ -28,10 +28,10 @@ class Authorization implements FilterInterface
     protected $ApplicationModel;
     public function before(RequestInterface $request, $arguments = null)
     {
-        // CIMS has action-level permissions and a separately authenticated citizen portal.
+        // CIMS and FreePBX admin routes use module/action-level permissions rather than menu-segment lookup.
         $path = trim($request->getUri()->getPath(), '/');
         if (preg_match('~(?:^|/)api/v1/cims(?:/|$)~', $path) === 1
-            || preg_match('~^(?:citizen-portal(?:/|$)|cims/verify(?:/|$)|cims/certificates/verify(?:/|$))~', $path) === 1) {
+            || preg_match('~(?:^|/)(?:admin/pbx(?:/|$)|miso(?:/|$)|citizen-portal(?:/|$)|cims/verify(?:/|$)|cims/certificates/verify(?:/|$)|social-welfare/verify(?:/|$))~', $path) === 1) {
             return;
         }
 
@@ -45,8 +45,9 @@ class Authorization implements FilterInterface
                 return service('response')->setStatusCode(404)->setBody(view('errors/html/error_404', ['message' => 'Page not found.']));
             }
 
+            $roleIds = ApplicationModel::resolveSessionRoleIds();
             $dataAccess = [
-                'roleID' => session()->get('role'),
+                'roleID' => $roleIds,
                 'menuID' => $menu['id'],
             ];
             if (! $this->ApplicationModel->checkUserAccess($dataAccess)) {
@@ -57,7 +58,7 @@ class Authorization implements FilterInterface
             if ($subsegment !== null && $subsegment !== '') {
                 $submenu = $this->ApplicationModel->getSubmenuByUrl((int) $menu['id'], $subsegment);
                 if ($submenu !== null && ! $this->ApplicationModel->checkUserSubmenuAccess([
-                    'roleID'    => session()->get('role'),
+                    'roleID'    => $roleIds,
                     'submenuID' => $submenu['id'],
                 ])) {
                     return redirect()->to(base_url('blocked'));

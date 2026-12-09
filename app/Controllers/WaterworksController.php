@@ -12,9 +12,10 @@ class WaterworksController extends BaseController
 
     private function page(string $view, string $title, array $data = [])
     {
-        $permissionRows = db_connect()->table('waterworks_role_permissions rp')->select('p.permission_code')->join('waterworks_permissions p', 'p.id = rp.permission_id')
-            ->where('rp.role_id', (int) $this->session->get('role'))->get()->getResultArray();
-        $codes = array_column($permissionRows, 'permission_code');
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        $permissionRows = $roleIds === [] ? [] : db_connect()->table('waterworks_role_permissions rp')->select('p.permission_code')->join('waterworks_permissions p', 'p.id = rp.permission_id')
+            ->whereIn('rp.role_id', $roleIds)->get()->getResultArray();
+        $codes = array_values(array_unique(array_column($permissionRows, 'permission_code')));
         return view($view, array_merge($this->data, ['title' => $title, 'waterworksPermissions' => $codes], $data));
     }
 
@@ -23,24 +24,99 @@ class WaterworksController extends BaseController
     private function flash(Throwable $e): void { $this->session->setFlashdata('notif_error', $e->getMessage()); }
 
     public function dashboard() { return $this->page('waterworks/dashboard', 'Waterworks overview', ['stats' => $this->waterworks->dashboard(), 'requests' => array_slice($this->waterworks->requests(), 0, 8)]); }
-    public function customers() { return $this->page('waterworks/customers', 'Consumer accounts', ['customers' => $this->waterworks->customers((string) $this->request->getGet('q')), 'keyword' => (string) $this->request->getGet('q'), 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas(), 'customer' => null, 'customerFormTitle' => 'Register consumer account']); }
-    public function newCustomer() { return $this->page('waterworks/customer_form', 'Register consumer account', ['customer' => null, 'customerFormTitle' => 'Register consumer account', 'openOnLoad' => true, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas()]); }
+    public function customers()
+    {
+        return $this->page('waterworks/customers', 'Consumer accounts', [
+            'customers' => $this->waterworks->customers((string) $this->request->getGet('q')),
+            'keyword' => (string) $this->request->getGet('q'),
+            'openAccount' => trim((string) $this->request->getGet('open')),
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+            'areas' => $this->waterworks->areas(),
+            'connectionTypes' => $this->waterworks->connectionTypes(),
+            'citizens' => db_connect()->table('cims_citizens')->select('id, cid, first_name, last_name')->where('record_status', 'active')->orderBy('last_name')->get()->getResultArray(),
+            'customer' => null,
+            'customerFormTitle' => 'Register consumer account',
+            'customerFormReturnTo' => 'customers',
+        ]);
+    }
+    public function newCustomer()
+    {
+        return $this->page('waterworks/customer_form', 'Register consumer account', [
+            'customer' => null,
+            'customerFormTitle' => 'Register consumer account',
+            'openOnLoad' => true,
+            'isStandaloneForm' => true,
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+            'areas' => $this->waterworks->areas(),
+            'connectionTypes' => $this->waterworks->connectionTypes(),
+        ]);
+    }
     public function saveCustomer()
     {
-        try { $account = $this->waterworks->saveCustomer($this->request->getPost()); $this->session->setFlashdata('notif_success', 'Consumer account saved.'); return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account))); }
-        catch (Throwable $e) { $this->flash($e); return redirect()->back()->withInput(); }
+        try {
+            $account = $this->waterworks->saveCustomer($this->request->getPost());
+            $this->session->setFlashdata('notif_success', 'Consumer account saved.');
+            $returnTo = (string) $this->request->getPost('return_to');
+            if ($returnTo === 'customers') {
+                return redirect()->to(base_url('waterworks/customers?open=' . rawurlencode($account)));
+            }
+            return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account)));
+        } catch (Throwable $e) {
+            $this->flash($e);
+            return redirect()->back()->withInput();
+        }
     }
-    public function editCustomer(string $account) { $customer = $this->waterworks->customer($account); return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', ['customer' => $customer, 'customerFormTitle' => 'Edit consumer account', 'openOnLoad' => true, 'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(), 'areas' => $this->waterworks->areas()]); }
+    public function editCustomer(string $account)
+    {
+        $customer = $this->waterworks->customer($account);
+        return $customer === null ? $this->notFound() : $this->page('waterworks/customer_form', 'Edit consumer account', [
+            'customer' => $customer,
+            'customerFormTitle' => 'Edit consumer account',
+            'openOnLoad' => true,
+            'isStandaloneForm' => true,
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+            'areas' => $this->waterworks->areas(),
+            'connectionTypes' => $this->waterworks->connectionTypes(),
+        ]);
+    }
     public function updateCustomer(string $account)
     {
-        try { $this->waterworks->saveCustomer($this->request->getPost(), $account); $this->session->setFlashdata('notif_success', 'Consumer account updated.'); }
-        catch (Throwable $e) { $this->flash($e); return redirect()->back()->withInput(); }
+        try {
+            $this->waterworks->saveCustomer($this->request->getPost(), $account);
+            $this->session->setFlashdata('notif_success', 'Consumer account updated.');
+        } catch (Throwable $e) {
+            $this->flash($e);
+            return redirect()->back()->withInput();
+        }
+        $returnTo = (string) $this->request->getPost('return_to');
+        if ($returnTo === 'customers') {
+            return redirect()->to(base_url('waterworks/customers?open=' . rawurlencode($account)));
+        }
         return redirect()->to(base_url('waterworks/customers/' . rawurlencode($account)));
     }
     public function customer(string $account)
     {
-        try { return $this->page('waterworks/customer_profile', 'Consumer account', ['customer' => $this->waterworks->ledger($account), 'citizens' => db_connect()->table('cims_citizens')->select('id, cid, first_name, last_name')->where('record_status', 'active')->orderBy('last_name')->get()->getResultArray()]); }
-        catch (Throwable) { return $this->notFound(); }
+        try {
+            $profile = $this->waterworks->ledger($account);
+        } catch (Throwable) {
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(404)->setJSON(['error' => 'Consumer account was not found.']);
+            }
+            return $this->notFound();
+        }
+
+        if ($this->request->isAJAX()) {
+            return $this->response->setJSON(['customer' => $profile]);
+        }
+
+        return $this->page('waterworks/customer_profile', 'Consumer account', [
+            'customer' => $profile,
+            'customerFormTitle' => 'Edit consumer account',
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+            'areas' => $this->waterworks->areas(),
+            'connectionTypes' => $this->waterworks->connectionTypes(),
+            'citizens' => db_connect()->table('cims_citizens')->select('id, cid, first_name, last_name')->where('record_status', 'active')->orderBy('last_name')->get()->getResultArray(),
+        ]);
     }
 
     public function requests() { return $this->page('waterworks/requests', 'Service requests', ['requests' => $this->waterworks->requests((string) $this->request->getGet('status'), (string) $this->request->getGet('q')), 'types' => WaterworksService::REQUEST_TYPES]); }
@@ -66,9 +142,133 @@ class WaterworksController extends BaseController
     public function ledger()
     {
         $account = trim((string) $this->request->getGet('account_number'));
-        if ($account === '') return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => null, 'preview' => null, 'suggestedPeriod' => '']);
-        try { return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => $this->waterworks->ledger($account), 'preview' => null, 'suggestedPeriod' => $this->waterworks->suggestedPeriod($account)]); }
-        catch (Throwable $e) { $this->flash($e); return $this->page('waterworks/ledger', 'Billing and ledger', ['customer' => null, 'preview' => null, 'suggestedPeriod' => '']); }
+        $data = [
+            'batches' => $this->waterworks->billingBatches(), 'areas' => $this->waterworks->areas(),
+            'barangays' => db_connect()->table('cims_barangays')->where('active', 1)->orderBy('name')->get()->getResultArray(),
+        ];
+        if ($account === '') return $this->page('waterworks/ledger', 'Billing and ledger', array_merge($data, ['customer' => null, 'preview' => null, 'suggestedPeriod' => '']));
+        try { return $this->page('waterworks/ledger', 'Billing and ledger', array_merge($data, ['customer' => $this->waterworks->ledger($account), 'preview' => null, 'suggestedPeriod' => $this->waterworks->suggestedPeriod($account)])); }
+        catch (Throwable $e) { $this->flash($e); return $this->page('waterworks/ledger', 'Billing and ledger', array_merge($data, ['customer' => null, 'preview' => null, 'suggestedPeriod' => ''])); }
+    }
+
+    public function printBill(int $transactionId)
+    {
+        $bill = $this->waterworks->billingTransaction($transactionId);
+        if ($bill === null) return $this->notFound();
+        $rendered = (new \App\Services\TemplateDesignerService())->render('waterworks.billing', $this->billTemplateTokens($bill));
+        return view('pages/template_document', ['title' => 'Waterworks bill ' . ($bill['billing_number'] ?? $bill['id']), 'renderedTemplate' => $rendered]);
+    }
+
+    public function printBillingBatch(int $batchId)
+    {
+        $page = max(1, (int) $this->request->getGet('page'));
+        $result = $this->waterworks->billingBatchBills($batchId, $page);
+        if ($result === null) return $this->notFound();
+        if ($result['bills'] === []) {
+            $this->session->setFlashdata('notif_error', 'No generated bills found in this batch.');
+            return redirect()->to(base_url('waterworks/ledger'));
+        }
+
+        $designer = new \App\Services\TemplateDesignerService();
+        $pages = [];
+        $css = '';
+        foreach ($result['bills'] as $bill) {
+            $rendered = $designer->render('waterworks.billing', $this->billTemplateTokens($bill));
+            if ($css === '') {
+                $css = (string) ($rendered['css'] ?? '');
+            }
+            $pages[] = '<article class="batch-bill-page">' . ($rendered['html'] ?? '') . '</article>';
+        }
+        $css .= "\n.batch-bill-page{margin-bottom:24px;padding-bottom:24px;border-bottom:1px dashed #cbd5e1}"
+            . "\n.batch-bill-page:last-child{margin-bottom:0;padding-bottom:0;border-bottom:none}"
+            . "\n@media print{.batch-bill-page{margin-bottom:0;padding-bottom:0;border-bottom:none;page-break-after:always;break-after:page}.batch-bill-page:last-child{page-break-after:auto;break-after:auto}}";
+
+        $pageCount = (int) ceil($result['total'] / $result['pageSize']);
+        $page = $result['page'];
+        return view('pages/template_document', [
+            'title' => 'Waterworks batch bills #' . $batchId,
+            'renderedTemplate' => ['html' => implode("\n", $pages), 'css' => $css],
+            'batchPrint' => ['batchId' => $batchId, 'page' => $page, 'pageCount' => $pageCount, 'total' => $result['total']],
+        ]);
+    }
+
+    private function billTemplateTokens(array $bill): array
+    {
+        $name = trim(implode(' ', array_filter([$bill['first_name'] ?? '', $bill['middle_name'] ?? '', $bill['last_name'] ?? '', $bill['organization_name'] ?? ''])));
+        $address = trim(implode(', ', array_filter([$bill['house_no'] ?? '', $bill['street'] ?? '', $bill['purok'] ?? '', $bill['landmark'] ?? ''])));
+        $payments = $bill['payments'] ?? [];
+        $paid = array_sum(array_map(static fn($payment) => (float) $payment['payment_amount'], $payments));
+        $last = $payments !== [] ? $payments[array_key_last($payments)] : [];
+        $charge = (float) ($bill['billing_amount'] ?? 0);
+        $surcharge = (float) ($bill['billing_surcharge'] ?? 0);
+        $adjustments = (float) ($bill['billing_meter_ips'] ?? 0);
+        $total = (float) ($bill['billing_total'] ?? ($charge + $surcharge + $adjustments));
+        $previousBalance = max(0, $total - $charge - $surcharge - $adjustments);
+
+        return [
+            'billing_number' => $bill['billing_number'] ?? '',
+            'account_number' => $bill['account_number'],
+            'customer_name' => $name,
+            'contact_number' => $bill['contact_number'] ?? '',
+            'service_address' => $address,
+            'barangay' => $bill['barangay'] ?? '',
+            'area' => $bill['area'] ?? '',
+            'period_covered' => $bill['period_covered'],
+            'reading_date' => $bill['reading_date'],
+            'previous_reading' => number_format((float) $bill['previous_reading'], 3),
+            'current_reading' => number_format((float) $bill['reading_meter'], 3),
+            'consumption' => number_format((float) $bill['reading_consumption'], 3),
+            'water_charge' => number_format($charge, 2),
+            'surcharge' => number_format($surcharge, 2),
+            'adjustments' => number_format($adjustments, 2),
+            'previous_balance' => number_format($previousBalance, 2),
+            'total_amount' => number_format($total, 2),
+            'paid_to_date' => number_format($paid, 2),
+            'balance_due' => number_format((float) $bill['balance'], 2),
+            'last_payment_receipt' => $last['or_no'] ?? '',
+            'last_payment_date' => $last['payment_date'] ?? '',
+            'system_name' => $this->data['SystemPreferences']['application_name'] ?? 'Municipal Waterworks',
+            'payments' => array_map(static fn($payment) => [
+                'receipt_number' => $payment['or_no'],
+                'payment_date' => $payment['payment_date'] ?? '',
+                'amount' => number_format((float) $payment['payment_amount'], 2),
+                'remaining_balance' => number_format((float) $payment['balance'], 2),
+            ], $payments),
+        ];
+    }
+
+    public function generateBillingBatch()
+    {
+        try {
+            $result = $this->waterworks->generateBillingBatch(
+                trim((string) $this->request->getPost('cycle_from')), trim((string) $this->request->getPost('cycle_to')),
+                (int) $this->request->getPost('barangay_id'), (int) $this->request->getPost('area_id'), $this->actor()
+            );
+            $this->session->setFlashdata('notif_success', 'Batch billing generated: ' . $result['generated'] . ' bills, ' . $result['skipped'] . ' accounts skipped.');
+        } catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/ledger'));
+    }
+
+    public function searchBillingBatchAccounts(int $batchId)
+    {
+        return $this->response->setJSON(['results' => $this->waterworks->searchBillingBatchAccounts($batchId, (string) $this->request->getGet('q'))]);
+    }
+
+    public function skippedBillingBatchAccounts(int $batchId)
+    {
+        return $this->response->setJSON(['results' => $this->waterworks->skippedBillingBatchAccounts($batchId)]);
+    }
+
+    public function replaceBatchReading(int $batchId)
+    {
+        $account = trim((string) $this->request->getPost('account_number'));
+        try {
+            $meter = $this->request->getPost('reading_meter');
+            if (! is_numeric($meter)) throw new \InvalidArgumentException('Enter a valid meter reading.');
+            $this->waterworks->replaceBatchReading($batchId, $account, (float) $meter, $this->actor());
+            $this->session->setFlashdata('notif_success', 'Batch bill reading updated.');
+        } catch (Throwable $e) { $this->flash($e); }
+        return redirect()->to(base_url('waterworks/ledger'));
     }
     public function previewReading()
     {
@@ -160,7 +360,11 @@ class WaterworksController extends BaseController
     public function printWorkOrder(int $id)
     {
         $workOrder = $this->waterworks->workOrder($id);
-        return $workOrder === null || ! in_array($workOrder['status'], ['ready', 'finished'], true) ? $this->notFound() : $this->page('waterworks/work_order_print', 'Work order ' . $workOrder['request_number'], ['workOrder' => $workOrder]);
+        if($workOrder===null||!in_array($workOrder['status'],['ready','finished'],true))return $this->notFound();
+        $name=trim(($workOrder['first_name']??'').' '.($workOrder['middle_name']??'').' '.($workOrder['last_name']??'').' '.($workOrder['organization_name']??''));
+        $tokens=['request_number'=>$workOrder['request_number'],'status'=>ucwords(str_replace('_',' ',$workOrder['status'])),'account_number'=>$workOrder['account_number'],'consumer_name'=>$name,'service_address'=>trim(($workOrder['area']?:'Area not assigned').', '.$workOrder['barangay']),'contact_number'=>$workOrder['contact_number'],'type_of_service'=>ucwords(str_replace('_',' ',$workOrder['type_of_service'])),'connection_type'=>$workOrder['connection_type'],'meter_number'=>$workOrder['meter_number']??'','remarks'=>$workOrder['remarks']??'','landmarks'=>$workOrder['landmarks']??'','work_schedule'=>$workOrder['work_schedule']??'','date_completed'=>$workOrder['date_completed']??'','payments'=>$workOrder['payments'],'officers'=>$workOrder['officers']];
+        $rendered=(new \App\Services\TemplateDesignerService())->render('waterworks.work-order',$tokens);
+        return view('pages/template_document',['title'=>'Work order '.$workOrder['request_number'],'renderedTemplate'=>$rendered]);
     }
     public function imports() { return $this->page('waterworks/imports', 'Legacy data import', ['runs' => db_connect()->table('waterworks_import_runs')->orderBy('id', 'DESC')->limit(20)->get()->getResultArray()]); }
     public function links() { return $this->page('waterworks/links', 'Citizen account links', ['links' => $this->waterworks->pendingLinks()]); }

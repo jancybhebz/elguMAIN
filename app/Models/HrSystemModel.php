@@ -19,15 +19,22 @@ class HrSystemModel extends Model
         return true;
     }
 
-    public function roleHasPermission(int $roleId, string $permission): bool
+    /**
+     * @param int|list<int> $roleId
+     */
+    public function roleHasPermission(int|array $roleId, string $permission): bool
     {
-        if ($roleId < 1 || $permission === '' || ! $this->db->tableExists('hr_system_permissions') || ! $this->db->tableExists('hr_system_role_permissions')) {
+        $roleIds = array_values(array_unique(array_filter(
+            array_map('intval', is_array($roleId) ? $roleId : [$roleId]),
+            static fn (int $id): bool => $id > 0
+        )));
+        if ($roleIds === [] || $permission === '' || ! $this->db->tableExists('hr_system_permissions') || ! $this->db->tableExists('hr_system_role_permissions')) {
             return false;
         }
 
         return $this->db->table('hr_system_role_permissions rp')
             ->join('hr_system_permissions p', 'p.id = rp.permission_id')
-            ->where('rp.role_id', $roleId)
+            ->whereIn('rp.role_id', $roleIds)
             ->where('p.permission_code', $permission)
             ->countAllResults() > 0;
     }

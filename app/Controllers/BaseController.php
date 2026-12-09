@@ -36,7 +36,7 @@ abstract class BaseController extends Controller
      *
      * @var list<string>
      */
-    protected $helpers = ['cookie', 'date', 'security', 'menu', 'useraccess'];
+    protected $helpers = ['cookie', 'date', 'security', 'menu'];
 
     /**
      * Be sure to declare properties for any property fetch you initialized.
@@ -63,7 +63,8 @@ abstract class BaseController extends Controller
         $menuCategories = [];
         if ($this->session->get('isLoggedIn') === true) {
             $user = $this->ApplicationModel->getUserForSession((string) $this->session->get('username'));
-            $menuCategories = $this->ApplicationModel->getAccessMenuCategory((int) $this->session->get('role'));
+            $roleIds = $user['role_ids'] ?? ((int) ($user['role'] ?? $this->session->get('role') ?? 0));
+            $menuCategories = $this->ApplicationModel->getAccessMenuCategory($roleIds);
         }
         $segment = $this->segment->getSegment(1);
         if ($segment) {

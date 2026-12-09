@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Models\ApplicationModel;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -10,10 +11,10 @@ class BusinessPermitPermission implements FilterInterface
 {
     public function before(RequestInterface $request, $arguments = null)
     {
-        $roleId = (int) session()->get('role'); $permission = (string) ($arguments[0] ?? '');
-        if ($roleId < 1 || $permission === '') return $this->denied();
+        $roleIds = ApplicationModel::resolveSessionRoleIds(); $permission = (string) ($arguments[0] ?? '');
+        if ($roleIds === [] || $permission === '') return $this->denied();
         try {
-            $allowed = db_connect()->table('business_role_permissions rp')->join('business_permissions p', 'p.id = rp.permission_id')->where('rp.role_id', $roleId)->where('p.permission_code', $permission)->countAllResults() > 0;
+            $allowed = db_connect()->table('business_role_permissions rp')->join('business_permissions p', 'p.id = rp.permission_id')->whereIn('rp.role_id', $roleIds)->where('p.permission_code', $permission)->countAllResults() > 0;
         } catch (\Throwable) { $allowed = false; }
         return $allowed ? null : $this->denied();
     }

@@ -87,11 +87,13 @@ class CimsNotificationService
             $payload = json_decode(service('encrypter')->decrypt(base64_decode($item['payload_encrypted'], true)), true, 8, JSON_THROW_ON_ERROR);
             $settings = (new \App\Services\SystemMessagingSettings())->get('email');
             if (empty($settings['provider'])) throw new RuntimeException('EMAIL_PROVIDER_UNCONFIGURED');
+            $body=(new \App\Services\TemplateDesignerService())->renderEmail('notification.cims.email',['subject'=>(string)($payload['subject']??''),'body'=>(string)($payload['body']??'')],(string)($payload['body']??'A new update is available in your citizen portal.'));
             (new \App\Services\SmtpDeliveryService())->send(
                 $settings,
                 $user['username'],
                 (string) ($payload['subject'] ?? 'Municipal CIMS notification'),
-                (string) ($payload['body'] ?? 'A new update is available in your citizen portal.')
+                $body,
+                true
             );
         } catch (\Throwable $exception) {
             $status = 'failed';

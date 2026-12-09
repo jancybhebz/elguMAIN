@@ -47,18 +47,45 @@ class CimsRegistryModel
         $filtered = (clone $builder)->countAllResults(false);
         $this->orderCitizenQuery($builder, $request);
         $rows = $builder->limit($length, $start)->get()->getResultArray();
+        $qrStatuses = $this->qrStatusesForCitizens(array_column($rows, 'id'));
         foreach ($rows as &$row) {
             $row['age'] = $row['birth_date'] ? (new \DateTimeImmutable($row['birth_date']))->diff(new \DateTimeImmutable('today'))->y : null;
             $row['full_name'] = trim(implode(' ', array_filter([$row['first_name'], $row['middle_name'], $row['last_name'], $row['suffix']])));
+            $row['qr_status'] = $qrStatuses[(int) $row['id']] ?? 'None';
         }
         unset($row);
         return ['draw' => $draw, 'recordsTotal' => $recordsTotal, 'recordsFiltered' => (int) $filtered, 'data' => $rows];
     }
 
+    private function qrStatusesForCitizens(array $citizenIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $citizenIds))));
+        if ($ids === [] || ! $this->db->tableExists('cims_qr_credentials')) {
+            return [];
+        }
+        $rows = $this->db->table('cims_qr_credentials')
+            ->select('citizen_id, expires_at')
+            ->whereIn('citizen_id', $ids)
+            ->where('revoked_at', null)
+            ->orderBy('issued_at', 'DESC')
+            ->get()
+            ->getResultArray();
+        $now = gmdate('Y-m-d H:i:s');
+        $statuses = [];
+        foreach ($rows as $row) {
+            $cid = (int) $row['citizen_id'];
+            if (isset($statuses[$cid])) {
+                continue;
+            }
+            $statuses[$cid] = (! empty($row['expires_at']) && $row['expires_at'] <= $now) ? 'Expired' : 'Active';
+        }
+        return $statuses;
+    }
+
     /** Return a deliberately limited export projection; encrypted contacts and identifiers are never exported. */
     public function citizensForExport(array $request = []): array
     {
-        $builder = $this->db->table('cims_citizens c')->select('c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.birth_date, c.sex, c.civil_status, c.nationality, c.occupation, c.educational_attainment, c.residency_status, c.verification_status, c.record_status, b.name AS barangay, h.household_no')
+        $builder = $this->db->table('cims_citizens c')->select('c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.birth_date, c.sex, c.civil_status, c.nationality, c.occupation, c.educational_attainment, c.residency_status, c.verification_status, c.record_status, c.record_source, b.name AS barangay, h.household_no')
             ->join('cims_citizen_addresses ca', 'ca.citizen_id = c.id AND ca.is_current = 1', 'left')
             ->join('cims_addresses a', 'a.id = ca.address_id', 'left')->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
             ->join('cims_household_members hm', 'hm.citizen_id = c.id AND hm.is_primary = 1 AND hm.left_at IS NULL', 'left')
@@ -77,7 +104,7 @@ class CimsRegistryModel
         if ($citizen === null) {
             return null;
         }
-        $citizen['contact_types'] = $this->db->table('cims_citizen_contacts')->select('contact_type, is_primary, verified_at')->where('citizen_id', $id)->get()->getResultArray();
+        $citizen['contact_types'] = $this->db->table('cims_citizen_contacts')->select('id, contact_type, is_primary, verified_at')->where('citizen_id', $id)->get()->getResultArray();
         $citizen['households'] = $this->db->table('cims_household_members hm')->select('h.id, h.household_no, h.reference_label, hm.relationship_type, hm.joined_at, hm.left_at')
             ->join('cims_households h', 'h.id = hm.household_id')->where('hm.citizen_id', $id)->orderBy('hm.id', 'DESC')->get()->getResultArray();
         $citizen['classifications'] = $this->db->table('cims_citizen_classifications cc')->select('g.name AS group_name, x.name AS classification_name, cc.verification_status, cc.valid_from, cc.valid_to')
@@ -138,6 +165,25 @@ class CimsRegistryModel
             ->orderBy('g.name')->orderBy('x.name')->get()->getResultArray();
     }
 
+    public function allClassificationGroups(): array
+    {
+        return $this->db->table('cims_classification_groups')
+            ->orderBy('name')
+            ->get()
+            ->getResultArray();
+    }
+
+    public function allClassifications(): array
+    {
+        return $this->db->table('cims_classifications x')
+            ->select('x.id, x.group_id, x.code, x.name, x.active, g.name AS group_name, g.active AS group_active')
+            ->join('cims_classification_groups g', 'g.id = x.group_id')
+            ->orderBy('g.name')
+            ->orderBy('x.name')
+            ->get()
+            ->getResultArray();
+    }
+
     public function rolesWithPermissions(): array
     {
         return $this->db->table('user_role')->orderBy('role_name')->get()->getResultArray();
@@ -160,7 +206,7 @@ class CimsRegistryModel
         $classification = $includeClassifications
             ? "(SELECT GROUP_CONCAT(x.name" . ($this->db->DBDriver === 'SQLite3' ? '' : " ORDER BY x.name SEPARATOR ', '") . ") FROM {$cc} cc JOIN {$classifications} x ON x.id = cc.classification_id WHERE cc.citizen_id = c.id AND cc.valid_to IS NULL) AS classification_summary"
             : "'' AS classification_summary";
-        return $this->db->table('cims_citizens c')->select('c.id, c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.sex, c.birth_date, c.residency_status, c.verification_status, c.record_status, c.updated_at, b.name AS barangay, h.household_no, ' . $classification, false)
+        return $this->db->table('cims_citizens c')->select('c.id, c.cid, c.first_name, c.middle_name, c.last_name, c.suffix, c.sex, c.birth_date, c.residency_status, c.verification_status, c.record_status, c.record_source, c.updated_at, b.name AS barangay, h.household_no, ' . $classification, false)
             ->join('cims_citizen_addresses ca', 'ca.citizen_id = c.id AND ca.is_current = 1', 'left')
             ->join('cims_addresses a', 'a.id = ca.address_id', 'left')
             ->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
@@ -183,7 +229,7 @@ class CimsRegistryModel
                 $builder->like($columns[$index], $value);
             }
         }
-        foreach (['barangay_id' => 'a.barangay_id', 'residency_status' => 'c.residency_status', 'verification_status' => 'c.verification_status'] as $key => $field) {
+        foreach (['barangay_id' => 'a.barangay_id', 'residency_status' => 'c.residency_status', 'verification_status' => 'c.verification_status', 'record_source' => 'c.record_source'] as $key => $field) {
             if (isset($request[$key]) && $request[$key] !== '') {
                 $builder->where($field, $request[$key]);
             }
@@ -192,6 +238,11 @@ class CimsRegistryModel
 
     private function orderCitizenQuery($builder, array $request): void
     {
+        $byData = [
+            'cid' => 'c.cid', 'full_name' => 'c.last_name', 'sex' => 'c.sex', 'age' => 'c.birth_date',
+            'barangay' => 'b.name', 'residency_status' => 'c.residency_status', 'household_no' => 'h.household_no',
+            'verification_status' => 'c.verification_status', 'record_status' => 'c.record_status', 'updated_at' => 'c.updated_at',
+        ];
         $map = [0 => 'c.cid', 1 => 'c.last_name', 2 => 'c.sex', 3 => 'c.birth_date', 4 => 'b.name', 5 => 'c.residency_status', 6 => 'h.household_no', 8 => 'c.verification_status', 9 => 'c.record_status', 10 => 'c.updated_at'];
         $orders = $request['order'] ?? [];
         if ($orders === []) {
@@ -200,8 +251,10 @@ class CimsRegistryModel
         }
         foreach (array_slice($orders, 0, 3) as $order) {
             $index = (int) ($order['column'] ?? -1);
-            if (isset($map[$index])) {
-                $builder->orderBy($map[$index], strtolower((string) ($order['dir'] ?? 'asc')) === 'desc' ? 'DESC' : 'ASC');
+            $dataKey = (string) ($request['columns'][$index]['data'] ?? '');
+            $column = $byData[$dataKey] ?? ($map[$index] ?? null);
+            if ($column !== null) {
+                $builder->orderBy($column, strtolower((string) ($order['dir'] ?? 'asc')) === 'desc' ? 'DESC' : 'ASC');
             }
         }
     }
@@ -209,11 +262,16 @@ class CimsRegistryModel
     private function householdQuery()
     {
         $members = $this->tableName('cims_household_members');
-        return $this->db->table('cims_households h')->select("h.id, h.household_no, h.reference_label, h.head_citizen_id, h.version, h.verification_status, h.status, h.updated_at, a.purok, a.street, a.barangay_id, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province, h.household_type, h.housing_tenure, h.structure_type, h.water_source, h.electricity_access, h.sanitation_facility, h.internet_access, h.cooking_fuel, h.income_bracket, h.livelihood, c.first_name AS head_first_name, c.last_name AS head_last_name, (SELECT COUNT(*) FROM {$members} hm WHERE hm.household_id = h.id AND hm.left_at IS NULL AND hm.is_primary = 1) AS member_count", false)
+        $hasCbmsLinks = $this->db->tableExists('cims_cbms_household_links');
+        $cbmsSelect = $hasCbmsLinks ? ', CASE WHEN cbl.id IS NOT NULL THEN 1 ELSE 0 END AS is_cbms_imported' : ', 0 AS is_cbms_imported';
+        $builder = $this->db->table('cims_households h')->select("h.id, h.household_no, h.reference_label, h.head_citizen_id, h.version, h.verification_status, h.status, h.updated_at, a.purok, a.street, a.barangay_id, b.name AS barangay, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province, h.household_type, h.housing_tenure, h.structure_type, h.water_source, h.electricity_access, h.sanitation_facility, h.internet_access, h.cooking_fuel, h.income_bracket, h.livelihood, c.first_name AS head_first_name, c.last_name AS head_last_name, (SELECT COUNT(*) FROM {$members} hm WHERE hm.household_id = h.id AND hm.left_at IS NULL AND hm.is_primary = 1) AS member_count{$cbmsSelect}", false)
             ->join('cims_addresses a', 'a.id = h.dwelling_address_id', 'left')
             ->join('cims_barangays b', 'b.id = a.barangay_id', 'left')
-            ->join('cims_citizens c', 'c.id = h.head_citizen_id', 'left')
-            ->where('h.status', 'active');
+            ->join('cims_citizens c', 'c.id = h.head_citizen_id', 'left');
+        if ($hasCbmsLinks) {
+            $builder->join('cims_cbms_household_links cbl', 'cbl.household_id = h.id', 'left');
+        }
+        return $builder->where('h.status', 'active');
     }
 
     private function tableName(string $table): string

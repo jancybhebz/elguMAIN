@@ -1,0 +1,386 @@
+/* Shared professional modal UI for Transaction & Document Management (TDMS) */
+.tdms-modal {
+  --tdms-ink: #1e2935;
+  --tdms-muted: #64748b;
+  --tdms-line: #dce3ea;
+  --tdms-surface: #f8fafc;
+  --tdms-accent: #2268a5;
+  --tdms-accent-soft: #eef5fb;
+  color: var(--tdms-ink);
+}
+
+.tdms-modal .modal-dialog {
+  width: min(1320px, calc(100vw - 2rem));
+  max-width: none;
+  margin: 1rem auto;
+}
+
+.tdms-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 2rem);
+  height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--tdms-line);
+  border-radius: 0.65rem;
+  box-shadow: 0 22px 48px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.tdms-modal .modal-header {
+  flex: 0 0 auto;
+  padding: 0.95rem 1.35rem;
+  border-bottom: 1px solid var(--tdms-line);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  gap: 1rem;
+}
+
+.tdms-modal__header-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.tdms-modal__eyebrow {
+  margin: 0 0 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tdms-accent);
+}
+
+.tdms-modal__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.tdms-modal .modal-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--tdms-ink);
+  word-break: break-word;
+}
+
+.tdms-modal .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1.25rem 1.35rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #f4f7fa;
+}
+
+.tdms-modal .modal-footer {
+  flex: 0 0 auto;
+  padding: 0.75rem 1.35rem;
+  border-top: 1px solid var(--tdms-line);
+  background: #ffffff;
+}
+
+/* Status & priority pills */
+.tdms-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  border: 1px solid transparent;
+}
+
+.tdms-pill--received { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+.tdms-pill--in_review { background: #e0f2fe; color: #075985; border-color: #bae6fd; }
+.tdms-pill--pending_information { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.tdms-pill--approved { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.tdms-pill--completed { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+.tdms-pill--rejected { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+
+.tdms-pill--priority-low { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+.tdms-pill--priority-normal { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.tdms-pill--priority-high { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+
+/* Card & section blocks inside modals */
+.tdms-panel {
+  background: #ffffff;
+  border: 1px solid var(--tdms-line);
+  border-radius: 0.55rem;
+  padding: 1rem 1.1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.tdms-panel + .tdms-panel {
+  margin-top: 1rem;
+}
+
+.tdms-panel__title {
+  margin: 0 0 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--tdms-muted);
+}
+
+/* Transaction View Modal two-column layout */
+.tdms-tx-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr);
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.tdms-tx-subject {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--tdms-ink);
+  margin: 0 0 0.45rem;
+}
+
+.tdms-tx-description {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #334155;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tdms-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1.15rem;
+}
+
+.tdms-meta-item__label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tdms-muted);
+  margin-bottom: 0.15rem;
+}
+
+.tdms-meta-item__value {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--tdms-ink);
+  overflow-wrap: anywhere;
+}
+
+/* Status timeline */
+.tdms-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tdms-timeline__item {
+  position: relative;
+  padding-left: 1.25rem;
+  padding-bottom: 0.9rem;
+  border-left: 2px solid #e2e8f0;
+  margin-left: 0.35rem;
+}
+
+.tdms-timeline__item:last-child {
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+
+.tdms-timeline__item::before {
+  content: "";
+  position: absolute;
+  left: -0.4rem;
+  top: 0.25rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--tdms-accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px var(--tdms-accent);
+}
+
+.tdms-timeline__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.tdms-timeline__status {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--tdms-ink);
+}
+
+.tdms-timeline__time {
+  font-size: 0.76rem;
+  color: var(--tdms-muted);
+}
+
+.tdms-timeline__remarks {
+  margin-top: 0.2rem;
+  font-size: 0.84rem;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+/* Document View Modal: two-column layout with right-column preview fitted to modal window */
+.tdms-document-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#documentViewBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.tdms-doc-split {
+  display: grid;
+  grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr);
+  gap: 1.15rem;
+  height: 100%;
+  min-height: 0;
+}
+
+.tdms-doc-split__left {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.tdms-doc-split__right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.tdms-doc-contents {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 26vh;
+  overflow-y: auto;
+  margin-bottom: 0.5rem;
+  font-size: 0.83rem;
+  line-height: 1.5;
+  background: var(--tdms-surface);
+  border: 1px solid var(--tdms-line);
+  border-radius: 0.4rem;
+  padding: 0.75rem;
+}
+
+.tdms-preview-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #ffffff;
+  border: 1px solid var(--tdms-line);
+  border-radius: 0.55rem;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.tdms-preview-panel__header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.95rem;
+  border-bottom: 1px solid var(--tdms-line);
+  background: var(--tdms-surface);
+}
+
+.tdms-preview-panel__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #eef2f6;
+}
+
+.tdms-preview-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: #ffffff;
+}
+
+.tdms-preview-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2rem 1.5rem;
+  color: var(--tdms-muted);
+}
+
+.tdms-preview-empty__icon {
+  font-size: 2rem;
+  color: #94a3b8;
+  margin-bottom: 0.65rem;
+}
+
+@media (max-width: 991.98px) {
+  .tdms-tx-layout,
+  .tdms-doc-split {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .tdms-document-modal .modal-body {
+    overflow-y: auto;
+  }
+
+  .tdms-doc-split__left {
+    overflow-y: visible;
+    padding-right: 0;
+  }
+
+  .tdms-doc-split__right {
+    height: auto;
+    min-height: 55vh;
+  }
+
+  .tdms-preview-frame {
+    min-height: 52vh;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .tdms-modal .modal-dialog {
+    width: 100%;
+    margin: 0;
+  }
+
+  .tdms-modal .modal-content {
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .tdms-meta-grid {
+    grid-template-columns: 1fr;
+  }
+}

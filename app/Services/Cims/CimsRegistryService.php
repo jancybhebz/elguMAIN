@@ -23,7 +23,7 @@ class CimsRegistryService
     public function registerCitizen(array $input, int $actorId, string $recordSource = 'admin', ?string $photoId = null): int
     {
         $this->validateCitizen($input);
-        if (! in_array($recordSource, ['admin', 'import'], true)) {
+        if (! in_array($recordSource, ['admin', 'import', 'cbms'], true)) {
             throw new InvalidArgumentException('Choose a valid citizen record source.');
         }
         $this->db->transBegin();
@@ -187,7 +187,9 @@ class CimsRegistryService
         }
         $sourceWidth = imagesx($source);
         $sourceHeight = imagesy($source);
-        $targetRatio = 413 / 531;
+        $targetWidth = 413;
+        $targetHeight = 531;
+        $targetRatio = $targetWidth / $targetHeight;
         $sourceRatio = $sourceWidth / $sourceHeight;
         if ($sourceRatio > $targetRatio) {
             $cropHeight = $sourceHeight;
@@ -200,10 +202,10 @@ class CimsRegistryService
             $sourceX = 0;
             $sourceY = (int) floor(($sourceHeight - $cropHeight) / 2);
         }
-        $target = imagecreatetruecolor(413, 531);
+        $target = imagecreatetruecolor($targetWidth, $targetHeight);
         $white = imagecolorallocate($target, 255, 255, 255);
         imagefill($target, 0, 0, $white);
-        imagecopyresampled($target, $source, 0, 0, $sourceX, $sourceY, 413, 531, $cropWidth, $cropHeight);
+        imagecopyresampled($target, $source, 0, 0, $sourceX, $sourceY, $targetWidth, $targetHeight, $cropWidth, $cropHeight);
         ob_start();
         imagejpeg($target, null, 90);
         $photo = ob_get_clean();
@@ -525,6 +527,138 @@ class CimsRegistryService
         }
     }
 
+    public function createClassificationGroup(string $code, string $name, bool $isMultiple, int $actorId): int
+    {
+        $code = strtolower(trim($code));
+        $name = trim($name);
+        if (preg_match('/^[a-z0-9_]{2,60}$/', $code) !== 1 || $name === '' || mb_strlen($name) > 120) {
+            throw new InvalidArgumentException('Enter a valid classification group code and name.');
+        }
+        if ($this->db->table('cims_classification_groups')->where('code', $code)->countAllResults() > 0) {
+            throw new InvalidArgumentException('That classification group code already exists.');
+        }
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classification_groups')->insert([
+                'code'        => $code,
+                'name'        => $name,
+                'is_multiple' => $isMultiple ? 1 : 0,
+                'active'      => 1,
+                'created_at'  => gmdate('Y-m-d H:i:s'),
+            ]);
+            $id = (int) $this->db->insertID();
+            $this->audit->record($actorId, 'classification_group.created', 'classification_group', $id, ['code' => $code]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+            return $id;
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function updateClassificationGroup(int $groupId, string $code, string $name, bool $isMultiple, int $actorId): void
+    {
+        $code = strtolower(trim($code));
+        $name = trim($name);
+        if ($groupId < 1 || preg_match('/^[a-z0-9_]{2,60}$/', $code) !== 1 || $name === '' || mb_strlen($name) > 120) {
+            throw new InvalidArgumentException('Enter a valid classification group code and name.');
+        }
+        $existing = $this->db->table('cims_classification_groups')->where('id', $groupId)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Classification group not found.');
+        }
+        if ($this->db->table('cims_classification_groups')->where('code', $code)->where('id !=', $groupId)->countAllResults() > 0) {
+            throw new InvalidArgumentException('That classification group code is already in use.');
+        }
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classification_groups')->where('id', $groupId)->update([
+                'code'        => $code,
+                'name'        => $name,
+                'is_multiple' => $isMultiple ? 1 : 0,
+            ]);
+            $this->audit->record($actorId, 'classification_group.updated', 'classification_group', $groupId, ['code' => $code]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function toggleClassificationGroup(int $groupId, int $actorId): void
+    {
+        $existing = $this->db->table('cims_classification_groups')->where('id', $groupId)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Classification group not found.');
+        }
+        $newState = empty($existing['active']) ? 1 : 0;
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classification_groups')->where('id', $groupId)->update(['active' => $newState]);
+            $this->audit->record($actorId, 'classification_group.toggled', 'classification_group', $groupId, ['active' => (bool) $newState]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function updateClassification(int $id, int $groupId, string $code, string $name, int $actorId): void
+    {
+        $code = strtolower(trim($code));
+        $name = trim($name);
+        if ($id < 1 || $groupId < 1 || preg_match('/^[a-z0-9_]{2,60}$/', $code) !== 1 || $name === '' || mb_strlen($name) > 120) {
+            throw new InvalidArgumentException('Enter a valid classification group, code, and name.');
+        }
+        $existing = $this->db->table('cims_classifications')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Classification not found.');
+        }
+        $group = $this->db->table('cims_classification_groups')->where(['id' => $groupId, 'active' => 1])->get()->getRowArray();
+        if ($group === null) {
+            throw new InvalidArgumentException('Select an active classification group.');
+        }
+        if ($this->db->table('cims_classifications')->where(['group_id' => $groupId, 'code' => $code])->where('id !=', $id)->countAllResults() > 0) {
+            throw new InvalidArgumentException('That classification code is already in use for this group.');
+        }
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classifications')->where('id', $id)->update([
+                'group_id' => $groupId,
+                'code'     => $code,
+                'name'     => $name,
+            ]);
+            $this->audit->record($actorId, 'classification.updated', 'classification', $id, ['group_id' => $groupId, 'code' => $code]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function toggleClassification(int $id, int $actorId): void
+    {
+        $existing = $this->db->table('cims_classifications')->where('id', $id)->get()->getRowArray();
+        if ($existing === null) {
+            throw new DomainException('Classification not found.');
+        }
+        $newState = empty($existing['active']) ? 1 : 0;
+        $this->db->transBegin();
+        try {
+            $this->db->table('cims_classifications')->where('id', $id)->update(['active' => $newState]);
+            $this->audit->record($actorId, 'classification.toggled', 'classification', $id, ['active' => (bool) $newState]);
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
     public function assignClassification(int $citizenId, int $classificationId, int $actorId): void
     {
         if (! $this->activeCitizenExists($citizenId)) {
@@ -557,6 +691,101 @@ class CimsRegistryService
             $this->db->transRollback();
             throw $exception;
         }
+    }
+
+    public function revealContact(int $citizenId, int $contactId, int $actorId): array
+    {
+        if (! $this->activeCitizenExists($citizenId)) {
+            throw new DomainException('Citizen record was not found.');
+        }
+        $row = $this->db->table('cims_citizen_contacts')
+            ->where(['id' => $contactId, 'citizen_id' => $citizenId])
+            ->get()
+            ->getRowArray();
+        if ($row === null) {
+            throw new DomainException('Contact record was not found.');
+        }
+        $config = config('Encryption');
+        if ($config->key === '') {
+            throw new DomainException('Configure the application encryption key before reading contact details.');
+        }
+        $value = service('encrypter')->decrypt(base64_decode((string) $row['value_encrypted'], true));
+        $this->audit->record($actorId, 'citizen.contact_revealed', 'citizen', $citizenId, [
+            'contact_id' => $contactId,
+            'contact_type' => $row['contact_type'],
+        ]);
+        return ['id' => (int) $row['id'], 'contact_type' => $row['contact_type'], 'value' => $value];
+    }
+
+    public function upsertCitizenContact(int $citizenId, string $type, string $value, int $actorId): void
+    {
+        if (! $this->activeCitizenExists($citizenId)) {
+            throw new DomainException('Citizen record was not found.');
+        }
+        if (trim($value) === '') {
+            throw new InvalidArgumentException('Enter a contact value.');
+        }
+        $this->saveContact($citizenId, $type, $value, true);
+        $this->audit->record($actorId, 'citizen.contact_updated', 'citizen', $citizenId, ['contact_type' => $type]);
+    }
+
+    public function updateCitizenAddress(int $citizenId, array $input, int $actorId): void
+    {
+        if (! $this->activeCitizenExists($citizenId)) {
+            throw new DomainException('Citizen record was not found.');
+        }
+        if (! $this->hasAddressInput($input)) {
+            throw new InvalidArgumentException('Provide at least one address field.');
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->transBegin();
+        try {
+            $currentAddress = $this->db->table('cims_citizen_addresses ca')
+                ->select('ca.*, a.barangay_id, a.purok, a.street, a.house_no, a.building, a.landmark, a.postal_code, a.municipality, a.province')
+                ->join('cims_addresses a', 'a.id = ca.address_id')
+                ->where('ca.citizen_id', $citizenId)
+                ->where('ca.is_current', 1)
+                ->get()
+                ->getRowArray();
+            if ($currentAddress === null || $this->addressChanged($currentAddress, $input)) {
+                $addressId = $this->saveAddress($input);
+                if ($currentAddress !== null) {
+                    $this->db->table('cims_citizen_addresses')->where('id', $currentAddress['id'])->update([
+                        'is_current' => 0,
+                        'valid_to' => Time::now('Asia/Manila')->toDateString(),
+                    ]);
+                }
+                $this->db->table('cims_citizen_addresses')->insert([
+                    'citizen_id' => $citizenId,
+                    'address_id' => $addressId,
+                    'address_type' => 'residential',
+                    'valid_from' => Time::now('Asia/Manila')->toDateString(),
+                    'is_current' => 1,
+                    'created_at' => $now,
+                ]);
+                $this->audit->record($actorId, 'citizen.address_updated', 'citizen', $citizenId, ['address_id' => $addressId]);
+            }
+            $this->assertTransaction();
+            $this->db->transCommit();
+        } catch (\Throwable $exception) {
+            $this->db->transRollback();
+            throw $exception;
+        }
+    }
+
+    public function updateCitizenPhoto(int $citizenId, string $photoId, int $actorId): void
+    {
+        $citizen = $this->db->table('cims_citizens')->where('id', $citizenId)->where('record_status', 'active')->get()->getRowArray();
+        if ($citizen === null) {
+            throw new DomainException('Citizen record was not found.');
+        }
+        $this->db->table('cims_citizens')->where('id', $citizenId)->update([
+            'photo_id' => $photoId,
+            'updated_by' => $actorId,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+            'version' => ((int) $citizen['version']) + 1,
+        ]);
+        $this->audit->record($actorId, 'citizen.photo_updated', 'citizen', $citizenId);
     }
 
     public function upsertSyncedContact(int $citizenId, string $type, string $value): void

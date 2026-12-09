@@ -1,9 +1,38 @@
 <?= $this->extend('layouts/main'); ?>
 <?= $this->section('content'); ?>
-<div class="container-fluid px-3 px-md-4 py-3">
-    <div class="mb-3"><div class="text-uppercase small text-secondary">CIMS · Governance</div><h1 class="h3 mb-0">Audit Log</h1></div>
-    <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Record</th><th>Reference</th></tr></thead><tbody>
-        <?php foreach ($logs as $log) : ?><tr><td><?= esc($log['created_at']); ?></td><td><?= esc($log['actor_name'] ?: 'System'); ?></td><td><?= esc($log['action']); ?></td><td><?= esc($log['subject_type']); ?></td><td><?= esc($log['subject_id'] ?? '—'); ?></td></tr><?php endforeach; ?>
-    </tbody></table></div>
+<div class="app-page">
+    <header class="app-header">
+        <div>
+            <div class="app-eyebrow">CIMS · Governance</div>
+            <h1 class="app-header__title">Audit Log</h1>
+        </div>
+    </header>
+
+    <section class="app-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle data-table">
+                <thead>
+                    <tr>
+                        <th>Time (UTC)</th>
+                        <th>Actor</th>
+                        <th>Action</th>
+                        <th>Record</th>
+                        <th>Reference</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($logs as $log) : ?>
+                        <tr>
+                            <td class="text-secondary small"><?= esc($log['created_at']); ?></td>
+                            <td class="fw-semibold"><?= esc($log['actor_name'] ?: 'System'); ?></td>
+                            <td><code><?= esc($log['action']); ?></code></td>
+                            <td><?= esc($log['subject_type']); ?></td>
+                            <td><?= esc($log['subject_id'] ?? '—'); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
 </div>
 <?= $this->endSection(); ?>

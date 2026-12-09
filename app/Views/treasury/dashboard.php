@@ -1,0 +1,9 @@
+<?= $this->extend('layouts/main'); ?><?= $this->section('content'); ?>
+<div class="page-heading"><div><h1 class="h3 mb-1">Treasury and Finance</h1></div></div>
+<?= view('treasury/_nav'); ?>
+<p class="text-secondary">ePayment adapter: <?= !empty($stats['providers']['payment_ready']) ? 'configured' : 'not configured'; ?> · GIS adapter: <?= !empty($stats['providers']['gis_ready']) ? 'configured' : 'not configured'; ?></p>
+<div class="row g-3 mb-4">
+<?php foreach ([['Collections today',number_format($stats['today'],2)],['Collections this month',number_format($stats['month'],2)],['Active properties',$stats['properties']],['Unpaid assessments',$stats['unpaid']],['Open cashier shifts',$stats['open_shifts']],['Pending payables',$stats['pending_payables']]] as [$label,$value]): ?><div class="col-6 col-xl-2"><div class="border rounded p-3 h-100"><div class="small text-secondary"><?= esc($label); ?></div><div class="fs-5 fw-semibold mt-1"><?= esc($value); ?></div></div></div><?php endforeach; ?>
+</div>
+<h2 class="h5">Recent collections</h2><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Receipt</th><th>Payer</th><th>Source</th><th>Method</th><th>Amount</th><th>Collected</th><th></th></tr></thead><tbody><?php foreach($stats['recent'] as $row): ?><tr><td><?= esc($row['serial_number'] ?? $row['reference_number']); ?></td><td><?= esc($row['payer_name']); ?></td><td><?= esc($row['source']); ?></td><td><?= esc(ucfirst($row['payment_method'])); ?></td><td><?= number_format((float)$row['amount'],2); ?></td><td><?= esc($row['collected_at']); ?></td><td><a class="btn btn-sm btn-outline-secondary" href="<?= base_url('treasury/receipt/'.(int)$row['id']); ?>">Print</a></td></tr><?php endforeach; ?><?php if(!$stats['recent']): ?><tr><td colspan="7" class="text-secondary">No collections recorded.</td></tr><?php endif; ?></tbody></table></div>
+<?= $this->endSection(); ?>

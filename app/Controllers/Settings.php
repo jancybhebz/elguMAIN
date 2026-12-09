@@ -7,41 +7,155 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 class Settings extends BaseController
 {
+    private const MODULE_PERMISSION_TABLES = [
+        'cims' => ['label' => 'Citizen Information Management System', 'permissions' => 'cims_permissions', 'grants' => 'cims_role_permissions'],
+        'hr_system' => ['label' => 'HR System', 'permissions' => 'hr_system_permissions', 'grants' => 'hr_system_role_permissions'],
+        'business' => ['label' => 'Business Permits', 'permissions' => 'business_permissions', 'grants' => 'business_role_permissions'],
+        'market' => ['label' => 'Public Market', 'permissions' => 'market_permissions', 'grants' => 'market_role_permissions'],
+        'fleet' => ['label' => 'Fleet Management', 'permissions' => 'fleet_permissions', 'grants' => 'fleet_role_permissions'],
+        'treasury' => ['label' => 'Treasury and Finance', 'permissions' => 'treasury_permissions', 'grants' => 'treasury_role_permissions'],
+        'tdms' => ['label' => 'Transaction and Document Management', 'permissions' => 'tdms_permissions', 'grants' => 'tdms_role_permissions'],
+        'waterworks' => ['label' => 'Waterworks', 'permissions' => 'waterworks_permissions', 'grants' => 'waterworks_role_permissions'],
+        'miso' => ['label' => 'MISO Helpdesk & Ticketing', 'permissions' => 'miso_permissions', 'grants' => 'miso_role_permissions'],
+        'procurement' => ['label' => 'Procurement (PPMP & APP)', 'permissions' => 'procurement_permissions', 'grants' => 'procurement_role_permissions'],
+        'social_welfare' => ['label' => 'Social Welfare Assistance', 'permissions' => 'sw_permissions', 'grants' => 'sw_role_permissions'],
+        'legislative' => ['label' => 'Legislative Information System (SB)', 'permissions' => 'legis_permissions', 'grants' => 'legis_role_permissions'],
+        'wordpress' => ['label' => 'WordPress Portal Integration', 'permissions' => 'wp_permissions', 'grants' => 'wp_role_permissions'],
+        'tts' => ['label' => 'Generative Voice TTS Studio', 'permissions' => 'tts_permissions', 'grants' => 'tts_role_permissions'],
+    ];
+
     public function systemPreferences()
     {
+        $offices = $this->ApplicationModel->getOffices();
+        $hrModel = new \App\Models\HrSystemModel();
+        $hrSchemaReady = $hrModel->hasEmployeeSchema();
+        $hrEmployees = $hrSchemaReady ? $hrModel->getEmployees('', 'active') : [];
+        $employeeNames = [];
+        foreach ($hrEmployees as $employee) {
+            $empNumber = (string) ($employee['empNumber'] ?? '');
+            if ($empNumber !== '') {
+                $employeeNames[$empNumber] = $this->formatHrEmployeeName($employee);
+            }
+        }
+        foreach ($offices as &$office) {
+            $headEmpNumber = trim((string) ($office['department_head_emp_number'] ?? ''));
+            if ($headEmpNumber === '') {
+                $office['department_head_name'] = '';
+                continue;
+            }
+            if (! isset($employeeNames[$headEmpNumber]) && $hrSchemaReady) {
+                $headEmployee = $hrModel->getEmployee($headEmpNumber);
+                if ($headEmployee !== null) {
+                    $employeeNames[$headEmpNumber] = $this->formatHrEmployeeName($headEmployee);
+                }
+            }
+            $office['department_head_name'] = $employeeNames[$headEmpNumber] ?? $headEmpNumber;
+        }
+        unset($office);
+
         return view('pages/settings/system_preferences', array_merge($this->data, [
             'title' => 'System Preferences',
-            'Offices' => $this->ApplicationModel->getOffices(),
+            'Offices' => $offices,
+            'HrEmployees' => $hrEmployees,
+            'HrSchemaReady' => $hrSchemaReady,
             'Barangays' => $this->ApplicationModel->getBarangays(),
             'emailSettings' => (new \App\Services\SystemMessagingSettings())->get('email'),
             'smsSettings' => (new \App\Services\SystemMessagingSettings())->get('sms'),
             'smsInbox' => session()->getFlashdata('sms_inbox') ?? [],
+            'treasurySettings' => (new \App\Services\TreasuryService())->settings(),
+            'treasuryTaxClasses' => (new \App\Services\TreasuryService())->taxClasses(),
+            'tdmsSettings' => (new \App\Services\TransactionDocumentService())->settings(),
+            'tdmsRequestTypes' => (new \App\Services\TransactionDocumentService())->requestTypes(),
+            'tdmsDocumentTypes' => (new \App\Services\TransactionDocumentService())->documentTypes(),
+            'ssoSettings' => (new \App\Services\SsoSettingsService())->get(),
+            'maintenanceDiagnostics' => (new \App\Services\SystemMaintenanceService())->getDiagnostics(),
+            'maintenanceLogs' => (new \App\Services\SystemMaintenanceService())->readRecentLogs(100),
+            'AllUsers' => (new \App\Services\Tdms\OperationsPlatformService())->listUsers(),
+            'pbxSettings' => (new \App\Models\PbxSettingModel())->getAllCached(),
+            'pbxDepartmentMappings' => (new \App\Models\PbxDepartmentMappingModel())->orderBy('office_code', 'ASC')->findAll(),
+            'pbxUserExtensions' => (new \App\Models\PbxUserExtensionModel())->listWithUsers(),
+            'pbxTtsPrompts' => (new \App\Models\PbxTtsPromptModel())->orderBy('id', 'DESC')->findAll(),
+            'ttsStudioVoices' => $this->loadTtsStudioVoices(),
+            'ttsStudioGenerations' => $this->loadTtsStudioGenerations(),
+            'uiThemePresets' => (new \App\Services\UiThemeService())->getBuiltInPresets(),
+            'uiThemeResolved' => (new \App\Services\UiThemeService())->resolveFromPreferences($this->data['SystemPreferences'] ?? []),
         ]));
+    }
+
+    public function saveTreasurySettings()
+    {
+        try {
+            (new \App\Services\TreasuryService())->saveSettings($this->request->getPost());
+            session()->setFlashdata('notif_success', 'Treasury settings saved.');
+        } catch (\Throwable $error) {
+            session()->setFlashdata('notif_error', $error->getMessage());
+        }
+        return redirect()->to(base_url('system-preferences') . '#treasury-finance-panel');
+    }
+
+    public function saveTreasuryTaxClass()
+    {
+        try {
+            (new \App\Services\TreasuryService())->saveTaxClass($this->request->getPost(), (int) $this->request->getPost('id'));
+            session()->setFlashdata('notif_success', 'Tax class saved.');
+        } catch (\Throwable $error) {
+            session()->setFlashdata('notif_error', $error->getMessage());
+        }
+        return redirect()->to(base_url('system-preferences') . '#treasury-finance-panel');
+    }
+
+    public function saveTdmsSettings()
+    {
+        try { (new \App\Services\TransactionDocumentService())->saveSettings($this->request->getPost()); session()->setFlashdata('notif_success', 'Transaction and Document settings saved.'); }
+        catch (\Throwable $error) { session()->setFlashdata('notif_error', $error->getMessage()); }
+        return redirect()->to(base_url('system-preferences') . '#tdms-settings');
+    }
+
+    public function saveTdmsType(string $kind)
+    {
+        try { (new \App\Services\TransactionDocumentService())->saveType($kind,(int)$this->request->getPost('id'),(string)$this->request->getPost('name'),$this->request->getPost('active')==='1',(int)session()->get('userID'));session()->setFlashdata('notif_success',ucfirst($kind).' type saved.'); }
+        catch (\Throwable $error) { session()->setFlashdata('notif_error',$error->getMessage()); }
+        return redirect()->to(base_url('system-preferences').'#tdms-settings');
+    }
+
+    public function deleteTdmsType(string $kind,int $id)
+    {
+        try {$result=(new \App\Services\TransactionDocumentService())->deleteType($kind,$id,(int)session()->get('userID'));session()->setFlashdata('notif_success',$result==='deactivated'?'Type is in use and was deactivated.':'Type deleted.');}
+        catch (\Throwable $error) { session()->setFlashdata('notif_error',$error->getMessage()); }
+        return redirect()->to(base_url('system-preferences').'#tdms-settings');
     }
 
     public function saveEmailSettings()
     {
         $data = $this->request->getPost();
-        $provider = (string) ($data['provider'] ?? '');
+        $provider = (string) ($data['provider'] ?? 'custom');
         if (! in_array($provider, ['gmail', 'office365', 'custom'], true)) return $this->settingsError('Select a supported email provider.', 'smtp-email');
-        $preset = match ($provider) {
-            'gmail' => ['host' => 'smtp.gmail.com', 'port' => 587, 'encryption' => 'tls'],
-            'office365' => ['host' => 'smtp.office365.com', 'port' => 587, 'encryption' => 'tls'],
-            default => ['host' => trim((string) ($data['host'] ?? '')), 'port' => (int) ($data['port'] ?? 0), 'encryption' => (string) ($data['encryption'] ?? '')],
-        };
-        $auth = $provider === 'custom' ? 'password' : 'oauth';
-        $settings = $preset + [
-            'auth' => $auth, 'username' => trim((string) ($data['username'] ?? '')),
-            'from_email' => trim((string) ($data['from_email'] ?? '')), 'from_name' => trim((string) ($data['from_name'] ?? '')),
-            'password' => (string) ($data['password'] ?? ''), 'client_id' => trim((string) ($data['client_id'] ?? '')),
-            'client_secret' => (string) ($data['client_secret'] ?? ''), 'redirect_uri' => site_url('system-preferences/email/oauth-callback'),
-        ];
-        if (filter_var($settings['from_email'], FILTER_VALIDATE_EMAIL) === false || filter_var($settings['username'], FILTER_VALIDATE_EMAIL) === false
-            || $settings['host'] === '' || $settings['port'] < 1 || $settings['port'] > 65535
-            || ! in_array($settings['encryption'], ['tls', 'ssl', 'none'], true)) return $this->settingsError('Check the SMTP host, port, encryption, sender, and mailbox address.', 'smtp-email');
+        $auth = (string) ($data['auth'] ?? 'authlogin');
+        if (! in_array($auth, ['authlogin', 'xoauth2'], true)) return $this->settingsError('Select a supported SMTP authentication method.', 'smtp-email');
+        if ($auth === 'xoauth2' && ! in_array($provider, ['gmail', 'office365'], true)) return $this->settingsError('XOAUTH2 requires Gmail or Office 365 as the OAuth provider.', 'smtp-email');
         $savedEmail = (new \App\Services\SystemMessagingSettings())->get('email');
-        if ($provider === 'custom' && $settings['password'] === '' && (empty($savedEmail['password']) || ($savedEmail['provider'] ?? '') !== 'custom')) return $this->settingsError('Enter the SMTP password.', 'smtp-email');
-        if ($provider !== 'custom' && ($settings['client_id'] === '' || ($settings['client_secret'] === '' && (empty($savedEmail['client_secret']) || ($savedEmail['provider'] ?? '') !== $provider)))) return $this->settingsError('Enter the OAuth client ID and client secret.', 'smtp-email');
+        $settings = [
+            'host' => trim((string) ($data['host'] ?? '')),
+            'port' => (int) ($data['port'] ?? 0),
+            'encryption' => (string) ($data['encryption'] ?? ''),
+            'auth' => $auth,
+            'username' => trim((string) ($data['username'] ?? '')),
+            'from_email' => trim((string) ($data['from_email'] ?? '')),
+            'from_name' => trim((string) ($data['from_name'] ?? '')),
+            'password' => (string) ($data['password'] ?? ''),
+            'redirect_uri' => site_url('system-preferences/email/oauth-callback'),
+        ];
+        if (filter_var($settings['from_email'], FILTER_VALIDATE_EMAIL) === false
+            || $settings['username'] === ''
+            || ($auth === 'xoauth2' && filter_var($settings['username'], FILTER_VALIDATE_EMAIL) === false)
+            || $settings['from_name'] === ''
+            || $settings['host'] === '' || $settings['port'] < 1 || $settings['port'] > 65535
+            || ! in_array($settings['encryption'], ['tls', 'ssl', 'none'], true)) {
+            return $this->settingsError('Check the mail host, port, encryption, sender, and mailbox credentials.', 'smtp-email');
+        }
+        if ($auth === 'authlogin' && $settings['password'] === '' && (empty($savedEmail['password']) || ($savedEmail['provider'] ?? '') !== $provider)) {
+            return $this->settingsError('Enter the SMTP Secret Password.', 'smtp-email');
+        }
         (new \App\Services\SystemMessagingSettings())->save('email', $provider, $settings);
         session()->setFlashdata('notif_success', 'Email provider settings saved.');
         return redirect()->to(base_url('system-preferences') . '#smtp-email');
@@ -51,10 +165,17 @@ class Settings extends BaseController
     {
         try {
             $settings = (new \App\Services\SystemMessagingSettings())->get('email');
-            if (! in_array($settings['provider'] ?? '', ['gmail', 'office365'], true)) throw new \RuntimeException('Save Gmail or Office 365 settings first.');
+            if (! in_array($settings['provider'] ?? '', ['gmail', 'office365'], true) || ! in_array($settings['auth'] ?? '', ['xoauth2', 'oauth'], true)) {
+                throw new \RuntimeException('Save Gmail or Office 365 settings with XOAUTH2 authentication first.');
+            }
+            $clientId = (string) ($settings['client_id'] ?? env('EMAIL_OAUTH_CLIENT_ID', ''));
+            $clientSecret = (string) ($settings['client_secret'] ?? env('EMAIL_OAUTH_CLIENT_SECRET', ''));
+            if ($clientId === '' || $clientSecret === '') {
+                throw new \RuntimeException('OAuth client credentials are not configured.');
+            }
             $state = bin2hex(random_bytes(32));
             session()->set('email_oauth_state', $state);
-            $url = (new \App\Services\SmtpDeliveryService())->authorizationUrl($settings['provider'], $settings['client_id'], $settings['client_secret'], $settings['redirect_uri'], $state);
+            $url = (new \App\Services\SmtpDeliveryService())->authorizationUrl($settings['provider'], $clientId, $clientSecret, $settings['redirect_uri'], $state);
             return redirect()->to($url);
         } catch (\Throwable $error) { return $this->settingsError($error->getMessage(), 'smtp-email'); }
     }
@@ -68,7 +189,9 @@ class Settings extends BaseController
             $store = new \App\Services\SystemMessagingSettings();
             $settings = $store->get('email');
             if ($this->request->getGet('error')) throw new \RuntimeException('Email provider authorization was declined.');
-            $tokens = (new \App\Services\SmtpDeliveryService())->exchangeCode($settings['provider'], $settings['client_id'], $settings['client_secret'], $settings['redirect_uri'], (string) $this->request->getGet('code'));
+            $clientId = (string) ($settings['client_id'] ?? env('EMAIL_OAUTH_CLIENT_ID', ''));
+            $clientSecret = (string) ($settings['client_secret'] ?? env('EMAIL_OAUTH_CLIENT_SECRET', ''));
+            $tokens = (new \App\Services\SmtpDeliveryService())->exchangeCode($settings['provider'], $clientId, $clientSecret, $settings['redirect_uri'], (string) $this->request->getGet('code'));
             $store->save('email', $settings['provider'], array_merge($settings, $tokens));
             session()->setFlashdata('notif_success', 'Email account connected.');
             return redirect()->to(base_url('system-preferences') . '#smtp-email');
@@ -125,6 +248,43 @@ class Settings extends BaseController
         try { session()->setFlashdata('sms_inbox', (new \App\Services\HuaweiSmsGateway())->inbox((new \App\Services\SystemMessagingSettings())->get('sms'))); session()->setFlashdata('notif_success', 'Huawei inbox retrieved.'); }
         catch (\Throwable) { return $this->settingsError('Inbox retrieval failed. Verify the Huawei connection and modem inbox.', 'sms-settings'); }
         return redirect()->to(base_url('system-preferences') . '#sms-settings');
+    }
+
+    public function saveSsoSettings()
+    {
+        try {
+            (new \App\Services\SsoSettingsService())->save($this->request->getPost());
+            session()->setFlashdata('notif_success', 'SSO login settings saved.');
+        } catch (\Throwable $error) {
+            return $this->settingsError($error->getMessage(), 'sso-login');
+        }
+
+        return redirect()->to(base_url('system-preferences') . '#sso-login');
+    }
+
+    public function fetchSsoMetadata()
+    {
+        try {
+            $service = new \App\Services\SsoSettingsService();
+            $current = $service->get();
+            $url = trim((string) $this->request->getPost('metadata_url'));
+            $imported = $service->fetchMetadataFromUrl($url);
+
+            $merged = array_merge($current, $imported, [
+                'enabled'      => $this->request->getPost('enabled') !== null ? ! empty($this->request->getPost('enabled')) : ! empty($current['enabled']),
+                'provider'     => (string) ($this->request->getPost('provider') ?? $current['provider']),
+                'button_label' => (string) ($this->request->getPost('button_label') ?? $current['button_label']),
+                'sp_entity_id' => (string) ($this->request->getPost('sp_entity_id') ?? $current['sp_entity_id']),
+                'metadata_url' => $url,
+            ]);
+
+            $service->save($merged);
+            session()->setFlashdata('notif_success', 'Federation metadata imported from Identity Provider.');
+        } catch (\Throwable $error) {
+            return $this->settingsError($error->getMessage(), 'sso-login');
+        }
+
+        return redirect()->to(base_url('system-preferences') . '#sso-login');
     }
 
     private function settingsError(string $message, string $tab)
@@ -201,11 +361,17 @@ class Settings extends BaseController
     public function createOffice()
     {
         if (! $this->validate([
-            'officeName'   => 'required|max_length[150]|is_unique[offices.office_name]',
-            'officeStatus' => 'required|in_list[active,inactive]',
+            'officeName'               => 'required|max_length[150]|is_unique[offices.office_name]',
+            'officeClassification'     => 'permit_empty|in_list[Executive,Legislative,Administrative,Finance,Technical,Regulatory,Social Services,Economic,Operations,External,National Attached Agencies,Others]',
+            'responsibilityCenterCode' => 'permit_empty|max_length[50]',
+            'departmentHead'           => 'permit_empty|max_length[50]',
+            'officeStatus'             => 'required|in_list[active,inactive]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
-            return redirect()->to(base_url('system-preferences'))->withInput();
+            return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
+        }
+        if (! $this->validateDepartmentHead((string) $this->request->getPost('departmentHead'))) {
+            return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
         }
 
         if ($this->ApplicationModel->createOffice($this->request->getPost())) {
@@ -220,11 +386,17 @@ class Settings extends BaseController
     {
         $officeID = (int) $this->request->getPost('officeID');
         if (! $this->validate([
-            'officeID'     => 'required|is_natural_no_zero|is_not_unique[offices.id]',
-            'officeName'   => 'required|max_length[150]|is_unique[offices.office_name,id,' . $officeID . ']',
-            'officeStatus' => 'required|in_list[active,inactive]',
+            'officeID'                 => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+            'officeName'               => 'required|max_length[150]|is_unique[offices.office_name,id,' . $officeID . ']',
+            'officeClassification'     => 'permit_empty|in_list[Executive,Legislative,Administrative,Finance,Technical,Regulatory,Social Services,Economic,Operations,External,National Attached Agencies,Others]',
+            'responsibilityCenterCode' => 'permit_empty|max_length[50]',
+            'departmentHead'           => 'permit_empty|max_length[50]',
+            'officeStatus'             => 'required|in_list[active,inactive]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
+        }
+        if (! $this->validateDepartmentHead((string) $this->request->getPost('departmentHead'))) {
             return redirect()->to(base_url('system-preferences') . '#offices')->withInput();
         }
 
@@ -234,6 +406,31 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', 'Office could not be updated.');
         }
         return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    private function validateDepartmentHead(string $departmentHead): bool
+    {
+        $departmentHead = trim($departmentHead);
+        if ($departmentHead === '') {
+            return true;
+        }
+        $hrModel = new \App\Models\HrSystemModel();
+        if ($hrModel->hasEmployeeSchema() && $hrModel->getEmployee($departmentHead) === null) {
+            session()->setFlashdata('notif_error', 'Selected department head was not found in HR System.');
+            return false;
+        }
+        return true;
+    }
+
+    private function formatHrEmployeeName(array $employee): string
+    {
+        $name = trim(
+            ($employee['surname'] ?? '') . ', '
+            . ($employee['firstname'] ?? '') . ' '
+            . ($employee['middleInitial'] ?? '') . ' '
+            . ($employee['nameExtension'] ?? '')
+        );
+        return (string) preg_replace('/\s+/', ' ', trim($name, " \t\n\r\0\x0B,"));
     }
 
     public function deleteOffice($officeID)
@@ -252,6 +449,107 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', 'Office could not be deleted.');
         }
         return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function officeDetails(int $officeID)
+    {
+        $office = $this->ApplicationModel->getOffice($officeID);
+        if ($office === null) {
+            return $this->response->setStatusCode(404)->setJSON(['error' => 'Department not found.']);
+        }
+        return $this->response->setJSON([
+            'office'   => $office,
+            'services' => $this->ApplicationModel->getOfficeServices($officeID),
+            'users'    => $this->ApplicationModel->getOfficeUsers($officeID),
+        ]);
+    }
+
+    public function saveOfficeService()
+    {
+        $officeID = (int) $this->request->getPost('office_id');
+        if ($officeID < 1 || $this->ApplicationModel->getOffice($officeID) === null) {
+            session()->setFlashdata('notif_error', 'Department not found.');
+            return redirect()->to(base_url('system-preferences') . '#offices');
+        }
+        if (! $this->validate([
+            'service_name'     => 'required|max_length[150]',
+            'service_code'     => 'permit_empty|max_length[40]',
+            'default_sla_days' => 'required|is_natural_no_zero',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('system-preferences') . '#offices');
+        }
+        $this->ApplicationModel->saveOfficeService($this->request->getPost());
+        session()->setFlashdata('notif_success', 'Department service saved.');
+        return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function deleteOfficeService(int $serviceID)
+    {
+        $this->ApplicationModel->deleteOfficeService($serviceID);
+        session()->setFlashdata('notif_success', 'Department service removed.');
+        return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function assignOfficeUsers()
+    {
+        $officeID = (int) $this->request->getPost('office_id');
+        $userIds = (array) $this->request->getPost('user_ids');
+        if ($officeID < 1 || $this->ApplicationModel->getOffice($officeID) === null) {
+            session()->setFlashdata('notif_error', 'Department not found.');
+            return redirect()->to(base_url('system-preferences') . '#offices');
+        }
+        $this->ApplicationModel->assignOfficeUsers($officeID, $userIds);
+        session()->setFlashdata('notif_success', 'Employees assigned to department.');
+        return redirect()->to(base_url('system-preferences') . '#offices');
+    }
+
+    public function saveMaintenanceSettings()
+    {
+        $this->ApplicationModel->updateSystemPreferences([
+            'maintenance_mode'    => $this->request->getPost('maintenance_mode') ? 1 : 0,
+            'maintenance_message' => trim((string) $this->request->getPost('maintenance_message')) ?: 'System is currently undergoing scheduled maintenance.',
+            'updated_at'          => date('Y-m-d H:i:s'),
+        ]);
+        session()->setFlashdata('notif_success', 'Maintenance settings updated.');
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
+    public function createBackup()
+    {
+        try {
+            $file = (new \App\Services\SystemMaintenanceService())->createBackup();
+            session()->setFlashdata('notif_success', 'Database backup created: ' . $file);
+        } catch (\Throwable $e) {
+            session()->setFlashdata('notif_error', $e->getMessage());
+        }
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
+    public function restoreBackup()
+    {
+        try {
+            $file = (string) $this->request->getPost('backup_file');
+            (new \App\Services\SystemMaintenanceService())->restoreBackup($file);
+            session()->setFlashdata('notif_success', 'Database restored from ' . basename($file));
+        } catch (\Throwable $e) {
+            session()->setFlashdata('notif_error', $e->getMessage());
+        }
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
+    public function clearCache()
+    {
+        $count = (new \App\Services\SystemMaintenanceService())->clearCache();
+        session()->setFlashdata('notif_success', "Cleared {$count} cache file(s).");
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
+    }
+
+    public function clearSessions()
+    {
+        $count = (new \App\Services\SystemMaintenanceService())->clearExpiredSessions();
+        session()->setFlashdata('notif_success', "Cleared {$count} expired session file(s).");
+        return redirect()->to(base_url('system-preferences') . '#maintenance');
     }
 
     public function saveSystemPreferences()
@@ -286,15 +584,13 @@ class Settings extends BaseController
             }
 
             $sourceData = @file_get_contents($logo->getTempName());
-            $source = is_string($sourceData) ? @imagecreatefromstring($sourceData) : false;
-            if ($source === false) {
+            if (! is_string($sourceData) || $sourceData === '') {
                 session()->setFlashdata('notif_error', 'The selected logo could not be processed.');
                 return redirect()->to(base_url('system-preferences'))->withInput();
             }
 
             $uploadDirectory = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'system';
             if (! is_dir($uploadDirectory) && ! mkdir($uploadDirectory, 0755, true) && ! is_dir($uploadDirectory)) {
-                imagedestroy($source);
                 session()->setFlashdata('notif_error', 'Logo storage is unavailable.');
                 return redirect()->to(base_url('system-preferences'))->withInput();
             }
@@ -302,50 +598,50 @@ class Settings extends BaseController
             try {
                 $filename = bin2hex(random_bytes(16));
             } catch (\Throwable $exception) {
-                imagedestroy($source);
                 session()->setFlashdata('notif_error', 'A secure filename could not be generated.');
                 return redirect()->to(base_url('system-preferences'))->withInput();
             }
 
             $logoFile = $uploadDirectory . DIRECTORY_SEPARATOR . $filename . '.png';
             $faviconFile = $uploadDirectory . DIRECTORY_SEPARATOR . $filename . '-favicon.png';
-            if (! @imagepng($source, $logoFile, 6)) {
-                imagedestroy($source);
+            $processed = self::processBrandingLogoToPng($sourceData, $logoFile, $faviconFile);
+            if ($processed !== 'ok') {
                 @unlink($logoFile);
-                session()->setFlashdata('notif_error', 'The logo could not be saved.');
+                @unlink($faviconFile);
+                $errMsg = match ($processed) {
+                    'decode_failed'  => 'The selected logo could not be processed.',
+                    'favicon_failed' => 'The favicon could not be generated.',
+                    default          => 'The logo could not be saved.',
+                };
+                session()->setFlashdata('notif_error', $errMsg);
                 return redirect()->to(base_url('system-preferences'))->withInput();
             }
             $createdFiles[] = $logoFile;
-
-            $favicon = imagecreatetruecolor(64, 64);
-            imagealphablending($favicon, false);
-            imagesavealpha($favicon, true);
-            $transparent = imagecolorallocatealpha($favicon, 255, 255, 255, 127);
-            imagefill($favicon, 0, 0, $transparent);
-            $scale = min(64 / imagesx($source), 64 / imagesy($source));
-            $width = max(1, (int) round(imagesx($source) * $scale));
-            $height = max(1, (int) round(imagesy($source) * $scale));
-            imagecopyresampled($favicon, $source, (64 - $width) >> 1, (64 - $height) >> 1, 0, 0, $width, $height, imagesx($source), imagesy($source));
-            $faviconSaved = @imagepng($favicon, $faviconFile, 6);
-            imagedestroy($source);
-            imagedestroy($favicon);
-            if (! $faviconSaved) {
-                @unlink($logoFile);
-                session()->setFlashdata('notif_error', 'The favicon could not be generated.');
-                return redirect()->to(base_url('system-preferences'))->withInput();
-            }
             $createdFiles[] = $faviconFile;
             $newLogoPath = 'uploads/system/' . $filename . '.png';
             $newFaviconPath = 'uploads/system/' . $filename . '-favicon.png';
         }
 
         $updated = $this->ApplicationModel->updateSystemPreferences([
-            'application_name' => trim((string) $this->request->getPost('applicationName')),
-            'version_number'   => trim((string) $this->request->getPost('versionNumber')),
-            'footer_text'      => trim((string) $this->request->getPost('footerText')),
-            'logo_path'        => $newLogoPath ?? $current['logo_path'],
-            'favicon_path'     => $newFaviconPath ?? $current['favicon_path'],
-            'updated_at'       => date('Y-m-d H:i:s'),
+            'application_name'    => trim((string) $this->request->getPost('applicationName')),
+            'version_number'      => trim((string) $this->request->getPost('versionNumber')),
+            'footer_text'         => trim((string) $this->request->getPost('footerText')),
+            'lgu_name'            => trim((string) $this->request->getPost('lguName')) ?: 'Municipal Government of Paete',
+            'municipality_name'   => trim((string) $this->request->getPost('municipalityName')) ?: 'Paete',
+            'province'            => trim((string) $this->request->getPost('province')) ?: 'Laguna',
+            'region'              => trim((string) $this->request->getPost('region')) ?: 'Region IV-A (CALABARZON)',
+            'official_address'    => trim((string) $this->request->getPost('officialAddress')),
+            'contact_information' => trim((string) $this->request->getPost('contactInformation')),
+            'official_email'      => trim((string) $this->request->getPost('officialEmail')),
+            'website'             => trim((string) $this->request->getPost('website')),
+            'system_abbreviation' => trim((string) $this->request->getPost('systemAbbreviation')) ?: 'eLGU-Paete',
+            'default_timezone'    => trim((string) $this->request->getPost('defaultTimezone')) ?: 'Asia/Manila',
+            'date_format'         => trim((string) $this->request->getPost('dateFormat')) ?: 'Y-m-d',
+            'time_format'         => trim((string) $this->request->getPost('timeFormat')) ?: 'h:i A',
+            'default_language'    => trim((string) $this->request->getPost('defaultLanguage')) ?: 'en',
+            'logo_path'           => $newLogoPath ?? $current['logo_path'],
+            'favicon_path'        => $newFaviconPath ?? $current['favicon_path'],
+            'updated_at'          => date('Y-m-d H:i:s'),
         ]);
 
         if (! $updated) {
@@ -369,6 +665,75 @@ class Settings extends BaseController
 
         session()->setFlashdata('notif_success', 'System preferences saved.');
         return redirect()->to(base_url('system-preferences'));
+    }
+
+    /**
+     * Re-encodes an uploaded logo image into a 32-bit RGBA PNG and a 64x64 RGBA PNG favicon,
+     * preserving full alpha channel and palette transparency without background halos.
+     *
+     * @return 'ok'|'decode_failed'|'logo_failed'|'favicon_failed'
+     */
+    public static function processBrandingLogoToPng(string $sourceData, string $logoFile, string $faviconFile): string
+    {
+        $source = $sourceData !== '' ? @imagecreatefromstring($sourceData) : false;
+        if ($source === false) {
+            return 'decode_failed';
+        }
+
+        if (! imageistruecolor($source)) {
+            @imagepalettetotruecolor($source);
+        }
+
+        $srcW = max(1, imagesx($source));
+        $srcH = max(1, imagesy($source));
+
+        $logoCanvas = imagecreatetruecolor($srcW, $srcH);
+        if ($logoCanvas === false) {
+            imagedestroy($source);
+            return 'logo_failed';
+        }
+        imagealphablending($logoCanvas, false);
+        imagesavealpha($logoCanvas, true);
+        $transparentLogo = imagecolorallocatealpha($logoCanvas, 0, 0, 0, 127);
+        imagefilledrectangle($logoCanvas, 0, 0, $srcW, $srcH, $transparentLogo);
+        imagecopy($logoCanvas, $source, 0, 0, 0, 0, $srcW, $srcH);
+        imagedestroy($source);
+
+        if (! @imagepng($logoCanvas, $logoFile, 6)) {
+            imagedestroy($logoCanvas);
+            return 'logo_failed';
+        }
+
+        $favicon = imagecreatetruecolor(64, 64);
+        if ($favicon === false) {
+            imagedestroy($logoCanvas);
+            return 'favicon_failed';
+        }
+        imagealphablending($favicon, false);
+        imagesavealpha($favicon, true);
+        $transparentFav = imagecolorallocatealpha($favicon, 0, 0, 0, 127);
+        imagefilledrectangle($favicon, 0, 0, 64, 64, $transparentFav);
+
+        $scale = min(64 / $srcW, 64 / $srcH);
+        $width = max(1, (int) round($srcW * $scale));
+        $height = max(1, (int) round($srcH * $scale));
+        imagecopyresampled(
+            $favicon,
+            $logoCanvas,
+            (64 - $width) >> 1,
+            (64 - $height) >> 1,
+            0,
+            0,
+            $width,
+            $height,
+            $srcW,
+            $srcH
+        );
+        $faviconSaved = @imagepng($favicon, $faviconFile, 6);
+        imagedestroy($logoCanvas);
+        imagedestroy($favicon);
+
+        return $faviconSaved ? 'ok' : 'favicon_failed';
     }
 
     public function createRole()
@@ -420,6 +785,41 @@ class Settings extends BaseController
         }
     }
 
+    private function validateSelectedRoles(): ?array
+    {
+        $rawRoles = $this->request->getPost('inputRoles');
+        if ($rawRoles === null || $rawRoles === []) {
+            $rawRoles = $this->request->getPost('inputRole');
+        }
+
+        $roleIds = $this->ApplicationModel->normalizeRoleIds($rawRoles);
+        if ($roleIds === []) {
+            return null;
+        }
+
+        $validCount = db_connect()->table('user_role')
+            ->whereIn('id', $roleIds)
+            ->countAllResults();
+
+        return $validCount === count($roleIds) ? $roleIds : null;
+    }
+
+    private function validateUserEmployeeNumber(string $empNumber): bool
+    {
+        $empNumber = trim($empNumber);
+        if ($empNumber === '') {
+            return true;
+        }
+
+        $hrModel = new \App\Models\HrSystemModel();
+        if ($hrModel->hasEmployeeSchema() && $hrModel->getEmployee($empNumber) === null) {
+            session()->setFlashdata('notif_error', 'Selected HR System employee was not found.');
+            return false;
+        }
+
+        return true;
+    }
+
     public function createUser()
     {
         $newPassword = $this->request->getPost('inputPassword');
@@ -428,13 +828,22 @@ class Settings extends BaseController
             return redirect()->to(base_url('users'))->withInput();
         }
         if (! $this->validate([
-            'inputFullname' => 'required|max_length[255]',
-            'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username]',
-            'inputPassword' => 'required|min_length[12]|max_length[72]',
-            'inputRole'     => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'inputOffice'   => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+            'inputFullname'  => 'required|max_length[255]',
+            'inputEmpNumber' => 'permit_empty|max_length[50]',
+            'inputUsername'  => 'required|valid_email|max_length[255]|is_unique[users.username]',
+            'inputPassword'  => 'required|min_length[12]|max_length[72]',
+            'inputOffice'    => 'required|is_natural_no_zero|is_not_unique[offices.id]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $empNumber = trim((string) $this->request->getPost('inputEmpNumber'));
+        if (! $this->validateUserEmployeeNumber($empNumber)) {
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $roleIds = $this->validateSelectedRoles();
+        if ($roleIds === null) {
+            session()->setFlashdata('notif_error', 'Choose at least one valid role.');
             return redirect()->to(base_url('users'))->withInput();
         }
         $office = $this->ApplicationModel->getOffice((int) $this->request->getPost('inputOffice'));
@@ -442,7 +851,11 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', 'Choose an active office for this account.');
             return redirect()->to(base_url('users'))->withInput();
         }
-        $createUser = $this->ApplicationModel->createUser($this->request->getPost(null, FILTER_UNSAFE_RAW));
+        $postData = $this->request->getPost(null, FILTER_UNSAFE_RAW);
+        $postData['inputEmpNumber'] = $empNumber;
+        $postData['inputRoles'] = $roleIds;
+        $postData['inputRole'] = $roleIds[0];
+        $createUser = $this->ApplicationModel->createUser($postData);
         if ($createUser) {
             session()->setFlashdata('notif_success', '<b>Successfully added new user</b> ');
             return redirect()->to(base_url('users'));
@@ -454,13 +867,233 @@ class Settings extends BaseController
 
     public function users()
     {
+        $hrModel = new \App\Models\HrSystemModel();
+        $hrEmployees = [];
+        if ($hrModel->hasEmployeeSchema()) {
+            foreach ($hrModel->getEmployees('', 'active') as $employee) {
+                $empNumber = trim((string) ($employee['empNumber'] ?? ''));
+                if ($empNumber === '') {
+                    continue;
+                }
+                $hrEmployees[] = [
+                    'empNumber'  => $empNumber,
+                    'name'       => $this->formatHrEmployeeName($employee),
+                    'position'   => trim((string) ($employee['positionDesc'] ?? '')),
+                    'department' => trim((string) ($employee['department'] ?? '')),
+                ];
+            }
+        }
+
+        $roles = $this->ApplicationModel->getUserRole();
         $data = array_merge($this->data, [
-            'title'     => 'Users Page',
-            'Users'     => $this->ApplicationModel->getUser(),
-            'UserRole'  => $this->ApplicationModel->getUserRole(),
-            'Offices'   => $this->ApplicationModel->getOffices(true),
+            'title'       => 'Users Page',
+            'Users'       => $this->ApplicationModel->getUser(),
+            'UserRole'    => $roles,
+            'RoleModules' => $this->assignedModulesByRole($roles),
+            'Offices'     => $this->ApplicationModel->getOffices(true),
+            'HrEmployees' => $hrEmployees,
         ]);
         return view('pages/settings/users', $data);
+    }
+
+    /** @param array<int, array<string, mixed>> $roles
+     *  @return array<int, list<string>>
+     */
+    private function assignedModulesByRole(array $roles): array
+    {
+        return (new \App\Services\RoleAccessService())->getAssignedModulesByRole($roles);
+    }
+
+    public function userProfile($userID)
+    {
+        if (! ctype_digit((string) $userID) || (int) $userID < 1) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $user = $this->ApplicationModel->getUserProfile((int) $userID);
+        if ($user === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        $roles = $this->ApplicationModel->getUserRole();
+        return view('pages/settings/user_profile', array_merge($this->data, [
+            'title' => 'User profile',
+            'user' => $user,
+            'UserRole' => $roles,
+            'RoleModules' => $this->assignedModulesByRole($roles),
+            'Offices' => $this->ApplicationModel->getOffices(true),
+        ]));
+    }
+
+    public function saveUserProfile($userID)
+    {
+        $userID = (int) $userID;
+        $current = $this->ApplicationModel->getUserProfile($userID);
+        if ($userID < 1 || $current === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        $password = $this->request->getPost('inputPassword');
+        if ($password !== null && (! is_string($password) || strlen($password) > 72)) {
+            session()->setFlashdata('notif_error', 'Password must be at most 72 bytes.');
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+        if (! $this->validate([
+            'inputFullname' => 'required|max_length[255]',
+            'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
+            'inputPassword' => 'permit_empty|min_length[12]|max_length[72]',
+            'inputOffice' => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+        ])) {
+            session()->setFlashdata('notif_error', implode(' ', $this->validator->getErrors()));
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+
+        $roleIds = $this->validateSelectedRoles();
+        if ($roleIds === null) {
+            session()->setFlashdata('notif_error', 'Choose at least one valid role.');
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+
+        $office = $this->ApplicationModel->getOffice((int) $this->request->getPost('inputOffice'));
+        if ($office === null || $office['status'] !== 'active') {
+            session()->setFlashdata('notif_error', 'Choose an active office for this account.');
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+
+        $photo = $this->request->getFile('profilePhoto');
+        $newPhotoPath = null;
+        $newPhotoFile = null;
+        if ($photo !== null && $photo->getError() !== UPLOAD_ERR_NO_FILE) {
+            $imageInfo = $photo->isValid() && ! $photo->hasMoved() && $photo->getSize() <= 2 * 1024 * 1024
+                ? @getimagesize($photo->getTempName())
+                : false;
+            $mime = is_array($imageInfo) ? ($imageInfo['mime'] ?? '') : '';
+            $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+            if ($imageInfo === false || ! isset($extensions[$mime]) || $imageInfo[0] < 1 || $imageInfo[1] < 1 || $imageInfo[0] > 3000 || $imageInfo[1] > 3000) {
+                session()->setFlashdata('notif_error', 'Choose a valid JPEG, PNG, or WebP photo no larger than 2 MB or 3000 × 3000 pixels.');
+                return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+            }
+
+            $directory = WRITEPATH . 'user-profile-photos';
+            if (! is_dir($directory) && ! mkdir($directory, 0750, true) && ! is_dir($directory)) {
+                session()->setFlashdata('notif_error', 'Profile photo storage is unavailable.');
+                return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+            }
+            try {
+                $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
+            } catch (\Throwable $exception) {
+                session()->setFlashdata('notif_error', 'A secure profile photo name could not be generated.');
+                return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+            }
+            try {
+                $photo->move($directory, $filename);
+            } catch (\Throwable $exception) {
+                session()->setFlashdata('notif_error', 'The profile photo could not be saved.');
+                return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+            }
+            $newPhotoPath = 'user-profile-photos/' . $filename;
+            $newPhotoFile = $directory . DIRECTORY_SEPARATOR . $filename;
+        }
+
+        $data = [
+            'userID' => $userID,
+            'inputFullname' => trim((string) $this->request->getPost('inputFullname')),
+            'inputUsername' => trim((string) $this->request->getPost('inputUsername')),
+            'inputPassword' => (string) ($password ?? ''),
+            'inputRoles' => $roleIds,
+            'inputRole' => $roleIds[0],
+            'inputOffice' => (int) $this->request->getPost('inputOffice'),
+        ];
+        if ($newPhotoPath !== null) {
+            $data['profile_photo_path'] = $newPhotoPath;
+        }
+
+        if (! $this->ApplicationModel->updateUser($data)) {
+            if ($newPhotoFile !== null) {
+                @unlink($newPhotoFile);
+            }
+            session()->setFlashdata('notif_error', 'User profile could not be saved.');
+            return redirect()->to(base_url('users/profile/' . $userID))->withInput();
+        }
+
+        if ($newPhotoPath !== null && is_string($current['profile_photo_path'] ?? null)) {
+            $this->deleteStoredProfilePhoto($current['profile_photo_path']);
+        }
+        session()->setFlashdata('notif_success', 'User profile saved.');
+        return redirect()->to(base_url('users/profile/' . $userID));
+    }
+
+    public function userProfilePhoto($userID)
+    {
+        if (! ctype_digit((string) $userID) || (int) $userID < 1) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $user = $this->ApplicationModel->getUserProfile((int) $userID);
+        $relativePath = $user['profile_photo_path'] ?? '';
+        if (! is_string($relativePath) || preg_match('/\Auser-profile-photos\/[a-f0-9]{32}\.(?:jpg|png|webp)\z/', $relativePath) !== 1) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $file = WRITEPATH . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $relativePath);
+        if (! is_file($file)) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $mime = mime_content_type($file);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        return $this->response->setHeader('Content-Type', $mime)
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Cache-Control', 'private, max-age=300')
+            ->setBody((string) file_get_contents($file));
+    }
+
+    private function deleteStoredProfilePhoto(string $relativePath): void
+    {
+        if (preg_match('/\Auser-profile-photos\/[a-f0-9]{32}\.(?:jpg|png|webp)\z/', $relativePath) !== 1) {
+            return;
+        }
+        $file = WRITEPATH . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $relativePath);
+        if (is_file($file)) {
+            @unlink($file);
+        }
+    }
+
+    private function modulePermissionCatalog(int $roleID): array
+    {
+        return (new \App\Services\RoleAccessService())->buildRoleCatalog($roleID);
+    }
+
+    public function saveRoleModulePermissions()
+    {
+        $roleID = (int) $this->request->getPost('role_id');
+        $role = $this->ApplicationModel->getUserRole($roleID);
+        if ($roleID < 1 || $role === null) {
+            session()->setFlashdata('notif_error', 'Choose a valid role.');
+            return redirect()->to(base_url('users'));
+        }
+
+        $postedModules = $this->request->getPost('module_permissions');
+        $postedModules = is_array($postedModules) ? $postedModules : [];
+        $postedMenuAccess = $this->request->getPost('menu_access');
+        $postedMenuAccess = is_array($postedMenuAccess) ? $postedMenuAccess : [];
+        $scopes = $this->request->getPost('role_scopes');
+        $scopes = is_array($scopes) ? $scopes : [];
+
+        try {
+            (new \App\Services\RoleAccessService())->saveRoleAccess(
+                $roleID,
+                $postedModules,
+                $postedMenuAccess,
+                $scopes,
+                $this->ApplicationModel
+            );
+            session()->setFlashdata('notif_success', 'Module and menu permissions saved for ' . $role['role_name'] . '.');
+        } catch (\Throwable $exception) {
+            log_message('error', 'Unable to save centralized module permissions: {message}', ['message' => $exception->getMessage()]);
+            session()->setFlashdata('notif_error', 'Module and menu permissions could not be saved.');
+        }
+
+        return redirect()->to(base_url('users/role-access?role=' . $roleID) . '#module-permissions');
     }
 
     public function updateUser()
@@ -472,14 +1105,23 @@ class Settings extends BaseController
             return redirect()->to(base_url('users'))->withInput();
         }
         if (! $this->validate([
-            'userID'        => 'required|is_natural_no_zero|is_not_unique[users.id]',
-            'inputFullname' => 'required|max_length[255]',
-            'inputUsername' => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
-            'inputPassword' => 'permit_empty|min_length[12]|max_length[72]',
-            'inputRole'     => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'inputOffice'   => 'required|is_natural_no_zero|is_not_unique[offices.id]',
+            'userID'         => 'required|is_natural_no_zero|is_not_unique[users.id]',
+            'inputFullname'  => 'required|max_length[255]',
+            'inputEmpNumber' => 'permit_empty|max_length[50]',
+            'inputUsername'  => 'required|valid_email|max_length[255]|is_unique[users.username,id,' . $userID . ']',
+            'inputPassword'  => 'permit_empty|min_length[12]|max_length[72]',
+            'inputOffice'    => 'required|is_natural_no_zero|is_not_unique[offices.id]',
         ])) {
             session()->setFlashdata('notif_error', implode(' ', $this->validation->getErrors()));
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $empNumber = trim((string) $this->request->getPost('inputEmpNumber'));
+        if (! $this->validateUserEmployeeNumber($empNumber)) {
+            return redirect()->to(base_url('users'))->withInput();
+        }
+        $roleIds = $this->validateSelectedRoles();
+        if ($roleIds === null) {
+            session()->setFlashdata('notif_error', 'Choose at least one valid role.');
             return redirect()->to(base_url('users'))->withInput();
         }
         $office = $this->ApplicationModel->getOffice((int) $this->request->getPost('inputOffice'));
@@ -487,7 +1129,11 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', 'Choose an active office for this account.');
             return redirect()->to(base_url('users'))->withInput();
         }
-        $updateUser = $this->ApplicationModel->updateUser($this->request->getPost(null));
+        $postData = $this->request->getPost(null);
+        $postData['inputEmpNumber'] = $empNumber;
+        $postData['inputRoles'] = $roleIds;
+        $postData['inputRole'] = $roleIds[0];
+        $updateUser = $this->ApplicationModel->updateUser($postData);
         if ($updateUser) {
             session()->setFlashdata('notif_success', '<b>Successfully update user data</b> ');
             return redirect()->to(base_url('users'));
@@ -514,79 +1160,29 @@ class Settings extends BaseController
 
     public function roleAccess()
     {
-        $roleValue    = $this->request->getGet('role');
+        $roleValue = $this->request->getGet('role');
         if (! is_string($roleValue) || ! ctype_digit($roleValue) || (int) $roleValue < 1) {
             return redirect()->to(base_url('users'));
         }
-        $role         = (int) $roleValue;
-        $userRole     = $this->ApplicationModel->getUserRole($role);
-        if (!$userRole) {
+        $role = (int) $roleValue;
+        $userRole = $this->ApplicationModel->getUserRole($role);
+        if (! $userRole) {
             return redirect()->to(base_url('users'));
         }
+
+        $allRoles = $this->ApplicationModel->getUserRole();
+        $roleModules = $this->assignedModulesByRole($allRoles);
+
         $data = array_merge($this->data, [
-            'title'             => 'Role Access',
-            'MenuCategories'    => $this->ApplicationModel->getMenuCategory(),
-            'Menus'             => $this->ApplicationModel->getMenu(),
-            'Submenus'          => $this->ApplicationModel->getSubmenu(),
-            'UserAccess'        => $this->ApplicationModel->getAccessMenu($role),
-            'AccessMap'         => $this->ApplicationModel->getRoleAccessMap((int) $role),
-            'role'              => $this->ApplicationModel->getUserRole($role)
+            'title'                   => 'Role Access',
+            'ModulePermissionCatalog' => $this->modulePermissionCatalog($role),
+            'RoleScopes'              => $this->ApplicationModel->getRoleScopes($role),
+            'Offices'                 => $this->ApplicationModel->getOffices(true),
+            'AllRoles'                => $allRoles,
+            'RoleModules'             => $roleModules[$role] ?? [],
+            'role'                    => $userRole,
         ]);
         return view('pages/settings/role_access', $data);
-    }
-
-    public function changeMenuCategoryPermission()
-    {
-        $data = $this->request->getPost(null);
-        if (! $this->validate([
-            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'menuCategoryID' => 'required|is_natural_no_zero|is_not_unique[user_menu_category.id]',
-        ])) {
-            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
-        }
-        $userAccess = $this->ApplicationModel->checkUserMenuCategoryAccess($data);
-        if ($userAccess > 0) {
-            $changed = $this->ApplicationModel->deleteMenuCategoryPermission($data);
-        } else {
-            $changed = $this->ApplicationModel->insertMenuCategoryPermission($data);
-        }
-        return $this->response->setJSON(['ok' => (bool) $changed]);
-    }
-
-    public function changeMenuPermission()
-    {
-        $data = $this->request->getPost(null);
-        if (! $this->validate([
-            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'menuID' => 'required|is_natural_no_zero|is_not_unique[user_menu.id]',
-        ])) {
-            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
-        }
-        $userAccess = $this->ApplicationModel->checkUserAccess($data);
-        if ($userAccess > 0) {
-            $changed = $this->ApplicationModel->deleteMenuPermission($data);
-        } else {
-            $changed = $this->ApplicationModel->insertMenuPermission($data);
-        }
-        return $this->response->setJSON(['ok' => (bool) $changed]);
-    }
-
-    public function changeSubMenuPermission()
-    {
-        $data = $this->request->getPost(null);
-        if (! $this->validate([
-            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'submenuID' => 'required|is_natural_no_zero|is_not_unique[user_submenu.id]',
-        ])) {
-            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
-        }
-        $userAccess = $this->ApplicationModel->checkUserSubmenuAccess($data);
-        if ($userAccess > 0) {
-            $changed = $this->ApplicationModel->deleteSubmenuPermission($data);
-        } else {
-            $changed = $this->ApplicationModel->insertSubmenuPermission($data);
-        }
-        return $this->response->setJSON(['ok' => (bool) $changed]);
     }
 
     public function menuManagement()
@@ -648,6 +1244,55 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', '<b>Failed to update Menu Category </b> ');
             return redirect()->to(base_url('menu-management'));
         }
+    }
+
+    public function reorderMenuCategories()
+    {
+        $rawIds = $this->request->getPost('category_ids');
+        if (! is_array($rawIds)) {
+            $json = $this->request->getJSON(true);
+            $rawIds = is_array($json['category_ids'] ?? null) ? $json['category_ids'] : [];
+        }
+
+        $categoryIds = [];
+        foreach ($rawIds as $rawId) {
+            $id = (int) $rawId;
+            if ($id <= 0 || in_array($id, $categoryIds, true)) {
+                return $this->response->setStatusCode(422)->setJSON([
+                    'ok'        => false,
+                    'message'   => 'Invalid category order payload.',
+                    'csrfName'  => csrf_token(),
+                    'csrfToken' => csrf_hash(),
+                ]);
+            }
+            $categoryIds[] = $id;
+        }
+
+        if ($categoryIds === []) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'        => false,
+                'message'   => 'No categories were provided for reordering.',
+                'csrfName'  => csrf_token(),
+                'csrfToken' => csrf_hash(),
+            ]);
+        }
+
+        if (! $this->ApplicationModel->reorderMenuCategories($categoryIds)) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'        => false,
+                'message'   => 'Unable to save navigation order. Ensure database migrations are up to date.',
+                'csrfName'  => csrf_token(),
+                'csrfToken' => csrf_hash(),
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'ok'          => true,
+            'message'     => 'Navigation order saved and applied to sidebar.',
+            'categoryIds' => $categoryIds,
+            'csrfName'    => csrf_token(),
+            'csrfToken'   => csrf_hash(),
+        ]);
     }
 
     public function updateMenu()
@@ -769,6 +1414,246 @@ class Settings extends BaseController
             session()->setFlashdata('notif_error', '<b>Failed to update submenu</b>');
         }
         return redirect()->to(base_url('menu-management'));
+    }
+
+    public function saveUiTheme()
+    {
+        $service = new \App\Services\UiThemeService();
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $presets = $service->getBuiltInPresets();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+
+        $presetKey = trim((string) $this->request->getPost('ui_theme_preset'));
+        if (! isset($presets[$presetKey]) && ! isset($customTemplates[$presetKey])) {
+            $presetKey = 'elgu-default';
+        }
+
+        $fallback = $presets[$presetKey]['config']
+            ?? $customTemplates[$presetKey]['config']
+            ?? $presets['elgu-default']['config'];
+
+        $post = $this->request->getPost();
+        $post['login_grid_overlay'] = ! empty($post['login_grid_overlay']);
+        $post['login_glass_card'] = ! empty($post['login_glass_card']);
+        $post['allow_user_override'] = ! empty($post['allow_user_override']);
+
+        $sanitized = $service->sanitizeThemeConfig($post, $fallback);
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'ui_theme_preset' => $presetKey,
+            'ui_theme_json'   => json_encode($sanitized, JSON_UNESCAPED_SLASHES),
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ]);
+
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'UI theme and customization settings saved.' : 'Could not save UI theme settings.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    public function resetUiTheme()
+    {
+        $service = new \App\Services\UiThemeService();
+        $presets = $service->getBuiltInPresets();
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+
+        $presetKey = trim((string) $this->request->getPost('ui_theme_preset'));
+        if (! isset($presets[$presetKey]) && ! isset($customTemplates[$presetKey])) {
+            $presetKey = 'elgu-default';
+        }
+
+        $defaultConfig = $presets[$presetKey]['config']
+            ?? $customTemplates[$presetKey]['config']
+            ?? $presets['elgu-default']['config'];
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'ui_theme_preset' => $presetKey,
+            'ui_theme_json'   => json_encode($defaultConfig, JSON_UNESCAPED_SLASHES),
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ]);
+
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'UI theme reset to template defaults.' : 'Could not reset UI theme.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    public function saveUiThemeTemplate()
+    {
+        $name = trim((string) $this->request->getPost('template_name'));
+        $description = trim((string) $this->request->getPost('template_description'));
+
+        if ($name === '' || mb_strlen($name) > 60) {
+            session()->setFlashdata('notif_error', 'Provide a template name (1–60 characters).');
+            return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+        }
+
+        $service = new \App\Services\UiThemeService();
+        $slug = $service->slugifyTemplateKey($name);
+        if ($slug === '' || isset($service->getBuiltInPresets()[$slug])) {
+            session()->setFlashdata('notif_error', 'Choose a unique template name that does not conflict with built-in presets.');
+            return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+        }
+
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+
+        $rawConfig = $this->request->getPost('template_config_json');
+        $decodedConfig = is_string($rawConfig) && trim($rawConfig) !== '' ? json_decode($rawConfig, true) : null;
+        $resolved = $service->resolveFromPreferences($current);
+        $config = is_array($decodedConfig)
+            ? $service->sanitizeThemeConfig($decodedConfig, $resolved['config'])
+            : $resolved['config'];
+
+        $customTemplates[$slug] = [
+            'key'         => $slug,
+            'name'        => $name,
+            'description' => $description !== '' ? mb_substr(strip_tags($description), 0, 140) : 'Custom saved theme template.',
+            'config'      => $config,
+            'is_custom'   => true,
+        ];
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'ui_theme_preset'          => $slug,
+            'ui_theme_json'            => json_encode($config, JSON_UNESCAPED_SLASHES),
+            'ui_custom_templates_json' => json_encode($customTemplates, JSON_UNESCAPED_SLASHES),
+            'updated_at'               => date('Y-m-d H:i:s'),
+        ]);
+
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'Custom theme template "' . $name . '" saved and applied.' : 'Could not save custom theme template.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    public function deleteUiThemeTemplate()
+    {
+        $slug = trim((string) $this->request->getPost('template_key'));
+        $service = new \App\Services\UiThemeService();
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+
+        if (! isset($customTemplates[$slug])) {
+            session()->setFlashdata('notif_error', 'Custom template not found.');
+            return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+        }
+
+        unset($customTemplates[$slug]);
+        $updatePayload = [
+            'ui_custom_templates_json' => json_encode($customTemplates, JSON_UNESCAPED_SLASHES),
+            'updated_at'               => date('Y-m-d H:i:s'),
+        ];
+
+        if (($current['ui_theme_preset'] ?? '') === $slug) {
+            $updatePayload['ui_theme_preset'] = 'elgu-default';
+            $updatePayload['ui_theme_json'] = null;
+        }
+
+        $updated = $this->ApplicationModel->updateSystemPreferences($updatePayload);
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'Custom theme template deleted.' : 'Could not delete custom theme template.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    public function exportUiTheme()
+    {
+        $service = new \App\Services\UiThemeService();
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $resolved = $service->resolveFromPreferences($current);
+        $json = $service->exportJson($resolved['preset'], $resolved['config']);
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/json; charset=utf-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="elgu-ui-theme-' . $resolved['preset'] . '.json"')
+            ->setBody($json);
+    }
+
+    public function importUiTheme()
+    {
+        $rawJson = (string) $this->request->getPost('theme_json_payload');
+        $file = $this->request->getFile('theme_json_file');
+        if ($file !== null && $file->getError() !== UPLOAD_ERR_NO_FILE) {
+            if (! $file->isValid() || $file->getSize() > 256 * 1024) {
+                session()->setFlashdata('notif_error', 'Theme JSON file must be valid and under 256 KB.');
+                return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+            }
+            $contents = @file_get_contents($file->getTempName());
+            if (is_string($contents)) {
+                $rawJson = $contents;
+            }
+        }
+
+        $service = new \App\Services\UiThemeService();
+        $parsed = $service->importJson($rawJson);
+        if (! $parsed['ok']) {
+            session()->setFlashdata('notif_error', $parsed['error'] ?? 'Invalid theme JSON.');
+            return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+        }
+
+        $current = $this->ApplicationModel->getSystemPreferences();
+        $presets = $service->getBuiltInPresets();
+        $customTemplates = $service->parseCustomTemplates($current['ui_custom_templates_json'] ?? null);
+        $presetKey = $parsed['preset'] ?? 'elgu-default';
+        if (! isset($presets[$presetKey]) && ! isset($customTemplates[$presetKey])) {
+            $presetKey = 'elgu-default';
+        }
+
+        $updated = $this->ApplicationModel->updateSystemPreferences([
+            'ui_theme_preset' => $presetKey,
+            'ui_theme_json'   => json_encode($parsed['config'], JSON_UNESCAPED_SLASHES),
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ]);
+
+        session()->setFlashdata(
+            $updated ? 'notif_success' : 'notif_error',
+            $updated ? 'Theme JSON imported and applied.' : 'Could not apply imported theme.'
+        );
+
+        return redirect()->to(base_url('system-preferences') . '#ui-theme-panel');
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function loadTtsStudioVoices(): array
+    {
+        try {
+            if (! class_exists(\App\Models\Tts\TtsVoicePresetModel::class) || ! db_connect()->tableExists('tts_voice_presets')) {
+                return [];
+            }
+            $userId = (int) (session()->get('userID') ?? 0);
+            return (new \App\Models\Tts\TtsVoicePresetModel())->getAccessibleForUser($userId);
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function loadTtsStudioGenerations(): array
+    {
+        try {
+            if (! class_exists(\App\Models\Tts\TtsGenerationModel::class) || ! db_connect()->tableExists('tts_generations')) {
+                return [];
+            }
+            return (new \App\Models\Tts\TtsGenerationModel())
+                ->where('status', 'completed')
+                ->orderBy('id', 'DESC')
+                ->findAll(30);
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
 }

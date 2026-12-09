@@ -1,4 +1,12 @@
-<?php $preferences = $SystemPreferences ?? ['application_name' => 'Municipal Government of Paete', 'favicon_path' => null, 'logo_path' => null]; ?>
+<?php
+$preferences = $SystemPreferences ?? ['application_name' => 'Municipal Government of Paete', 'favicon_path' => null, 'logo_path' => null];
+$loginThemeService = new \App\Services\UiThemeService();
+$loginThemeResolved = $loginThemeService->resolveFromPreferences($preferences);
+$loginThemeConfig = $loginThemeResolved['config'];
+$isShowcaseLogin = ($loginThemeConfig['login_style'] ?? 'classic') === 'kiosk-showcase';
+$loginBodyClasses = 'auth-page ' . $loginThemeService->getBodyClasses($loginThemeConfig) . ($isShowcaseLogin ? ' auth-showcase' : '');
+$loginPanelClasses = 'auth-panel' . ($isShowcaseLogin && ! empty($loginThemeConfig['login_glass_card']) ? ' auth-panel--glass' : '');
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -7,15 +15,23 @@
     <meta name="description" content="Sign in to the <?= esc($preferences['application_name'], 'attr'); ?> administration portal.">
     <title>Sign in | <?= esc($preferences['application_name']); ?></title>
     <link rel="shortcut icon" href="<?= esc(! empty($preferences['favicon_path']) ? base_url($preferences['favicon_path']) : base_url('favicon.ico'), 'attr'); ?>">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.1/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-F3w7mX95PdgyTmZZMECAngseQB83DfGTowi0iMjiWaeVhAn4FJkqJByhZMI3AhiU" crossorigin="anonymous">
+    <link href="<?= base_url('assets/css/bootstrap.min.css'); ?>" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="<?= base_url('assets/css/app.css'); ?>" rel="stylesheet">
     <link href="<?= base_url('assets/css/layout-tuning.css'); ?>" rel="stylesheet">
     <link href="<?= base_url('assets/css/login.css'); ?>" rel="stylesheet">
+    <link href="<?= base_url('assets/css/ui-theme.css'); ?>?v=<?= @filemtime(FCPATH . 'assets/css/ui-theme.css') ?: '1'; ?>" rel="stylesheet">
+    <style <?= csp_style_nonce() ?>><?= $loginThemeService->renderCssVariables($loginThemeConfig); ?></style>
 </head>
-<body class="auth-page">
+<body class="<?= esc($loginBodyClasses, 'attr'); ?>">
+    <?php if ($isShowcaseLogin && ! empty($loginThemeConfig['login_grid_overlay'])) : ?>
+        <div class="auth-grid-overlay" aria-hidden="true"></div>
+    <?php endif; ?>
     <main class="auth-layout">
-        <section class="auth-panel" aria-labelledby="signInTitle">
+        <section class="<?= esc($loginPanelClasses, 'attr'); ?>" aria-labelledby="signInTitle">
+            <?php if ($isShowcaseLogin && ! empty($loginThemeConfig['login_badge_text'])) : ?>
+                <div class="auth-showcase-badge"><?= esc($loginThemeConfig['login_badge_text']); ?></div>
+            <?php endif; ?>
             <a class="auth-brand" href="<?= base_url(); ?>" aria-label="<?= esc($preferences['application_name'], 'attr'); ?> home">
                 <?php if (! empty($preferences['logo_path'])) : ?>
                     <img class="auth-brand__logo" src="<?= esc(base_url($preferences['logo_path']), 'attr'); ?>" alt="">
@@ -47,6 +63,27 @@
                     <i data-feather="arrow-right" aria-hidden="true"></i>
                 </button>
             </form>
+
+            <?php if (! empty($ssoEnabled)) : ?>
+                <div class="auth-divider" role="separator"><span>or</span></div>
+                <a class="btn btn-outline-secondary auth-sso" href="<?= base_url('auth/sso/login'); ?>">
+                    <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true">
+                        <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
+                        <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
+                        <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
+                        <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+                    </svg>
+                    <span><?= esc($ssoButtonLabel ?? 'Sign in with Microsoft'); ?></span>
+                </a>
+            <?php endif; ?>
+
+            <?php if (! empty($entraOidcEnabled)) : ?>
+                <div class="mt-2">
+                    <a class="btn btn-outline-primary auth-sso w-100" href="<?= base_url('auth/entra/login'); ?>">
+                        <span>Sign in with Microsoft 365 (Entra ID)</span>
+                    </a>
+                </div>
+            <?php endif; ?>
 
             <?php if (filter_var(env('CIMS_PUBLIC_PORTAL_ENABLED', false), FILTER_VALIDATE_BOOLEAN)) : ?>
                 <p class="auth-registration">Need a citizen account? <a href="<?= base_url('citizen-portal/register'); ?>">Create one</a></p>
