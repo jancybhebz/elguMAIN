@@ -47,7 +47,7 @@
                         };
                         $excerpt = mb_strimwidth((string) ($item['input_text'] ?? ''), 0, 75, '...');
                         ?>
-                        <tr data-uuid="<?= esc($item['uuid'], 'attr'); ?>">
+                        <tr data-uuid="<?= esc($item['uuid'], 'attr'); ?>" data-status="<?= esc($item['status'] ?? '', 'attr'); ?>" data-label="<?= esc($excerpt, 'attr'); ?>">
                             <td class="small"><?= esc($excerpt); ?></td>
                             <td class="small">
                                 <span class="badge bg-light text-dark border"><?= esc($item['engine_driver']); ?></span>
@@ -64,8 +64,12 @@
                                         $errTitle = (string) $item['error_message'];
                                     }
                                 }
+                                $statusLabel = ucfirst((string) $item['status']);
+                                if (($item['status'] ?? '') === 'processing') {
+                                    $statusLabel .= ' (' . (int) ($item['completed_chunks'] ?? 0) . '/' . (int) ($item['total_chunks'] ?? 1) . ')';
+                                }
                                 ?>
-                                <span class="badge <?= $statusBadge; ?>"<?= $errTitle !== '' ? ' title="' . esc($errTitle, 'attr') . '"' : ''; ?>><?= esc(ucfirst((string) $item['status'])); ?></span>
+                                <span class="badge <?= $statusBadge; ?>"<?= $errTitle !== '' ? ' title="' . esc($errTitle, 'attr') . '"' : ''; ?>><?= esc($statusLabel); ?></span>
                             </td>
                             <td class="small text-muted"><?= esc((string) ($item['created_at'] ?? '')); ?></td>
                             <td class="text-end">

@@ -73,12 +73,63 @@ class PiperCliAdapter implements TtsEngineInterface
         fwrite($pipes[0], $text . "\n");
         fclose($pipes[0]);
 
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $stdout   = '';
+        $stderr   = '';
+        $timedOut = false;
+        $start    = microtime(true);
+        $open     = [1 => $pipes[1], 2 => $pipes[2]];
+
+        while ($open !== []) {
+            if ((microtime(true) - $start) > 120) {
+                $timedOut = true;
+                @proc_terminate($process);
+                break;
+            }
+            $read   = array_values($open);
+            $write  = null;
+            $except = null;
+            $ready  = @stream_select($read, $write, $except, 1);
+            if ($ready === false) {
+                break;
+            }
+            foreach ($read as $pipe) {
+                $chunk = fread($pipe, 8192);
+                if ($chunk !== false && $chunk !== '') {
+                    if ($pipe === $pipes[1]) {
+                        $stdout .= $chunk;
+                    } else {
+                        $stderr .= $chunk;
+                    }
+                }
+                if (feof($pipe)) {
+                    $key = array_search($pipe, $open, true);
+                    if ($key !== false) {
+                        unset($open[$key]);
+                    }
+                }
+            }
+        }
+
+        if (! $timedOut) {
+            if (is_resource($pipes[1])) {
+                $stdout .= (string) stream_get_contents($pipes[1]);
+            }
+            if (is_resource($pipes[2])) {
+                $stderr .= (string) stream_get_contents($pipes[2]);
+            }
+        }
+
         fclose($pipes[1]);
         fclose($pipes[2]);
 
         $exitCode = proc_close($process);
+        if ($timedOut) {
+            $exitCode = 124;
+            $stderr  .= "\nPiper timed out after 120s.";
+        }
 
         if ($exitCode !== 0 || ! is_file($outputWavPath) || filesize($outputWavPath) <= 44) {
             return [

@@ -40,6 +40,7 @@ class TtsWorkerCommand extends BaseCommand
 
         while ($processed < $maxJobs) {
             $this->updateHeartbeat($processed);
+            $this->recoverStaleJobs();
 
             $job = $this->claimNextJob();
             if ($job === null) {
@@ -126,7 +127,10 @@ class TtsWorkerCommand extends BaseCommand
                     'updated_at'      => date('Y-m-d H:i:s'),
                 ]);
                 $completedCnt++;
-                $genModel->update($genId, ['completed_chunks' => $completedCnt]);
+                $genModel->update($genId, [
+                    'completed_chunks' => $completedCnt,
+                    'worker_locked_at' => date('Y-m-d H:i:s'),
+                ]);
             }
 
             if ($failedReason !== null) {
@@ -218,6 +222,60 @@ class TtsWorkerCommand extends BaseCommand
         $db->transComplete();
 
         return $db->transStatus() ? $row : null;
+    }
+
+    private function recoverStaleJobs(int $staleAfterSeconds = 300): void
+    {
+        $db     = Database::connect();
+        $cutoff = date('Y-m-d H:i:s', time() - $staleAfterSeconds);
+
+        $staleRows = $db->table('tts_generations')
+            ->where('status', 'processing')
+            ->where('deleted_at', null)
+            ->where('worker_locked_at <', $cutoff)
+            ->get()
+            ->getResultArray();
+
+        if ($staleRows === []) {
+            return;
+        }
+
+        $now        = date('Y-m-d H:i:s');
+        $auditModel = new TtsAuditLogModel();
+
+        foreach ($staleRows as $row) {
+            $genId = (int) $row['id'];
+            $uuid  = (string) $row['uuid'];
+
+            $db->table('tts_job_chunks')
+                ->where('generation_id', $genId)
+                ->where('status', 'processing')
+                ->update([
+                    'status'     => 'pending',
+                    'updated_at' => $now,
+                ]);
+
+            $db->table('tts_generations')
+                ->where('id', $genId)
+                ->where('status', 'processing')
+                ->update([
+                    'status'           => 'queued',
+                    'worker_locked_at' => null,
+                    'updated_at'       => $now,
+                ]);
+
+            $auditModel->recordEvent(
+                $uuid,
+                'worker.stale_job_recovered',
+                null,
+                'cli_worker',
+                'tts_generations',
+                $genId,
+                ['stale_locked_at' => $row['worker_locked_at'] ?? null]
+            );
+
+            CLI::write("Recovered stale processing job {$uuid} back to queue.", 'yellow');
+        }
     }
 
     private function updateHeartbeat(int $processed): void

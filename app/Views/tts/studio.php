@@ -242,6 +242,11 @@
 (function () {
     const syncThreshold = <?= (int) ($settings['tts_sync_threshold_chars'] ?? 400); ?>;
     const chunkTarget = <?= (int) ($settings['tts_chunk_target_chars'] ?? 380); ?>;
+    const canRetry = <?= (in_array('tts.synthesize.sync', $permissions, true) || in_array('tts.synthesize.queue', $permissions, true)) ? 'true' : 'false'; ?>;
+    const canDelete = <?= in_array('tts.audio.delete', $permissions, true) ? 'true' : 'false'; ?>;
+    const canDownload = <?= in_array('tts.audio.download', $permissions, true) ? 'true' : 'false'; ?>;
+    const streamBaseUrl = '<?= esc(base_url('tts/stream'), 'js'); ?>';
+    const downloadBaseUrl = '<?= esc(base_url('tts/download'), 'js'); ?>';
     const voicesByEngine = {
         kokoro: <?= json_encode($kokoroVoices); ?>,
         piper: <?= json_encode($piperVoices); ?>
@@ -458,6 +463,89 @@
         runPreview(sel || inputText.value.slice(0, 200) || 'Preview text sample.');
     });
 
+    function updateHistoryRow(d) {
+        const row = document.querySelector(`#ttsHistoryBody tr[data-uuid="${CSS.escape(d.uuid)}"]`);
+        if (!row) return;
+        row.dataset.status = d.status;
+
+        const durCell = row.querySelector('td:nth-child(4)');
+        if (durCell && d.duration_seconds !== undefined) {
+            durCell.textContent = Number(d.duration_seconds || 0).toFixed(2) + 's';
+        }
+
+        const badgeCell = row.querySelector('td:nth-child(5)');
+        if (badgeCell) {
+            const badge = document.createElement('span');
+            if (d.status === 'completed') {
+                badge.className = 'badge bg-success';
+                badge.textContent = 'Completed';
+            } else if (d.status === 'processing') {
+                badge.className = 'badge bg-primary';
+                badge.textContent = `Processing (${d.completed_chunks}/${d.total_chunks})`;
+            } else if (d.status === 'queued') {
+                badge.className = 'badge bg-warning text-dark';
+                badge.textContent = 'Queued';
+            } else if (d.status === 'failed') {
+                badge.className = 'badge bg-danger';
+                badge.textContent = 'Failed';
+                if (d.error_message) badge.title = d.error_message;
+            } else {
+                badge.className = 'badge bg-secondary';
+                badge.textContent = 'Cancelled';
+            }
+            badgeCell.replaceChildren(badge);
+        }
+
+        const actCell = row.querySelector('td:nth-child(7)');
+        if (actCell) {
+            const frag = document.createDocumentFragment();
+            const label = row.dataset.label || ('Job ' + d.uuid.slice(0, 8));
+            if (d.status === 'completed') {
+                const playBtn = document.createElement('button');
+                playBtn.type = 'button';
+                playBtn.className = 'btn btn-sm btn-outline-primary tts-play-history me-1';
+                playBtn.dataset.uuid = d.uuid;
+                playBtn.dataset.stream = d.stream_url || `${streamBaseUrl}/${d.uuid}`;
+                playBtn.dataset.download = d.download_url || `${downloadBaseUrl}/${d.uuid}`;
+                playBtn.dataset.label = label;
+                playBtn.textContent = 'Play';
+                frag.appendChild(playBtn);
+
+                if (canDownload) {
+                    const dlLink = document.createElement('a');
+                    dlLink.href = d.download_url || `${downloadBaseUrl}/${d.uuid}`;
+                    dlLink.className = 'btn btn-sm btn-outline-success me-1';
+                    dlLink.textContent = 'Download';
+                    frag.appendChild(dlLink);
+                }
+            } else if (d.status === 'queued' || d.status === 'processing') {
+                const cancelBtn = document.createElement('button');
+                cancelBtn.type = 'button';
+                cancelBtn.className = 'btn btn-sm btn-outline-warning tts-cancel-history me-1';
+                cancelBtn.dataset.uuid = d.uuid;
+                cancelBtn.textContent = 'Cancel';
+                frag.appendChild(cancelBtn);
+            } else if ((d.status === 'failed' || d.status === 'cancelled') && canRetry) {
+                const retryBtn = document.createElement('button');
+                retryBtn.type = 'button';
+                retryBtn.className = 'btn btn-sm btn-outline-info tts-retry-history me-1';
+                retryBtn.dataset.uuid = d.uuid;
+                retryBtn.textContent = 'Retry';
+                frag.appendChild(retryBtn);
+            }
+
+            if (canDelete) {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'btn btn-sm btn-outline-danger tts-delete-history';
+                delBtn.dataset.uuid = d.uuid;
+                delBtn.textContent = 'Delete';
+                frag.appendChild(delBtn);
+            }
+            actCell.replaceChildren(frag);
+        }
+    }
+
     let pollTimer = null;
     function startPolling(uuid) {
         const wrap = document.getElementById('ttsQueueProgressWrap');
@@ -466,8 +554,7 @@
         const pct = document.getElementById('ttsQueuePercentText');
         wrap.classList.remove('d-none');
 
-        if (pollTimer) clearInterval(pollTimer);
-        pollTimer = setInterval(async () => {
+        const pollOnce = async () => {
             const res = await ttsFetch('<?= esc(base_url('tts/api/status'), 'js'); ?>/' + uuid, { method: 'GET' });
             if (!res.ok || !res.json || !res.json.data) {
                 if (res.status === 401 || res.status === 403 || res.status === 404) {
@@ -479,7 +566,12 @@
             const d = res.json.data;
             bar.style.width = d.progress_percent + '%';
             pct.textContent = d.progress_percent + '%';
-            txt.textContent = `Status: ${d.status} (${d.completed_chunks}/${d.total_chunks} chunks)`;
+            if (d.status === 'processing' && d.completed_chunks >= d.total_chunks) {
+                txt.textContent = `Status: processing (finalizing & mastering audio...)`;
+            } else {
+                txt.textContent = `Status: ${d.status} (${d.completed_chunks}/${d.total_chunks} chunks)`;
+            }
+            updateHistoryRow(d);
             if (d.status === 'completed') {
                 clearInterval(pollTimer);
                 loadPlayer(d.stream_url, d.download_url, 'Completed Job ' + uuid.slice(0, 8));
@@ -488,7 +580,11 @@
                 clearInterval(pollTimer);
                 showAlert(d.error_message || ('Job ' + d.status));
             }
-        }, 2000);
+        };
+
+        if (pollTimer) clearInterval(pollTimer);
+        pollOnce();
+        pollTimer = setInterval(pollOnce, 2000);
     }
 
     document.getElementById('ttsSynthesizeBtn').addEventListener('click', async () => {
@@ -552,54 +648,65 @@
         }
     });
 
-    document.querySelectorAll('.tts-play-history').forEach(btn => {
-        btn.addEventListener('click', () => loadPlayer(btn.dataset.stream, btn.dataset.download, btn.dataset.label));
-    });
-    document.querySelectorAll('.tts-cancel-history').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            await ttsFetch('<?= esc(base_url('tts/api/cancel'), 'js'); ?>/' + btn.dataset.uuid, { method: 'POST' });
-            window.location.reload();
-        });
-    });
-    document.querySelectorAll('.tts-retry-history').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            btn.disabled = true;
-            btn.textContent = 'Retrying...';
-            try {
-                const res = await ttsFetch('<?= esc(base_url('tts/api/retry'), 'js'); ?>/' + btn.dataset.uuid, { method: 'POST' });
-                if (!res.ok || !res.json || !res.json.data) {
-                    showAlert(res.json?.errors?.[0]?.message || 'Retry failed');
-                    btn.disabled = false;
-                    btn.textContent = 'Retry';
-                    return;
-                }
-                const d = res.json.data;
-                const row = btn.closest('tr');
-                if (row) {
-                    const badge = row.querySelector('td:nth-child(5) .badge');
-                    if (badge) {
-                        badge.className = 'badge bg-warning text-dark';
-                        badge.textContent = 'Queued';
-                        badge.removeAttribute('title');
+    const historyBody = document.getElementById('ttsHistoryBody');
+    if (historyBody) {
+        historyBody.addEventListener('click', async (e) => {
+            const playBtn = e.target.closest('.tts-play-history');
+            if (playBtn) {
+                loadPlayer(playBtn.dataset.stream, playBtn.dataset.download, playBtn.dataset.label);
+                return;
+            }
+
+            const cancelBtn = e.target.closest('.tts-cancel-history');
+            if (cancelBtn) {
+                cancelBtn.disabled = true;
+                await ttsFetch('<?= esc(base_url('tts/api/cancel'), 'js'); ?>/' + cancelBtn.dataset.uuid, { method: 'POST' });
+                window.location.reload();
+                return;
+            }
+
+            const retryBtn = e.target.closest('.tts-retry-history');
+            if (retryBtn) {
+                retryBtn.disabled = true;
+                retryBtn.textContent = 'Retrying...';
+                try {
+                    const res = await ttsFetch('<?= esc(base_url('tts/api/retry'), 'js'); ?>/' + retryBtn.dataset.uuid, { method: 'POST' });
+                    if (!res.ok || !res.json || !res.json.data) {
+                        showAlert(res.json?.errors?.[0]?.message || 'Retry failed');
+                        retryBtn.disabled = false;
+                        retryBtn.textContent = 'Retry';
+                        return;
                     }
+                    const d = res.json.data;
+                    updateHistoryRow({
+                        uuid: d.uuid,
+                        status: 'queued',
+                        completed_chunks: 0,
+                        total_chunks: d.total_chunks
+                    });
+                    showAlert(`Re-queued (${d.total_chunks} chunks). Processing in background...`, 'info');
+                    startPolling(d.uuid);
+                } catch (err) {
+                    showAlert('Retry request failed.');
+                    retryBtn.disabled = false;
+                    retryBtn.textContent = 'Retry';
                 }
-                btn.remove();
-                showAlert(`Re-queued (${d.total_chunks} chunks). Processing in background...`, 'info');
-                startPolling(d.uuid);
-            } catch (e) {
-                showAlert('Retry request failed.');
-                btn.disabled = false;
-                btn.textContent = 'Retry';
+                return;
+            }
+
+            const delBtn = e.target.closest('.tts-delete-history');
+            if (delBtn) {
+                if (!confirm('Delete this audio generation?')) return;
+                await ttsFetch('<?= esc(base_url('tts/api/history'), 'js'); ?>/' + delBtn.dataset.uuid, { method: 'DELETE' });
+                window.location.reload();
             }
         });
-    });
-    document.querySelectorAll('.tts-delete-history').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            if (!confirm('Delete this audio generation?')) return;
-            await ttsFetch('<?= esc(base_url('tts/api/history'), 'js'); ?>/' + btn.dataset.uuid, { method: 'DELETE' });
-            window.location.reload();
-        });
-    });
+
+        const activeRow = historyBody.querySelector('tr[data-status="processing"], tr[data-status="queued"]');
+        if (activeRow && activeRow.dataset.uuid) {
+            startPolling(activeRow.dataset.uuid);
+        }
+    }
 
     // Live health badge probe
     ttsFetch('<?= esc(base_url('tts/api/health-probe'), 'js'); ?>', { method: 'POST' })

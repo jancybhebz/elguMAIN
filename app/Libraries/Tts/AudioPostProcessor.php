@@ -65,7 +65,7 @@ class AudioPostProcessor
         }
 
         $cmd = escapeshellarg($ffmpeg)
-            . ' -y -f lavfi -i ' . escapeshellarg("anullsrc=r={$sampleRate}:cl={$layout}")
+            . ' -nostdin -hide_banner -y -f lavfi -i ' . escapeshellarg("anullsrc=r={$sampleRate}:cl={$layout}")
             . ' -t ' . escapeshellarg($sec)
             . ' -c:a pcm_s16le ' . escapeshellarg($outputPath);
 
@@ -79,7 +79,7 @@ class AudioPostProcessor
     {
         $ffmpeg = $this->getFfmpegBinary();
         $cmd    = escapeshellarg($ffmpeg)
-            . ' -y -f concat -safe 0 -i ' . escapeshellarg($concatListFile)
+            . ' -nostdin -hide_banner -y -f concat -safe 0 -i ' . escapeshellarg($concatListFile)
             . ' -c copy ' . escapeshellarg($mergedWavPath);
 
         $this->runProcess($cmd, 'Failed to concatenate WAV chunks');
@@ -128,7 +128,7 @@ class AudioPostProcessor
         $filterArg = $filters !== [] ? (' -af ' . escapeshellarg(implode(',', $filters))) : '';
 
         $cmd = escapeshellarg($ffmpeg)
-            . ' -y -i ' . escapeshellarg($inputWavPath)
+            . ' -nostdin -hide_banner -y -i ' . escapeshellarg($inputWavPath)
             . $filterArg
             . ' ' . $codecArgs
             . ' ' . escapeshellarg($outputPath);
@@ -237,7 +237,7 @@ class AudioPostProcessor
     /**
      * @return array{exit_code: int, stdout: string, stderr: string}
      */
-    private function execRaw(string $cmd): array
+    private function execRaw(string $cmd, int $timeoutSec = 120): array
     {
         $descriptors = [
             0 => ['pipe', 'r'],
@@ -251,12 +251,70 @@ class AudioPostProcessor
         }
 
         fclose($pipes[0]);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $stdout   = '';
+        $stderr   = '';
+        $timedOut = false;
+        $start    = microtime(true);
+        $open     = [1 => $pipes[1], 2 => $pipes[2]];
+
+        while ($open !== []) {
+            if ((microtime(true) - $start) > $timeoutSec) {
+                $timedOut = true;
+                @proc_terminate($proc);
+                break;
+            }
+
+            $read   = array_values($open);
+            $write  = null;
+            $except = null;
+            $ready  = @stream_select($read, $write, $except, 1);
+
+            if ($ready === false) {
+                break;
+            }
+
+            foreach ($read as $pipe) {
+                $chunk = fread($pipe, 8192);
+                if ($chunk !== false && $chunk !== '') {
+                    if ($pipe === $pipes[1]) {
+                        $stdout .= $chunk;
+                    } else {
+                        $stderr .= $chunk;
+                    }
+                }
+                if (feof($pipe)) {
+                    $key = array_search($pipe, $open, true);
+                    if ($key !== false) {
+                        unset($open[$key]);
+                    }
+                }
+            }
+        }
+
+        // Drain any trailing buffered bytes before closing pipes
+        if (! $timedOut) {
+            if (is_resource($pipes[1])) {
+                $stdout .= (string) stream_get_contents($pipes[1]);
+            }
+            if (is_resource($pipes[2])) {
+                $stderr .= (string) stream_get_contents($pipes[2]);
+            }
+        }
+
         fclose($pipes[1]);
         fclose($pipes[2]);
 
         $exitCode = proc_close($proc);
+        if ($timedOut) {
+            return [
+                'exit_code' => 124,
+                'stdout'    => $stdout,
+                'stderr'    => trim($stderr . "\nProcess timed out after {$timeoutSec}s."),
+            ];
+        }
 
         return [
             'exit_code' => $exitCode,
