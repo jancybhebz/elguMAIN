@@ -383,6 +383,123 @@ class TtsApiController extends BaseController
         return $this->jsonOk(['uuid' => $uuid, 'status' => 'cancelled']);
     }
 
+    public function retry(string $uuid): ResponseInterface
+    {
+        if (! $this->checkRateLimit('tts_synth', 30, 60)) {
+            return $this->jsonError('RATE_LIMITED', 'Too many synthesis requests. Please wait a moment.', 429);
+        }
+
+        $genModel = new TtsGenerationModel();
+        $gen      = $genModel->findByUuid($uuid);
+        if ($gen === null) {
+            return $this->jsonError('NOT_FOUND', 'Generation job not found.', 404);
+        }
+
+        $userId = (int) ($this->session->get('userID') ?? 0);
+        $ownerId = (int) $gen['user_id'];
+        if ($ownerId !== $userId && ! TtsPermissionFilter::userHasPermission('tts.settings.manage')) {
+            return $this->jsonError('FORBIDDEN', 'Access denied.', 403);
+        }
+
+        if (! in_array($gen['status'], ['failed', 'cancelled'], true)) {
+            return $this->jsonError('INVALID_STATE', 'Only failed or cancelled jobs can be retried.', 409);
+        }
+
+        $config      = new TtsConfig();
+        $settings    = $config->getRuntimeSettings();
+        $quotaModel  = new TtsUserQuotaModel();
+        $userQuota   = $quotaModel->find($ownerId);
+        $dailyLimit  = (int) ($userQuota['daily_char_limit'] ?? $settings['tts_default_daily_quota'] ?? 50000);
+        $maxConcJobs = (int) ($userQuota['max_concurrent_jobs'] ?? 3);
+
+        if ($gen['status'] === 'cancelled') {
+            $charCount = mb_strlen((string) ($gen['input_text'] ?? ''));
+            $dailyUsed = $genModel->getUserDailyCharUsage($ownerId);
+            if (($dailyUsed + $charCount) > $dailyLimit) {
+                return $this->jsonError('QUOTA_EXCEEDED', "Daily character quota exceeded ({$dailyUsed}/{$dailyLimit} used).", 429);
+            }
+        }
+
+        if ($genModel->getUserActiveJobCount($ownerId) >= $maxConcJobs) {
+            return $this->jsonError('CONCURRENT_LIMIT', "Maximum concurrent queued jobs ({$maxConcJobs}) reached.", 429);
+        }
+
+        $metaParams = json_decode((string) ($gen['error_message'] ?? ''), true);
+        if (! is_array($metaParams)) {
+            $metaParams = [
+                'speech_rate'     => 1.0,
+                'pitch_shift'     => 0.0,
+                'tail_padding_ms' => 250,
+                'loudnorm'        => ($settings['tts_default_loudnorm'] ?? '1') === '1',
+            ];
+        }
+
+        $genId      = (int) $gen['id'];
+        $chunkModel = new TtsJobChunkModel();
+        $now        = date('Y-m-d H:i:s');
+        $existing   = $chunkModel->getByGeneration($genId);
+
+        if ($existing !== []) {
+            $chunkModel->where('generation_id', $genId)->set([
+                'status'          => 'pending',
+                'attempt_count'   => 0,
+                'chunk_file_path' => null,
+                'updated_at'      => $now,
+            ])->update();
+            $totalChunks = count($existing);
+        } else {
+            $targetChars = (int) ($settings['tts_chunk_target_chars'] ?? 380);
+            $chunks      = (new TextChunkerService())->chunkText(
+                (string) ($gen['normalized_text'] ?? $gen['input_text'] ?? ''),
+                $targetChars,
+                1.0,
+                (int) ($metaParams['tail_padding_ms'] ?? 250)
+            );
+            if ($chunks === []) {
+                return $this->jsonError('CHUNKING_FAILED', 'No speakable chunks generated from input.', 422);
+            }
+            foreach ($chunks as $chunk) {
+                $chunkModel->insert([
+                    'generation_id'  => $genId,
+                    'chunk_index'    => $chunk['chunk_index'],
+                    'chunk_text'     => $chunk['chunk_text'],
+                    'pause_after_ms' => $chunk['pause_after_ms'],
+                    'status'         => 'pending',
+                    'attempt_count'  => 0,
+                    'updated_at'     => $now,
+                ]);
+            }
+            $totalChunks = count($chunks);
+        }
+
+        $genModel->update($genId, [
+            'status'           => 'queued',
+            'total_chunks'     => $totalChunks,
+            'completed_chunks' => 0,
+            'worker_locked_at' => null,
+            'error_message'    => json_encode($metaParams),
+        ]);
+
+        (new TtsAuditLogModel())->recordEvent(
+            $uuid,
+            'synthesis.retried',
+            $userId,
+            'user',
+            'tts_generations',
+            $genId,
+            ['previous_status' => $gen['status'], 'chunks' => $totalChunks],
+            $this->request->getIPAddress()
+        );
+
+        return $this->jsonOk([
+            'uuid'         => $uuid,
+            'mode'         => 'queued',
+            'status'       => 'queued',
+            'total_chunks' => $totalChunks,
+            'status_url'   => base_url('tts/api/status/' . $uuid),
+        ], 202);
+    }
+
     public function history(): ResponseInterface
     {
         $userId   = (int) ($this->session->get('userID') ?? 0);

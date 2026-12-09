@@ -269,7 +269,15 @@
         const res = await fetch(url, Object.assign({}, options, { headers }));
         const hdrToken = res.headers.get('X-CSRF-TOKEN');
         if (hdrToken) updateCsrfToken(hdrToken);
-        const json = await res.json();
+        let json = null;
+        const contentType = res.headers.get('Content-Type') || '';
+        if (contentType.includes('application/json')) {
+            try {
+                json = await res.json();
+            } catch (e) {
+                json = null;
+            }
+        }
         if (json && json.meta && json.meta.csrf_hash) {
             updateCsrfToken(json.meta.csrf_hash);
         }
@@ -461,7 +469,13 @@
         if (pollTimer) clearInterval(pollTimer);
         pollTimer = setInterval(async () => {
             const res = await ttsFetch('<?= esc(base_url('tts/api/status'), 'js'); ?>/' + uuid, { method: 'GET' });
-            if (!res.ok) return;
+            if (!res.ok || !res.json || !res.json.data) {
+                if (res.status === 401 || res.status === 403 || res.status === 404) {
+                    clearInterval(pollTimer);
+                    showAlert(res.json?.errors?.[0]?.message || 'Session or job status unavailable. Please refresh.');
+                }
+                return;
+            }
             const d = res.json.data;
             bar.style.width = d.progress_percent + '%';
             pct.textContent = d.progress_percent + '%';
@@ -545,6 +559,38 @@
         btn.addEventListener('click', async () => {
             await ttsFetch('<?= esc(base_url('tts/api/cancel'), 'js'); ?>/' + btn.dataset.uuid, { method: 'POST' });
             window.location.reload();
+        });
+    });
+    document.querySelectorAll('.tts-retry-history').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            btn.textContent = 'Retrying...';
+            try {
+                const res = await ttsFetch('<?= esc(base_url('tts/api/retry'), 'js'); ?>/' + btn.dataset.uuid, { method: 'POST' });
+                if (!res.ok || !res.json || !res.json.data) {
+                    showAlert(res.json?.errors?.[0]?.message || 'Retry failed');
+                    btn.disabled = false;
+                    btn.textContent = 'Retry';
+                    return;
+                }
+                const d = res.json.data;
+                const row = btn.closest('tr');
+                if (row) {
+                    const badge = row.querySelector('td:nth-child(5) .badge');
+                    if (badge) {
+                        badge.className = 'badge bg-warning text-dark';
+                        badge.textContent = 'Queued';
+                        badge.removeAttribute('title');
+                    }
+                }
+                btn.remove();
+                showAlert(`Re-queued (${d.total_chunks} chunks). Processing in background...`, 'info');
+                startPolling(d.uuid);
+            } catch (e) {
+                showAlert('Retry request failed.');
+                btn.disabled = false;
+                btn.textContent = 'Retry';
+            }
         });
     });
     document.querySelectorAll('.tts-delete-history').forEach(btn => {

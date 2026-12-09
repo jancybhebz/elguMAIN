@@ -56,7 +56,16 @@
                             <td class="small"><?= esc($item['file_format']); ?></td>
                             <td class="small"><?= number_format((float) ($item['duration_seconds'] ?? 0), 2); ?>s</td>
                             <td>
-                                <span class="badge <?= $statusBadge; ?>"><?= esc(ucfirst((string) $item['status'])); ?></span>
+                                <?php
+                                $errTitle = '';
+                                if (($item['status'] ?? '') === 'failed' && ! empty($item['error_message'])) {
+                                    $decodedErr = json_decode((string) $item['error_message'], true);
+                                    if (! is_array($decodedErr)) {
+                                        $errTitle = (string) $item['error_message'];
+                                    }
+                                }
+                                ?>
+                                <span class="badge <?= $statusBadge; ?>"<?= $errTitle !== '' ? ' title="' . esc($errTitle, 'attr') . '"' : ''; ?>><?= esc(ucfirst((string) $item['status'])); ?></span>
                             </td>
                             <td class="small text-muted"><?= esc((string) ($item['created_at'] ?? '')); ?></td>
                             <td class="text-end">
@@ -72,6 +81,9 @@
                                     <a href="<?= esc(base_url('tts/download/' . $item['uuid']), 'attr'); ?>" class="btn btn-sm btn-outline-success">Download</a>
                                 <?php elseif (in_array($item['status'] ?? '', ['queued', 'processing'], true)) : ?>
                                     <button type="button" class="btn btn-sm btn-outline-warning tts-cancel-history" data-uuid="<?= esc($item['uuid'], 'attr'); ?>">Cancel</button>
+                                <?php elseif (in_array($item['status'] ?? '', ['failed', 'cancelled'], true)
+                                    && (in_array('tts.synthesize.sync', $permissions ?? [], true) || in_array('tts.synthesize.queue', $permissions ?? [], true))) : ?>
+                                    <button type="button" class="btn btn-sm btn-outline-info tts-retry-history" data-uuid="<?= esc($item['uuid'], 'attr'); ?>">Retry</button>
                                 <?php endif; ?>
                                 <?php if (in_array('tts.audio.delete', $permissions ?? [], true)) : ?>
                                     <button type="button" class="btn btn-sm btn-outline-danger tts-delete-history" data-uuid="<?= esc($item['uuid'], 'attr'); ?>">Delete</button>

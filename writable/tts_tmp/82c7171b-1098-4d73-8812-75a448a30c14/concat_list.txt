@@ -1,0 +1,5 @@
+file 'C:/Users/frank/Desktop/APP_DEV/elguMAIN/writable/tts_tmp/82c7171b-1098-4d73-8812-75a448a30c14/chunk_0000.wav'
+file 'C:/Users/frank/Desktop/APP_DEV/elguMAIN/writable/tts_tmp/82c7171b-1098-4d73-8812-75a448a30c14/silence_300ms.wav'
+file 'C:/Users/frank/Desktop/APP_DEV/elguMAIN/writable/tts_tmp/82c7171b-1098-4d73-8812-75a448a30c14/chunk_0001.wav'
+file 'C:/Users/frank/Desktop/APP_DEV/elguMAIN/writable/tts_tmp/82c7171b-1098-4d73-8812-75a448a30c14/silence_300ms.wav'
+file 'C:/Users/frank/Desktop/APP_DEV/elguMAIN/writable/tts_tmp/82c7171b-1098-4d73-8812-75a448a30c14/chunk_0002.wav'

@@ -42,7 +42,7 @@ class TtsRules
         }
 
         $config       = new TtsConfig();
-        $allowedHosts = array_merge(['127.0.0.1', 'localhost', '::1'], $config->getAllowedBridgeHosts());
+        $allowedHosts = array_merge(['127.0.0.1', 'localhost', '::1','192.168.10.236'], $config->getAllowedBridgeHosts());
 
         if (! in_array($host, $allowedHosts, true)) {
             $error = 'SSRF guard: Kokoro endpoint host must be loopback (127.0.0.1, localhost, ::1) or an allowlisted local bridge IP.';

@@ -919,6 +919,7 @@ $routes->group('tts', ['filter' => 'isLoggedIn'], static function ($routes) {
     $routes->post('api/preview', 'TtsApiController::preview', ['filter' => 'tts_perm:tts.synthesize.sync']);
     $routes->get('api/status/(:segment)', 'TtsApiController::status/$1', ['filter' => 'tts_perm:tts.studio.access']);
     $routes->post('api/cancel/(:segment)', 'TtsApiController::cancel/$1', ['filter' => 'tts_perm:tts.synthesize.queue,tts.audio.delete']);
+    $routes->post('api/retry/(:segment)', 'TtsApiController::retry/$1', ['filter' => 'tts_perm:tts.synthesize.sync,tts.synthesize.queue']);
     $routes->get('api/history', 'TtsApiController::history', ['filter' => 'tts_perm:tts.studio.access']);
     $routes->delete('api/history/(:segment)', 'TtsApiController::deleteHistory/$1', ['filter' => 'tts_perm:tts.audio.delete']);
     $routes->post('api/presets', 'TtsApiController::savePreset', ['filter' => 'tts_perm:tts.presets.personal,tts.presets.shared']);
