@@ -4,6 +4,7 @@ namespace App\Services\Budget;
 
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
@@ -86,11 +87,34 @@ class AipExcelImportService
         int $fallbackDepartmentId,
         ?array $offices = null
     ): array {
+        @set_time_limit(120);
         $offices ??= $this->loadActiveOffices();
         $officeLookup = $this->buildOfficeLookup($offices);
 
         $reader = IOFactory::createReaderForFile($filePath);
-        $reader->setReadDataOnly(false);
+        if (method_exists($reader, 'setReadDataOnly')) {
+            // Keep false so PhpSpreadsheet loads <mergeCells>; performance is preserved via
+            // setLoadSheetsOnly, IReadFilter (B-O), and cached formula values.
+            $reader->setReadDataOnly(false);
+        }
+        if (method_exists($reader, 'listWorksheetNames') && method_exists($reader, 'setLoadSheetsOnly')) {
+            $allNames = $reader->listWorksheetNames($filePath);
+            $targetNames = array_values(array_filter(
+                $allNames,
+                static fn (string $name): bool => ! in_array(strtoupper(trim($name)), self::IGNORED_SHEETS, true)
+            ));
+            if ($targetNames !== []) {
+                $reader->setLoadSheetsOnly($targetNames);
+            }
+        }
+        if (method_exists($reader, 'setReadFilter')) {
+            $reader->setReadFilter(new class implements IReadFilter {
+                public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
+                {
+                    return strlen($columnAddress) === 1 && $columnAddress >= 'B' && $columnAddress <= 'O';
+                }
+            });
+        }
         $spreadsheet = $reader->load($filePath);
 
         $rows = [];
@@ -511,10 +535,15 @@ class AipExcelImportService
         $cell = $sheet->getCell($col . $row);
         $raw = $cell->getValue();
         if (is_string($raw) && str_starts_with($raw, '=')) {
-            try {
-                $raw = $cell->getCalculatedValue();
-            } catch (\Throwable) {
-                $raw = $cell->getOldCalculatedValue();
+            $cached = $cell->getOldCalculatedValue();
+            if ($cached !== null && $cached !== '') {
+                $raw = $cached;
+            } else {
+                try {
+                    $raw = $cell->getCalculatedValue();
+                } catch (\Throwable) {
+                    $raw = 0;
+                }
             }
         }
 

@@ -71,6 +71,8 @@ class AipItemModel extends Model
             }
         }
 
+        $now = date('Y-m-d H:i:s');
+        $toInsert = [];
         $db = $this->db;
         $db->transStart();
 
@@ -136,6 +138,7 @@ class AipItemModel extends Model
                 'cc_mitigation_amount'      => $ccMitig,
                 'cc_typology_code'          => $ccCode !== '' ? mb_substr($ccCode, 0, 50) : null,
                 'sb_aip_resolution_no'      => ($row['sb_aip_resolution_no'] ?? null) ?: null,
+                'updated_at'                => $now,
             ];
 
             $codeKey = strtoupper($payload['aip_reference_code']);
@@ -144,14 +147,21 @@ class AipItemModel extends Model
                     $skipped++;
                     continue;
                 }
-                $this->update($existingByCode[$codeKey], $payload);
+                $db->table($this->table)->where('id', $existingByCode[$codeKey])->update($payload);
                 $updated++;
                 continue;
             }
 
-            $newId = $this->insert($payload, true);
-            $existingByCode[$codeKey] = (int) $newId;
+            $payload['created_at'] = $now;
+            $toInsert[] = $payload;
+            $existingByCode[$codeKey] = -1; // mark seen within batch
             $inserted++;
+        }
+
+        if ($toInsert !== []) {
+            foreach (array_chunk($toInsert, 200) as $chunk) {
+                $db->table($this->table)->insertBatch($chunk);
+            }
         }
 
         $db->transComplete();

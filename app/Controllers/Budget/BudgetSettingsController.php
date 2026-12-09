@@ -87,6 +87,7 @@ class BudgetSettingsController extends BaseBudgetController
 
     public function previewAipImport()
     {
+        @set_time_limit(120);
         $fy = $this->resolveFiscalYear();
         if ($fy === null) {
             return $this->response->setStatusCode(422)->setJSON([
@@ -147,6 +148,7 @@ class BudgetSettingsController extends BaseBudgetController
 
     public function commitAipImport()
     {
+        @set_time_limit(120);
         $fy = $this->resolveFiscalYear();
         if ($fy === null) {
             return $this->response->setStatusCode(422)->setJSON([
