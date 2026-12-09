@@ -14,7 +14,15 @@ class Home extends BaseController
         $menuCategories   = is_array($this->data['MenuCategory'] ?? null) ? $this->data['MenuCategory'] : [];
         $role             = $user['role_ids'] ?? (session()->get('roles') ?? (int) ($user['role'] ?? session()->get('role') ?? 0));
         $moduleGroups     = $dashboardService->buildAllowedModuleGroups($menuCategories, $role);
-        $accessible       = $dashboardService->getAccessibleModules($menuCategories, $role);
+        $accessible       = [];
+        foreach ($moduleGroups as $group) {
+            foreach ($group['modules'] as $module) {
+                $slug = strtolower(trim((string) ($module['slug'] ?? '')));
+                if ($slug !== '') {
+                    $accessible[$slug] = true;
+                }
+            }
+        }
 
         $totalModules = 0;
         $statusSummary = [
