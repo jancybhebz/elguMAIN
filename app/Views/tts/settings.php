@@ -155,8 +155,12 @@
         return m ? m.getAttribute('content') : '';
     }
     function setCsrf(t) {
+        if (!t) return;
         const m = document.querySelector('meta[name="csrf-token"]');
-        if (m && t) m.setAttribute('content', t);
+        if (m) m.setAttribute('content', t);
+        document.querySelectorAll('input[name="<?= esc(csrf_token(), 'js'); ?>"]').forEach(el => {
+            el.value = t;
+        });
     }
 
     fetch('<?= esc(base_url('tts/api/health-probe'), 'js'); ?>', {

@@ -261,6 +261,9 @@
         if (!newToken) return;
         const meta = document.querySelector('meta[name="csrf-token"]');
         if (meta) meta.setAttribute('content', newToken);
+        document.querySelectorAll('input[name="<?= esc(csrf_token(), 'js'); ?>"]').forEach(el => {
+            el.value = newToken;
+        });
     }
 
     async function ttsFetch(url, options = {}) {
