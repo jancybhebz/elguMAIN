@@ -1,12 +1,16 @@
-FROM php:8.2-apache
+FROM php:8.3-apache
 
-# Install system dependencies and PHP extensions required by CodeIgniter 4
+# Install system dependencies and PHP extensions (including gd for PhpSpreadsheet)
 RUN apt-get update && apt-get install -y \
     libicu-dev \
     libzip-dev \
+    libpng-dev \
+    libjpeg-dev \
+    libfreetype6-dev \
     unzip \
     git \
-    && docker-php-ext-install intl mysqli pdo pdo_mysql zip \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install intl mysqli pdo pdo_mysql memcached zip gd \
     && rm -rf /var/lib/apt/lists/*
 
 # Enable Apache mod_rewrite
