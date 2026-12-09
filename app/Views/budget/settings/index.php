@@ -242,6 +242,10 @@
 
                         <div id="aipImportPreviewContainer" class="d-none">
                             <div id="aipImportSummaryBar" class="d-flex flex-wrap gap-2 mb-2"></div>
+                            <div id="aipUnmappedOffices" class="alert alert-warning py-2 mb-2 small d-none">
+                                <div class="fw-semibold mb-1">Add an office for these implementing-office labels</div>
+                                <div id="aipUnmappedOfficeActions" class="d-flex flex-wrap gap-2"></div>
+                            </div>
 
                             <div class="row g-2 mb-2 align-items-center">
                                 <div class="col-md-4">
@@ -308,6 +312,44 @@
     </div>
 </div>
 
+<!-- Modal: Add AIP Implementing Office -->
+<div class="modal fade app-form-modal" id="modalAipImplementingOffice" tabindex="-1" aria-labelledby="modalAipImplementingOfficeLabel" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form id="formAipImplementingOffice" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalAipImplementingOfficeLabel">Add Implementing Office</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="aipOfficeFormError" class="alert alert-danger py-2 small d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label" for="aipOfficeName">Office name</label>
+                    <input type="text" class="form-control" id="aipOfficeName" name="office_name" maxlength="150" required>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6"><label class="form-label" for="aipOfficeAbbr">Department abbreviation</label><input type="text" class="form-control" id="aipOfficeAbbr" name="department_abbreviation" maxlength="20" placeholder="COA"></div>
+                    <div class="col-sm-6"><label class="form-label" for="aipOfficeCode">Department code</label><input type="text" class="form-control" id="aipOfficeCode" name="department_code" maxlength="30" placeholder="DEPT-COA"></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="aipOfficeClass">Office classification</label>
+                    <select class="form-select" id="aipOfficeClass" name="office_classification" required>
+                        <option>External</option><option>National Attached Agencies</option><option>Economic</option><option>Social Services</option><option>Administrative</option><option>Others</option>
+                    </select>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6"><label class="form-label" for="aipOfficeContact">Contact number</label><input type="text" class="form-control" id="aipOfficeContact" name="contact_number" maxlength="50"></div>
+                    <div class="col-sm-6"><label class="form-label" for="aipOfficeEmail">Email address</label><input type="email" class="form-control" id="aipOfficeEmail" name="email_address" maxlength="150"></div>
+                </div>
+                <div><label class="form-label" for="aipOfficeLocation">Physical location</label><input type="text" class="form-control" id="aipOfficeLocation" name="physical_location" maxlength="180"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btnSaveAipOffice"><span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>Save office</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Modal: New UACS -->
 <div class="modal fade app-form-modal" id="modalNewUacs" tabindex="-1" aria-labelledby="modalNewUacsLabel" aria-hidden="true">
     <div class="modal-dialog modal-md modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
@@ -335,12 +377,16 @@
     let csrfToken = '<?= esc(csrf_hash()); ?>';
     const previewUrl = '<?= base_url('budget/settings/aip/import-preview'); ?>';
     const commitUrl = '<?= base_url('budget/settings/aip/import-commit'); ?>';
+    const csrfTokenUrl = '<?= base_url('budget/settings/aip/import-csrf-token'); ?>';
+    const createOfficeUrl = '<?= base_url('budget/settings/aip/implementing-office'); ?>';
     const officesList = <?= json_encode(array_map(static fn ($o) => [
-        'id'   => (int) $o['id'],
-        'name' => (string) $o['office_name'],
+        'id'                    => (int) $o['id'],
+        'name'                  => (string) $o['office_name'],
+        'department_abbreviation' => (string) ($o['department_abbreviation'] ?? ''),
     ], $offices), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
 
     let parsedRows = [];
+    let parsedSummary = {};
 
     const tabSingle = document.getElementById('tabBtnAipSingle');
     const tabImport = document.getElementById('tabBtnAipImport');
@@ -361,6 +407,13 @@
     const importProgressLabel = document.getElementById('aipImportProgressLabel');
     const importProgressPercent = document.getElementById('aipImportProgressPercent');
     const importProgressBar = document.getElementById('aipImportProgressBar');
+    const unmappedOffices = document.getElementById('aipUnmappedOffices');
+    const unmappedOfficeActions = document.getElementById('aipUnmappedOfficeActions');
+    const officeForm = document.getElementById('formAipImplementingOffice');
+    const officeModalEl = document.getElementById('modalAipImplementingOffice');
+    const officeFormError = document.getElementById('aipOfficeFormError');
+    const btnSaveOffice = document.getElementById('btnSaveAipOffice');
+    let pendingOfficeLabel = '';
 
     function setLoading(btn, loading) {
         if (!btn) return;
@@ -433,6 +486,34 @@
             badges.push('<span class="badge bg-secondary-subtle text-dark border">Merged Ceiling Children (₱0): ' + summary.merged_ceiling_children + '</span>');
         }
         summaryBar.innerHTML = badges.join(' ');
+    }
+
+    function normalizeOfficeLabel(label) {
+        return String(label ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+    }
+
+    function getAddableUnmappedOffices() {
+        const supportedLabels = new Set(['COA', 'DILG', 'DEPED', 'PNP', 'BFP', 'DPWH', 'NHA / DHSUD', 'WWS', 'LYDO', 'BAC', '']);
+        const labels = new Map();
+        parsedRows.forEach(function (row) {
+            const rawLabel = String(row.implementing_office_label ?? '').trim();
+            const key = normalizeOfficeLabel(rawLabel);
+            if (!row.used_fallback_department || !supportedLabels.has(key)) return;
+            const current = labels.get(key) || { label: rawLabel, count: 0 };
+            current.count++;
+            labels.set(key, current);
+        });
+        return labels;
+    }
+
+    function renderUnmappedOfficeActions() {
+        const labels = getAddableUnmappedOffices();
+        unmappedOfficeActions.innerHTML = Array.from(labels.entries()).map(function ([key, item]) {
+            const label = item.label || 'Blank implementing office';
+            const raw = escapeHtml(item.label);
+            return '<button type="button" class="btn btn-sm btn-outline-warning aip-add-office" data-office-label="' + raw + '">Add ' + escapeHtml(label) + ' office <span class="badge bg-warning text-dark">' + item.count + '</span></button>';
+        }).join('');
+        unmappedOffices.classList.toggle('d-none', labels.size === 0);
     }
 
     function buildOfficeOptions(selectedId) {
@@ -594,14 +675,17 @@
             }
 
             parsedRows = data.rows || [];
+            parsedSummary = data.summary || {};
             renderSummary(data.summary || {});
             renderPreviewTable();
+            renderUnmappedOfficeActions();
             previewContainer.classList.remove('d-none');
             btnCommitImport.disabled = parsedRows.length === 0;
             statusText.textContent = 'Parsed ' + parsedRows.length + ' AIP items for FY ' + (data.fiscalYear || '') + '.';
         } catch (err) {
             previewContainer.classList.add('d-none');
             parsedRows = [];
+            parsedSummary = {};
             btnCommitImport.disabled = true;
             statusText.textContent = '';
             errorBox.textContent = err.name === 'AbortError'
@@ -621,6 +705,7 @@
     if (aipFileInput) {
         aipFileInput.addEventListener('change', function () {
             parsedRows = [];
+            parsedSummary = {};
             previewContainer.classList.add('d-none');
             btnCommitImport.disabled = true;
             errorBox.classList.add('d-none');
@@ -632,6 +717,112 @@
             importProgressPercent.textContent = '0%';
             importProgressLabel.textContent = 'Importing';
             importProgressBar.parentElement.setAttribute('aria-valuenow', '0');
+            renderUnmappedOfficeActions();
+        });
+    }
+
+    if (unmappedOfficeActions && officeForm && officeModalEl) {
+        unmappedOfficeActions.addEventListener('click', function (event) {
+            const button = event.target.closest('.aip-add-office');
+            if (!button) return;
+
+            pendingOfficeLabel = button.getAttribute('data-office-label') || '';
+            officeForm.reset();
+            officeFormError.classList.add('d-none');
+            document.getElementById('aipOfficeName').value = pendingOfficeLabel;
+
+            const normalized = normalizeOfficeLabel(pendingOfficeLabel);
+            const abbreviation = /^[A-Z0-9-]{1,20}$/.test(normalized)
+                ? normalized
+                : (normalized === 'NHA / DHSUD' ? 'NHA' : '');
+            document.getElementById('aipOfficeAbbr').value = abbreviation;
+            document.getElementById('aipOfficeCode').value = abbreviation ? 'DEPT-' + abbreviation : '';
+            const classification = normalized === 'WWS' ? 'Economic'
+                : (normalized === 'LYDO' ? 'Social Services'
+                    : (normalized === 'BAC' ? 'Administrative' : 'External'));
+            document.getElementById('aipOfficeClass').value = classification;
+
+            const parentModal = document.getElementById('modalNewAip');
+            const parentInstance = bootstrap.Modal.getInstance(parentModal) || new bootstrap.Modal(parentModal);
+            const childInstance = bootstrap.Modal.getInstance(officeModalEl) || new bootstrap.Modal(officeModalEl);
+            parentModal.addEventListener('hidden.bs.modal', function () {
+                officeModalEl.addEventListener('hidden.bs.modal', function () {
+                    parentInstance.show();
+                }, { once: true });
+                childInstance.show();
+            }, { once: true });
+            parentInstance.hide();
+        });
+
+        officeForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            officeFormError.classList.add('d-none');
+            setLoading(btnSaveOffice, true);
+
+            try {
+                const csrfResponse = await fetch(csrfTokenUrl, {
+                    method: 'GET',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    cache: 'no-store',
+                });
+                const csrfData = await readJsonResponse(csrfResponse);
+                if (!csrfResponse.ok || !csrfData.csrf_token) {
+                    throw new Error(csrfData.message || 'Could not refresh the security token. Refresh the page and try again.');
+                }
+                csrfToken = csrfData.csrf_token;
+
+                const formData = new FormData(officeForm);
+                formData.append(csrfName, csrfToken);
+                const response = await fetch(createOfficeUrl, {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrfToken },
+                });
+                const data = await readJsonResponse(response);
+                if (data.csrf_token) csrfToken = data.csrf_token;
+                if (!response.ok || !data.ok) throw new Error(data.message || 'Unable to save the office.');
+
+                const office = data.office;
+                const existingOption = officesList.find(function (item) { return Number(item.id) === Number(office.id); });
+                if (existingOption) {
+                    existingOption.name = office.name;
+                    existingOption.department_abbreviation = office.department_abbreviation || '';
+                } else {
+                    officesList.push({
+                        id: Number(office.id),
+                        name: office.name,
+                        department_abbreviation: office.department_abbreviation || '',
+                    });
+                }
+
+                const officeKey = normalizeOfficeLabel(pendingOfficeLabel);
+                let mappedCount = 0;
+                parsedRows.forEach(function (row) {
+                    if (!row.used_fallback_department || normalizeOfficeLabel(row.implementing_office_label) !== officeKey) return;
+                    row.department_id = Number(office.id);
+                    row.department_name = office.name;
+                    row.implementing_office_label = pendingOfficeLabel || office.name;
+                    row.used_fallback_department = false;
+                    row.warnings = (row.warnings || []).filter(function (warning) {
+                        return !String(warning).endsWith('mapped to fallback department.');
+                    });
+                    mappedCount++;
+                });
+
+                parsedSummary.fallback_office_rows = Math.max(0, Number(parsedSummary.fallback_office_rows || 0) - mappedCount);
+                renderSummary(parsedSummary);
+                renderPreviewTable();
+                renderUnmappedOfficeActions();
+                statusText.textContent = (data.existing ? 'Existing office matched: ' : 'Office added: ')
+                    + office.name + '. ' + mappedCount + ' preview rows mapped.';
+                const childInstance = bootstrap.Modal.getInstance(officeModalEl);
+                if (childInstance) childInstance.hide();
+            } catch (error) {
+                officeFormError.textContent = error.message || 'Unable to save the office.';
+                officeFormError.classList.remove('d-none');
+            } finally {
+                setLoading(btnSaveOffice, false);
+            }
         });
     }
 

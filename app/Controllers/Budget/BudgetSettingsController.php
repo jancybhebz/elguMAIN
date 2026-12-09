@@ -232,6 +232,99 @@ class BudgetSettingsController extends BaseBudgetController
         ]);
     }
 
+    public function createAipImplementingOffice()
+    {
+        $officeName = trim((string) $this->request->getPost('office_name'));
+        $abbreviation = strtoupper(trim((string) $this->request->getPost('department_abbreviation')));
+        $departmentCode = strtoupper(trim((string) $this->request->getPost('department_code')));
+        $classification = trim((string) $this->request->getPost('office_classification'));
+        $contactNumber = trim((string) $this->request->getPost('contact_number'));
+        $emailAddress = trim((string) $this->request->getPost('email_address'));
+        $physicalLocation = trim((string) $this->request->getPost('physical_location'));
+        $allowedClassifications = ['Executive', 'Legislative', 'Administrative', 'Finance', 'Technical', 'Regulatory', 'Social Services', 'Economic', 'Operations', 'External', 'National Attached Agencies', 'Others'];
+
+        if ($officeName === '' || mb_strlen($officeName) > 150) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => 'Enter an office name (up to 150 characters).', 'csrf_token' => csrf_hash()]);
+        }
+        if ($abbreviation !== '' && preg_match('/\\A[A-Z0-9-]{1,20}\\z/', $abbreviation) !== 1) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => 'Abbreviation may contain up to 20 letters, numbers, or hyphens.', 'csrf_token' => csrf_hash()]);
+        }
+        if ($departmentCode !== '' && preg_match('/\\A[A-Z0-9._-]{1,30}\\z/', $departmentCode) !== 1) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => 'Department code may contain up to 30 letters, numbers, periods, underscores, or hyphens.', 'csrf_token' => csrf_hash()]);
+        }
+        if (! in_array($classification, $allowedClassifications, true)) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => 'Select a valid office classification.', 'csrf_token' => csrf_hash()]);
+        }
+        if (mb_strlen($contactNumber) > 50 || mb_strlen($emailAddress) > 150 || mb_strlen($physicalLocation) > 180 || ($emailAddress !== '' && filter_var($emailAddress, FILTER_VALIDATE_EMAIL) === false)) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => 'Check the contact number, email address, and location lengths and formats.', 'csrf_token' => csrf_hash()]);
+        }
+
+        $db = db_connect();
+        $fieldNames = array_map('strtolower', $db->getFieldNames('offices'));
+        $hasAbbreviation = in_array('department_abbreviation', $fieldNames, true);
+        if (! in_array('office_name', $fieldNames, true) || ! in_array('status', $fieldNames, true)) {
+            return $this->response->setStatusCode(500)->setJSON(['ok' => false, 'message' => 'The offices table is missing required fields.', 'csrf_token' => csrf_hash()]);
+        }
+
+        $builder = $db->table('offices')->where('office_name', $officeName);
+        $existing = $builder->get()->getRowArray();
+        if ($existing === null && $abbreviation !== '' && $hasAbbreviation) {
+            $existing = $db->table('offices')->where('department_abbreviation', $abbreviation)->where('status', 'active')->get()->getRowArray();
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $officeData = [
+            'office_name'              => $officeName,
+            'department_abbreviation'  => $abbreviation,
+            'department_code'          => $departmentCode,
+            'office_classification'    => $classification,
+            'contact_number'           => $contactNumber,
+            'email_address'            => $emailAddress,
+            'physical_location'        => $physicalLocation,
+            'status'                   => 'active',
+            'updated_at'               => $now,
+        ];
+        $officeData = array_intersect_key($officeData, array_flip($fieldNames));
+
+        if ($existing !== null) {
+            $updates = [];
+            foreach ($officeData as $field => $value) {
+                if ($field === 'updated_at' || ($field !== 'office_name' && trim((string) ($existing[$field] ?? '')) === '' && $value !== '')) {
+                    $updates[$field] = $value;
+                }
+            }
+            if ($updates !== []) {
+                $db->table('offices')->where('id', (int) $existing['id'])->update($updates);
+            }
+            $officeId = (int) $existing['id'];
+            $officeName = (string) $existing['office_name'];
+            $abbreviation = (string) ($existing['department_abbreviation'] ?? $abbreviation);
+            $wasExisting = true;
+        } else {
+            $officeData['created_at'] = $now;
+            $db->table('offices')->insert($officeData);
+            if (! $db->affectedRows()) {
+                return $this->response->setStatusCode(500)->setJSON(['ok' => false, 'message' => 'The office could not be saved. Check the server logs and office schema.', 'csrf_token' => csrf_hash()]);
+            }
+            $officeId = (int) $db->insertID();
+            $wasExisting = false;
+        }
+
+        return $this->response->setJSON([
+            'ok'         => true,
+            'office'     => ['id' => $officeId, 'name' => $officeName, 'department_abbreviation' => $abbreviation],
+            'existing'   => $wasExisting,
+            'csrf_token' => csrf_hash(),
+        ]);
+    }
+
+    public function aipImportCsrfToken()
+    {
+        return $this->response
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
+            ->setJSON(['csrf_token' => csrf_hash()]);
+    }
+
     public function storeUacs()
     {
         $uacsCode = str_replace('-', '', trim((string) $this->request->getPost('uacs_object_code')));
