@@ -230,7 +230,7 @@
                                 </select>
                             </div>
                             <div class="col-12 d-flex gap-2 align-items-center">
-                                <button type="submit" id="btnParseAipExcel" class="btn btn-outline-primary btn-sm">
+                                <button type="button" id="btnParseAipExcel" class="btn btn-outline-primary btn-sm">
                                     <span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
                                     Parse &amp; Preview Workbook
                                 </button>
@@ -317,8 +317,10 @@
         </form>
     </div>
 </div>
+<?= $this->endSection(); ?>
 
-<script>
+<?= $this->section('javascript'); ?>
+<script <?= csp_script_nonce() ?>>
 (function () {
     const csrfName = '<?= esc(csrf_token()); ?>';
     let csrfToken = '<?= esc(csrf_hash()); ?>';
@@ -527,54 +529,62 @@
         warningsOnlyChk.addEventListener('change', renderPreviewTable);
     }
 
+    async function runPreviewParse() {
+        errorBox.classList.add('d-none');
+        errorBox.textContent = '';
+
+        const fileInput = document.getElementById('aipExcelFile');
+        if (!fileInput || !fileInput.files || !fileInput.files.length) {
+            errorBox.textContent = 'Please select an Excel file first.';
+            errorBox.classList.remove('d-none');
+            return;
+        }
+
+        const fd = new FormData(formPreview);
+        fd.append(csrfName, csrfToken);
+
+        setLoading(btnParse, true);
+        statusText.textContent = 'Parsing workbook...';
+
+        try {
+            const res = await fetch(previewUrl, {
+                method: 'POST',
+                body: fd,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            const data = await res.json();
+            if (data.csrf_token) {
+                csrfToken = data.csrf_token;
+            }
+            if (!res.ok || !data.ok) {
+                throw new Error(data.message || 'Failed to parse workbook.');
+            }
+
+            parsedRows = data.rows || [];
+            renderSummary(data.summary || {});
+            renderPreviewTable();
+            previewContainer.classList.remove('d-none');
+            btnCommitImport.disabled = parsedRows.length === 0;
+            statusText.textContent = 'Parsed ' + parsedRows.length + ' AIP items for FY ' + (data.fiscalYear || '') + '.';
+        } catch (err) {
+            previewContainer.classList.add('d-none');
+            btnCommitImport.disabled = true;
+            statusText.textContent = '';
+            errorBox.textContent = err.message || 'An error occurred while parsing the workbook.';
+            errorBox.classList.remove('d-none');
+        } finally {
+            setLoading(btnParse, false);
+        }
+    }
+
+    if (btnParse) {
+        btnParse.addEventListener('click', runPreviewParse);
+    }
+
     if (formPreview) {
-        formPreview.addEventListener('submit', async function (e) {
+        formPreview.addEventListener('submit', function (e) {
             e.preventDefault();
-            errorBox.classList.add('d-none');
-            errorBox.textContent = '';
-
-            const fileInput = document.getElementById('aipExcelFile');
-            if (!fileInput || !fileInput.files || !fileInput.files.length) {
-                errorBox.textContent = 'Please select an Excel file first.';
-                errorBox.classList.remove('d-none');
-                return;
-            }
-
-            const fd = new FormData(formPreview);
-            fd.append(csrfName, csrfToken);
-
-            setLoading(btnParse, true);
-            statusText.textContent = 'Parsing workbook...';
-
-            try {
-                const res = await fetch(previewUrl, {
-                    method: 'POST',
-                    body: fd,
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                });
-                const data = await res.json();
-                if (data.csrf_token) {
-                    csrfToken = data.csrf_token;
-                }
-                if (!res.ok || !data.ok) {
-                    throw new Error(data.message || 'Failed to parse workbook.');
-                }
-
-                parsedRows = data.rows || [];
-                renderSummary(data.summary || {});
-                renderPreviewTable();
-                previewContainer.classList.remove('d-none');
-                btnCommitImport.disabled = parsedRows.length === 0;
-                statusText.textContent = 'Parsed ' + parsedRows.length + ' AIP items for FY ' + (data.fiscalYear || '') + '.';
-            } catch (err) {
-                previewContainer.classList.add('d-none');
-                btnCommitImport.disabled = true;
-                statusText.textContent = '';
-                errorBox.textContent = err.message || 'An error occurred while parsing the workbook.';
-                errorBox.classList.remove('d-none');
-            } finally {
-                setLoading(btnParse, false);
-            }
+            runPreviewParse();
         });
     }
 
