@@ -224,9 +224,15 @@ class BudgetPolicyService
         $isAdmin = in_array(self::ROLE_ADMIN, $roles, true);
 
         if (! $isAdmin) {
-            $allowed = self::MATRIX[$resource][$action] ?? [];
-            if (array_intersect($roles, $allowed) === []) {
-                return false;
+            if (! array_key_exists('roles', $context) && $this->budgetPermissionCatalogAvailable()) {
+                if (! $this->sessionRolesHaveBudgetPermission($resource, $action)) {
+                    return false;
+                }
+            } else {
+                $allowed = self::MATRIX[$resource][$action] ?? [];
+                if (array_intersect($roles, $allowed) === []) {
+                    return false;
+                }
             }
         }
 
@@ -268,9 +274,18 @@ class BudgetPolicyService
      */
     public function canCertifyBoxB(int $userId, array $obligation, array $roles = []): bool
     {
+        $hasExplicitRoles = $roles !== [];
         $roles = $roles ?: $this->resolveCurrentUserRoles();
-        if (! in_array(self::ROLE_ADMIN, $roles, true) && ! in_array(self::ROLE_BUDGET_OFFICER, $roles, true)) {
-            return false;
+        $isAdmin = in_array(self::ROLE_ADMIN, $roles, true);
+
+        if (! $isAdmin) {
+            if (! $hasExplicitRoles && $this->budgetPermissionCatalogAvailable()) {
+                if (! $this->sessionRolesHaveBudgetPermission('cafoa_box_b', 'A')) {
+                    return false;
+                }
+            } elseif (! in_array(self::ROLE_BUDGET_OFFICER, $roles, true)) {
+                return false;
+            }
         }
 
         $initiatorId = (int) ($obligation['box_a_signed_by'] ?? 0);
@@ -286,17 +301,110 @@ class BudgetPolicyService
      */
     public function canVerifyBoxC(int $userId, array $obligation, array $roles = []): bool
     {
+        $hasExplicitRoles = $roles !== [];
         $roles = $roles ?: $this->resolveCurrentUserRoles();
-        if (! in_array(self::ROLE_ADMIN, $roles, true) && ! in_array(self::ROLE_ACCOUNTANT, $roles, true)) {
-            return false;
+        $isAdmin = in_array(self::ROLE_ADMIN, $roles, true);
+
+        if (! $isAdmin) {
+            if (! $hasExplicitRoles && $this->budgetPermissionCatalogAvailable()) {
+                if (! $this->sessionRolesHaveBudgetPermission('cafoa_box_c', 'A')) {
+                    return false;
+                }
+            } elseif (! in_array(self::ROLE_ACCOUNTANT, $roles, true)) {
+                return false;
+            }
         }
 
         $certifierId = (int) ($obligation['box_b_certified_by'] ?? 0);
-        if ($certifierId > 0 && $certifierId === $userId && ! in_array(self::ROLE_ADMIN, $roles, true)) {
+        if ($certifierId > 0 && $certifierId === $userId && ! $isAdmin) {
             return false;
         }
 
         return ($obligation['status'] ?? '') === 'BoxB_Certified';
+    }
+
+    private function budgetPermissionCatalogAvailable(): bool
+    {
+        try {
+            $db = db_connect();
+            return $db->tableExists('budget_permissions') && $db->tableExists('budget_role_permissions');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function sessionRolesHaveBudgetPermission(string $resource, string $action): bool
+    {
+        $roleIds = ApplicationModel::resolveSessionRoleIds();
+        if ($roleIds === []) {
+            return false;
+        }
+        if (in_array(1, $roleIds, true)) {
+            return true;
+        }
+
+        $acceptableCodes = self::mapResourceActionToPermissionCodes($resource, strtoupper($action));
+        if ($acceptableCodes === []) {
+            return false;
+        }
+
+        try {
+            return db_connect()->table('budget_role_permissions rp')
+                ->join('budget_permissions p', 'p.id = rp.permission_id')
+                ->whereIn('rp.role_id', $roleIds)
+                ->whereIn('p.permission_code', $acceptableCodes)
+                ->countAllResults() > 0;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function mapResourceActionToPermissionCodes(string $resource, string $action): array
+    {
+        return match ($resource) {
+            'dashboard' => ['budget.dashboard.view', 'budget.info.view'],
+            'lbp1'      => $action === 'R'
+                ? ['budget.lbp_forms.view', 'budget.lbp_forms.manage']
+                : ['budget.lbp_forms.manage'],
+            'lbp2', 'lbp2a', 'lbp3', 'lbp4', 'lbp5' => match ($action) {
+                'R'     => ['budget.preparation.view', 'budget.preparation.manage', 'budget.preparation.approve'],
+                'A'     => ['budget.preparation.approve'],
+                default => ['budget.preparation.manage'],
+            },
+            'executive_transmit', 'sb_authorization' => match ($action) {
+                'R'     => ['budget.authorization.view', 'budget.authorization.manage', 'budget.authorization.approve'],
+                'A'     => ['budget.authorization.approve'],
+                default => ['budget.authorization.manage'],
+            },
+            'sp_review' => $action === 'R'
+                ? ['budget.review.view', 'budget.review.approve']
+                : ['budget.review.approve'],
+            'aro', 'realignment' => $action === 'R'
+                ? ['budget.execution.view', 'budget.execution.manage']
+                : ['budget.execution.manage'],
+            'cafoa_box_a' => $action === 'R'
+                ? ['budget.cafoa.view', 'budget.cafoa.request']
+                : ['budget.cafoa.request'],
+            'cafoa_box_b' => $action === 'R'
+                ? ['budget.cafoa.view', 'budget.cafoa.certify_budget']
+                : ['budget.cafoa.certify_budget'],
+            'cafoa_box_c' => $action === 'R'
+                ? ['budget.cafoa.view', 'budget.cafoa.verify_cash']
+                : ['budget.cafoa.verify_cash'],
+            'disbursement' => $action === 'R'
+                ? ['budget.cafoa.view', 'budget.disbursement.manage']
+                : ['budget.disbursement.manage'],
+            'saaodb' => $action === 'R'
+                ? ['budget.accountability.view', 'budget.accountability.close']
+                : ['budget.accountability.close'],
+            'fiscal_year', 'uacs' => $action === 'R'
+                ? ['budget.settings.view', 'budget.settings.manage']
+                : ['budget.settings.manage'],
+            default => [],
+        };
     }
 
     public function getPrimaryRoleSlug(array $roles = []): string

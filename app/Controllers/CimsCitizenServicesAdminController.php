@@ -127,8 +127,12 @@ class CimsCitizenServicesAdminController extends BaseController
 
     private function hasPermission(string $permission): bool
     {
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        if ($roleIds === []) {
+            return false;
+        }
         return db_connect()->table('cims_role_permissions rp')->join('cims_permissions p', 'p.id = rp.permission_id')
-            ->where(['rp.role_id' => (int) $this->session->get('role'), 'p.permission_code' => $permission])->countAllResults() > 0;
+            ->whereIn('rp.role_id', $roleIds)->where('p.permission_code', $permission)->countAllResults() > 0;
     }
 
     public function reviewCertificate(int $id, string $decision)

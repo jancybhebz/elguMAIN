@@ -15,43 +15,43 @@ require_once APPPATH . 'Database/Migrations/2026-12-08-110000_ConsolidateAndMapR
  */
 final class RoleConsolidationTest extends CIUnitTestCase
 {
-    private Connection $db;
+    private Connection $memoryDb;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->db = new Connection([
+        $this->memoryDb = new Connection([
             'DBDriver' => 'SQLite3',
             'database' => ':memory:',
             'DBPrefix' => '',
         ]);
-        $this->db->initialize();
+        $this->memoryDb->initialize();
 
-        $this->db->query('CREATE TABLE user_role (id INTEGER PRIMARY KEY AUTOINCREMENT, role_name TEXT NOT NULL)');
-        $this->db->query('CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, fullname TEXT NOT NULL, username TEXT NOT NULL, password TEXT NOT NULL, role INTEGER NOT NULL)');
-        $this->db->query('CREATE TABLE user_roles (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL, created_at TEXT NULL)');
-        $this->db->query('CREATE TABLE user_menu_category (id INTEGER PRIMARY KEY AUTOINCREMENT, menu_category TEXT NOT NULL)');
-        $this->db->query('CREATE TABLE user_menu (id INTEGER PRIMARY KEY AUTOINCREMENT, menu_category INTEGER NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, icon TEXT NOT NULL, parent INTEGER NOT NULL)');
-        $this->db->query('CREATE TABLE user_access (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id INTEGER NOT NULL, menu_category_id INTEGER NULL, menu_id INTEGER NULL, submenu_id INTEGER NULL)');
-        $this->db->query('CREATE TABLE ops_role_scopes (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id INTEGER NOT NULL, module_key TEXT NOT NULL, scope_type TEXT NOT NULL, selected_department_ids_json TEXT NULL, updated_at TEXT NULL)');
-        $this->db->query('CREATE TABLE tdms_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, permission_code TEXT NOT NULL, description TEXT NULL)');
-        $this->db->query('CREATE TABLE tdms_role_permissions (role_id INTEGER NOT NULL, permission_id INTEGER NOT NULL, created_at TEXT NULL)');
-        $this->db->query('CREATE TABLE sw_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, permission_code TEXT NOT NULL, permission_label TEXT NULL, description TEXT NULL, created_at TEXT NULL)');
-        $this->db->query('CREATE TABLE sw_role_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id INTEGER NOT NULL, permission_id INTEGER NOT NULL, created_at TEXT NULL)');
-        $this->db->query('CREATE TABLE procurement_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, permission_code TEXT NOT NULL, permission_label TEXT NULL)');
-        $this->db->query('CREATE TABLE procurement_role_permissions (role_id INTEGER NOT NULL, permission_id INTEGER NOT NULL, created_at TEXT NULL)');
+        $this->memoryDb->query('CREATE TABLE user_role (id INTEGER PRIMARY KEY AUTOINCREMENT, role_name TEXT NOT NULL)');
+        $this->memoryDb->query('CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, fullname TEXT NOT NULL, username TEXT NOT NULL, password TEXT NOT NULL, role INTEGER NOT NULL)');
+        $this->memoryDb->query('CREATE TABLE user_roles (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL, created_at TEXT NULL)');
+        $this->memoryDb->query('CREATE TABLE user_menu_category (id INTEGER PRIMARY KEY AUTOINCREMENT, menu_category TEXT NOT NULL)');
+        $this->memoryDb->query('CREATE TABLE user_menu (id INTEGER PRIMARY KEY AUTOINCREMENT, menu_category INTEGER NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, icon TEXT NOT NULL, parent INTEGER NOT NULL)');
+        $this->memoryDb->query('CREATE TABLE user_access (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id INTEGER NOT NULL, menu_category_id INTEGER NULL, menu_id INTEGER NULL, submenu_id INTEGER NULL)');
+        $this->memoryDb->query('CREATE TABLE ops_role_scopes (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id INTEGER NOT NULL, module_key TEXT NOT NULL, scope_type TEXT NOT NULL, selected_department_ids_json TEXT NULL, updated_at TEXT NULL)');
+        $this->memoryDb->query('CREATE TABLE tdms_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, permission_code TEXT NOT NULL, description TEXT NULL)');
+        $this->memoryDb->query('CREATE TABLE tdms_role_permissions (role_id INTEGER NOT NULL, permission_id INTEGER NOT NULL, created_at TEXT NULL)');
+        $this->memoryDb->query('CREATE TABLE sw_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, permission_code TEXT NOT NULL, permission_label TEXT NULL, description TEXT NULL, created_at TEXT NULL)');
+        $this->memoryDb->query('CREATE TABLE sw_role_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id INTEGER NOT NULL, permission_id INTEGER NOT NULL, created_at TEXT NULL)');
+        $this->memoryDb->query('CREATE TABLE procurement_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, permission_code TEXT NOT NULL, permission_label TEXT NULL)');
+        $this->memoryDb->query('CREATE TABLE procurement_role_permissions (role_id INTEGER NOT NULL, permission_id INTEGER NOT NULL, created_at TEXT NULL)');
     }
 
     protected function tearDown(): void
     {
-        $this->db->close();
+        $this->memoryDb->close();
         parent::tearDown();
     }
 
     public function testConsolidateAndMapRolesPermissionsMergesDuplicatesAndRestrictsReadOnly(): void
     {
-        $this->db->table('user_role')->insertBatch([
+        $this->memoryDb->table('user_role')->insertBatch([
             ['id' => 1, 'role_name' => 'Developer'],
             ['id' => 2, 'role_name' => 'Super Administrator'],
             ['id' => 3, 'role_name' => 'Department Head'],
@@ -64,40 +64,40 @@ final class RoleConsolidationTest extends CIUnitTestCase
             ['id' => 10, 'role_name' => 'Employee'],
         ]);
 
-        $this->db->table('users')->insert([
+        $this->memoryDb->table('users')->insert([
             'id'       => 1,
             'fullname' => 'Mayor User',
             'username' => 'mayor@paete.gov.ph',
             'password' => 'hash',
             'role'     => 6,
         ]);
-        $this->db->table('user_roles')->insertBatch([
+        $this->memoryDb->table('user_roles')->insertBatch([
             ['user_id' => 1, 'role_id' => 6],
             ['user_id' => 1, 'role_id' => 7],
             ['user_id' => 2, 'role_id' => 4],
             ['user_id' => 3, 'role_id' => 2],
         ]);
 
-        $this->db->table('tdms_permissions')->insertBatch([
+        $this->memoryDb->table('tdms_permissions')->insertBatch([
             ['id' => 1, 'permission_code' => 'dashboard.view', 'description' => 'Dashboard'],
             ['id' => 2, 'permission_code' => 'transactions.view', 'description' => 'View Txns'],
             ['id' => 3, 'permission_code' => 'transactions.confidential.view', 'description' => 'Confidential'],
             ['id' => 4, 'permission_code' => 'audit.view', 'description' => 'Audit'],
         ]);
-        $this->db->table('sw_permissions')->insertBatch([
+        $this->memoryDb->table('sw_permissions')->insertBatch([
             ['id' => 1, 'permission_code' => 'sw.dashboard.view', 'permission_label' => 'Dashboard'],
             ['id' => 2, 'permission_code' => 'sw.documents.view', 'permission_label' => 'Vault'],
             ['id' => 3, 'permission_code' => 'sw.assistance.view', 'permission_label' => 'Assistance'],
         ]);
-        $this->db->table('procurement_permissions')->insertBatch([
+        $this->memoryDb->table('procurement_permissions')->insertBatch([
             ['id' => 1, 'permission_code' => 'ppmp.view', 'permission_label' => 'View PPMP'],
             ['id' => 2, 'permission_code' => 'ppmp.approve', 'permission_label' => 'Approve PPMP'],
         ]);
 
-        $migration = new ConsolidateAndMapRolesPermissions(new Forge($this->db));
+        $migration = new ConsolidateAndMapRolesPermissions(new Forge($this->memoryDb));
         $migration->up();
 
-        $roleNames = array_column($this->db->table('user_role')->select('role_name')->get()->getResultArray(), 'role_name');
+        $roleNames = array_column($this->memoryDb->table('user_role')->select('role_name')->get()->getResultArray(), 'role_name');
 
         // Duplicates removed
         $this->assertNotContains('Super Administrator', $roleNames);
@@ -117,27 +117,27 @@ final class RoleConsolidationTest extends CIUnitTestCase
         $this->assertContains('Read-Only User', $roleNames);
 
         // User 1's MAYOR + hope assignments merged into single Municipal Mayor role_id
-        $mayorRole = $this->db->table('user_role')->where('role_name', 'Municipal Mayor')->get()->getRowArray();
+        $mayorRole = $this->memoryDb->table('user_role')->where('role_name', 'Municipal Mayor')->get()->getRowArray();
         $this->assertNotNull($mayorRole);
         $mayorId = (int) $mayorRole['id'];
 
-        $user1Row = $this->db->table('users')->where('id', 1)->get()->getRowArray();
+        $user1Row = $this->memoryDb->table('users')->where('id', 1)->get()->getRowArray();
         $this->assertSame($mayorId, (int) $user1Row['role']);
 
-        $user1Pivot = $this->db->table('user_roles')->where(['user_id' => 1, 'role_id' => $mayorId])->get()->getResultArray();
+        $user1Pivot = $this->memoryDb->table('user_roles')->where(['user_id' => 1, 'role_id' => $mayorId])->get()->getResultArray();
         $this->assertCount(1, $user1Pivot);
 
         // User 3's Super Administrator merged into Developer (id 1)
-        $user3Pivot = $this->db->table('user_roles')->where(['user_id' => 3, 'role_id' => 1])->get()->getResultArray();
+        $user3Pivot = $this->memoryDb->table('user_roles')->where(['user_id' => 3, 'role_id' => 1])->get()->getResultArray();
         $this->assertCount(1, $user3Pivot);
 
         // Read-Only User is restricted: gets non-confidential views, NOT confidential.view or sw.documents.view
-        $readOnlyRole = $this->db->table('user_role')->where('role_name', 'Read-Only User')->get()->getRowArray();
+        $readOnlyRole = $this->memoryDb->table('user_role')->where('role_name', 'Read-Only User')->get()->getRowArray();
         $this->assertNotNull($readOnlyRole);
         $roId = (int) $readOnlyRole['id'];
 
         $roTdmsCodes = array_column(
-            $this->db->table('tdms_role_permissions rp')
+            $this->memoryDb->table('tdms_role_permissions rp')
                 ->select('p.permission_code')
                 ->join('tdms_permissions p', 'p.id = rp.permission_id')
                 ->where('rp.role_id', $roId)
@@ -150,7 +150,7 @@ final class RoleConsolidationTest extends CIUnitTestCase
         $this->assertNotContains('audit.view', $roTdmsCodes);
 
         $roSwCodes = array_column(
-            $this->db->table('sw_role_permissions rp')
+            $this->memoryDb->table('sw_role_permissions rp')
                 ->select('p.permission_code')
                 ->join('sw_permissions p', 'p.id = rp.permission_id')
                 ->where('rp.role_id', $roId)

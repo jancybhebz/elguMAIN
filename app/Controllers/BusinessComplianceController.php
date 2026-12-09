@@ -22,14 +22,18 @@ class BusinessComplianceController extends BaseController
 
     private function permissionCodes(): array
     {
-        return array_column(
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        if ($roleIds === []) {
+            return [];
+        }
+        return array_values(array_unique(array_column(
             db_connect()->table('business_role_permissions rp')
                 ->select('p.permission_code')
                 ->join('business_permissions p', 'p.id = rp.permission_id')
-                ->where('rp.role_id', (int) $this->session->get('role'))
+                ->whereIn('rp.role_id', $roleIds)
                 ->get()->getResultArray(),
             'permission_code'
-        );
+        )));
     }
 
     private function page(string $view, string $title, array $data = [])

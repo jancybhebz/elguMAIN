@@ -12,9 +12,10 @@ class WaterworksController extends BaseController
 
     private function page(string $view, string $title, array $data = [])
     {
-        $permissionRows = db_connect()->table('waterworks_role_permissions rp')->select('p.permission_code')->join('waterworks_permissions p', 'p.id = rp.permission_id')
-            ->where('rp.role_id', (int) $this->session->get('role'))->get()->getResultArray();
-        $codes = array_column($permissionRows, 'permission_code');
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        $permissionRows = $roleIds === [] ? [] : db_connect()->table('waterworks_role_permissions rp')->select('p.permission_code')->join('waterworks_permissions p', 'p.id = rp.permission_id')
+            ->whereIn('rp.role_id', $roleIds)->get()->getResultArray();
+        $codes = array_values(array_unique(array_column($permissionRows, 'permission_code')));
         return view($view, array_merge($this->data, ['title' => $title, 'waterworksPermissions' => $codes], $data));
     }
 

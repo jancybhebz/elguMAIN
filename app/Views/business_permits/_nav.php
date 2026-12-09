@@ -24,7 +24,7 @@ $navItems = [
             </a>
         <?php endif; ?>
     <?php endforeach; ?>
-    <?php if ((int) service('session')->get('role') === 1): ?>
+    <?php if (in_array(1, \App\Models\ApplicationModel::resolveSessionRoleIds(), true)): ?>
         <?php $roleActive = str_starts_with($currentPath, 'business-permits/permissions'); ?>
         <a class="bp-subnav__link<?= $roleActive ? ' is-active' : ''; ?>" href="<?= base_url('business-permits/permissions'); ?>"<?= $roleActive ? ' aria-current="page"' : ''; ?>>
             <i data-feather="shield" aria-hidden="true"></i>

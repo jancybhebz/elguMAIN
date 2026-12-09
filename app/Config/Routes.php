@@ -407,10 +407,6 @@ $routes->group('users', ['filter' => 'isAdmin'], static function ($routes) {
     $routes->post('create-user', 'Settings::createUser');
     $routes->post('update-user', 'Settings::updateUser');
     $routes->delete('delete-user/(:num)', 'Settings::deleteUser/$1');
-
-    $routes->post('change-menu-permission', 'Settings::changeMenuPermission');
-    $routes->post('change-menu-category-permission', 'Settings::changeMenuCategoryPermission');
-    $routes->post('change-submenu-permission', 'Settings::changeSubMenuPermission');
 });
 
 $routes->group('menu-management', ['filter' => 'isAdmin'], static function ($routes) {

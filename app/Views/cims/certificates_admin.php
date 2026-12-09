@@ -95,7 +95,7 @@
                             <textarea class="form-control font-monospace" name="template_html" maxlength="10000" rows="5" required>&lt;h2&gt;CERTIFICATION&lt;/h2&gt;&lt;p&gt;This certifies that {{citizen_name}} ({{cid}}) {{purpose}}.&lt;/p&gt;&lt;p&gt;Issued {{issued_date}} by {{issuing_office}}.&lt;/p&gt;</textarea>
                             <div class="form-text">Placeholders: {{citizen_name}}, {{cid}}, {{purpose}}, {{certificate_no}}, {{issued_date}}, {{issuing_office}}, {{barangay}}</div>
                         </div>
-                        <?php if (db_connect()->table('cims_role_permissions rp')->join('cims_permissions p', 'p.id = rp.permission_id')->where(['rp.role_id' => (int) session()->get('role'), 'p.permission_code' => 'cims.certificates.activate'])->countAllResults() > 0): ?>
+                        <?php $certRoleIds = \App\Models\ApplicationModel::resolveSessionRoleIds(); if ($certRoleIds !== [] && db_connect()->table('cims_role_permissions rp')->join('cims_permissions p', 'p.id = rp.permission_id')->whereIn('rp.role_id', $certRoleIds)->where('p.permission_code', 'cims.certificates.activate')->countAllResults() > 0): ?>
                             <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="cert-activate" name="activate" value="1"><label class="form-check-label" for="cert-activate">Activate for portal requests</label></div></div>
                         <?php endif ?>
                     </div>

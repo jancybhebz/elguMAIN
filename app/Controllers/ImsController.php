@@ -21,16 +21,17 @@ class ImsController extends BaseController
 
     private function page(string $view, string $title, array $data = [])
     {
-        $rows = db_connect()->table('ims_role_permissions rp')
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        $rows = $roleIds === [] ? [] : db_connect()->table('ims_role_permissions rp')
             ->select('p.permission_code')
             ->join('ims_permissions p', 'p.id = rp.permission_id')
-            ->where('rp.role_id', (int) $this->session->get('role'))
+            ->whereIn('rp.role_id', $roleIds)
             ->get()
             ->getResultArray();
 
         return view($view, array_merge($this->data, [
             'title' => $title,
-            'imsPermissions' => array_column($rows, 'permission_code'),
+            'imsPermissions' => array_values(array_unique(array_column($rows, 'permission_code'))),
         ], $data));
     }
 

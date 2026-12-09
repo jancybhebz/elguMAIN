@@ -478,8 +478,12 @@ class CimsAdminController extends BaseController
 
     private function hasPermission(string $code): bool
     {
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        if ($roleIds === []) {
+            return false;
+        }
         return $this->db()->table('cims_role_permissions rp')->join('cims_permissions p', 'p.id = rp.permission_id')
-            ->where('rp.role_id', (int) $this->session->get('role'))->where('p.permission_code', $code)->countAllResults() > 0;
+            ->whereIn('rp.role_id', $roleIds)->where('p.permission_code', $code)->countAllResults() > 0;
     }
 
     private function db()

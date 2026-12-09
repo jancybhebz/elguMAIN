@@ -12,8 +12,9 @@ class PublicMarketController extends BaseController
 
     private function page(string $view, string $title, array $data = [])
     {
-        $rows = db_connect()->table('market_role_permissions rp')->select('p.permission_code')->join('market_permissions p', 'p.id = rp.permission_id')->where('rp.role_id', (int) $this->session->get('role'))->get()->getResultArray();
-        return view($view, array_merge($this->data, ['title' => $title, 'marketPermissions' => array_column($rows, 'permission_code')], $data));
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        $rows = $roleIds === [] ? [] : db_connect()->table('market_role_permissions rp')->select('p.permission_code')->join('market_permissions p', 'p.id = rp.permission_id')->whereIn('rp.role_id', $roleIds)->get()->getResultArray();
+        return view($view, array_merge($this->data, ['title' => $title, 'marketPermissions' => array_values(array_unique(array_column($rows, 'permission_code')))], $data));
     }
     private function actor(): int { return (int) $this->session->get('userID'); }
     private function fail(Throwable $e): void { $this->session->setFlashdata('notif_error', $e->getMessage()); }
@@ -34,7 +35,7 @@ class PublicMarketController extends BaseController
             'sections' => $this->market->sections(),
             'stalls' => $this->market->stalls(),
             'activeTab' => $tab,
-            'isAdmin' => (int) $this->session->get('role') === 1,
+            'isAdmin' => in_array(1, \App\Models\ApplicationModel::resolveSessionRoleIds(), true),
         ]);
     }
     public function saveSettings()

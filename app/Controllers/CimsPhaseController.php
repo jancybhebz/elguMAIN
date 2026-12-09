@@ -253,6 +253,10 @@ class CimsPhaseController extends BaseController
 
     private function can(string $permission): bool
     {
-        return db_connect()->table('cims_role_permissions rp')->join('cims_permissions p','p.id=rp.permission_id')->where('rp.role_id',(int)$this->session->get('role'))->where('p.permission_code',$permission)->countAllResults() > 0;
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        if ($roleIds === []) {
+            return false;
+        }
+        return db_connect()->table('cims_role_permissions rp')->join('cims_permissions p','p.id=rp.permission_id')->whereIn('rp.role_id',$roleIds)->where('p.permission_code',$permission)->countAllResults() > 0;
     }
 }

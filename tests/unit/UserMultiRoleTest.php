@@ -58,6 +58,7 @@ final class UserMultiRoleTest extends CIUnitTestCase
 
         $empMigration = new AddEmpNumberToUsers(new \CodeIgniter\Database\SQLite3\Forge($this->memoryDb));
         $empMigration->up();
+        $this->memoryDb->resetDataCache();
 
         $this->model = new ApplicationModel($this->memoryDb);
     }

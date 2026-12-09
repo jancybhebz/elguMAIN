@@ -46,8 +46,8 @@ class CimsRegistryToolsController extends BaseController
                 'last_synced_at' => $cbmsConfig['last_synced_at'],
             ],
             'cbmsApiConfigured' => $cbmsConfig['base_url'] !== '' && $cbmsConfig['has_api_key'],
-            'canPurge' => (int) $this->session->get('role') === 1,
-            'purgePreview' => (int) $this->session->get('role') === 1 ? $this->dataTools->preview() : null,
+            'canPurge' => in_array(1, \App\Models\ApplicationModel::resolveSessionRoleIds(), true),
+            'purgePreview' => in_array(1, \App\Models\ApplicationModel::resolveSessionRoleIds(), true) ? $this->dataTools->preview() : null,
             'purgeResult' => $this->session->getFlashdata('cims_purge_result'),
         ]));
     }
@@ -454,8 +454,12 @@ class CimsRegistryToolsController extends BaseController
 
     private function hasPermission(string $code): bool
     {
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        if ($roleIds === []) {
+            return false;
+        }
         return db_connect()->table('cims_role_permissions rp')->join('cims_permissions p', 'p.id = rp.permission_id')
-            ->where('rp.role_id', (int) $this->session->get('role'))->where('p.permission_code', $code)->countAllResults() > 0;
+            ->whereIn('rp.role_id', $roleIds)->where('p.permission_code', $code)->countAllResults() > 0;
     }
 
     private function notFound()

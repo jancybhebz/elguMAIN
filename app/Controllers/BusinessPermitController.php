@@ -17,7 +17,18 @@ class BusinessPermitController extends BaseController
     }
     private function permissionCodes(): array
     {
-        return array_column(db_connect()->table('business_role_permissions rp')->select('p.permission_code')->join('business_permissions p', 'p.id = rp.permission_id')->where('rp.role_id', (int) $this->session->get('role'))->get()->getResultArray(), 'permission_code');
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        if ($roleIds === []) {
+            return [];
+        }
+        return array_values(array_unique(array_column(
+            db_connect()->table('business_role_permissions rp')
+                ->select('p.permission_code')
+                ->join('business_permissions p', 'p.id = rp.permission_id')
+                ->whereIn('rp.role_id', $roleIds)
+                ->get()->getResultArray(),
+            'permission_code'
+        )));
     }
     private function page(string $view, string $title, array $data = []) { return view($view, array_merge($this->data, ['title' => $title, 'businessPermissions' => $this->permissionCodes()], $data)); }
     private function actor(): int { return (int) $this->session->get('userID'); }
@@ -223,7 +234,7 @@ class BusinessPermitController extends BaseController
         $selected = is_array($selected) ? array_values(array_unique(array_filter(array_map('strval', $selected)))) : [];
         $allowed = array_column($db->table('business_permissions')->select('permission_code')->get()->getResultArray(), 'permission_code');
         $selected = array_values(array_intersect($selected, $allowed));
-        if ($roleId === (int) $this->session->get('role') && ! in_array('dashboard.view', $selected, true)) {
+        if (in_array($roleId, \App\Models\ApplicationModel::resolveSessionRoleIds(), true) && ! in_array('dashboard.view', $selected, true)) {
             $this->fail(new \InvalidArgumentException('Your current role must retain Business Permits overview access.'));
             return redirect()->to(base_url('business-permits/permissions'));
         }

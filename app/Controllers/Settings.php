@@ -582,15 +582,13 @@ class Settings extends BaseController
             }
 
             $sourceData = @file_get_contents($logo->getTempName());
-            $source = is_string($sourceData) ? @imagecreatefromstring($sourceData) : false;
-            if ($source === false) {
+            if (! is_string($sourceData) || $sourceData === '') {
                 session()->setFlashdata('notif_error', 'The selected logo could not be processed.');
                 return redirect()->to(base_url('system-preferences'))->withInput();
             }
 
             $uploadDirectory = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'system';
             if (! is_dir($uploadDirectory) && ! mkdir($uploadDirectory, 0755, true) && ! is_dir($uploadDirectory)) {
-                imagedestroy($source);
                 session()->setFlashdata('notif_error', 'Logo storage is unavailable.');
                 return redirect()->to(base_url('system-preferences'))->withInput();
             }
@@ -598,38 +596,25 @@ class Settings extends BaseController
             try {
                 $filename = bin2hex(random_bytes(16));
             } catch (\Throwable $exception) {
-                imagedestroy($source);
                 session()->setFlashdata('notif_error', 'A secure filename could not be generated.');
                 return redirect()->to(base_url('system-preferences'))->withInput();
             }
 
             $logoFile = $uploadDirectory . DIRECTORY_SEPARATOR . $filename . '.png';
             $faviconFile = $uploadDirectory . DIRECTORY_SEPARATOR . $filename . '-favicon.png';
-            if (! @imagepng($source, $logoFile, 6)) {
-                imagedestroy($source);
+            $processed = self::processBrandingLogoToPng($sourceData, $logoFile, $faviconFile);
+            if ($processed !== 'ok') {
                 @unlink($logoFile);
-                session()->setFlashdata('notif_error', 'The logo could not be saved.');
+                @unlink($faviconFile);
+                $errMsg = match ($processed) {
+                    'decode_failed'  => 'The selected logo could not be processed.',
+                    'favicon_failed' => 'The favicon could not be generated.',
+                    default          => 'The logo could not be saved.',
+                };
+                session()->setFlashdata('notif_error', $errMsg);
                 return redirect()->to(base_url('system-preferences'))->withInput();
             }
             $createdFiles[] = $logoFile;
-
-            $favicon = imagecreatetruecolor(64, 64);
-            imagealphablending($favicon, false);
-            imagesavealpha($favicon, true);
-            $transparent = imagecolorallocatealpha($favicon, 255, 255, 255, 127);
-            imagefill($favicon, 0, 0, $transparent);
-            $scale = min(64 / imagesx($source), 64 / imagesy($source));
-            $width = max(1, (int) round(imagesx($source) * $scale));
-            $height = max(1, (int) round(imagesy($source) * $scale));
-            imagecopyresampled($favicon, $source, (64 - $width) >> 1, (64 - $height) >> 1, 0, 0, $width, $height, imagesx($source), imagesy($source));
-            $faviconSaved = @imagepng($favicon, $faviconFile, 6);
-            imagedestroy($source);
-            imagedestroy($favicon);
-            if (! $faviconSaved) {
-                @unlink($logoFile);
-                session()->setFlashdata('notif_error', 'The favicon could not be generated.');
-                return redirect()->to(base_url('system-preferences'))->withInput();
-            }
             $createdFiles[] = $faviconFile;
             $newLogoPath = 'uploads/system/' . $filename . '.png';
             $newFaviconPath = 'uploads/system/' . $filename . '-favicon.png';
@@ -678,6 +663,75 @@ class Settings extends BaseController
 
         session()->setFlashdata('notif_success', 'System preferences saved.');
         return redirect()->to(base_url('system-preferences'));
+    }
+
+    /**
+     * Re-encodes an uploaded logo image into a 32-bit RGBA PNG and a 64x64 RGBA PNG favicon,
+     * preserving full alpha channel and palette transparency without background halos.
+     *
+     * @return 'ok'|'decode_failed'|'logo_failed'|'favicon_failed'
+     */
+    public static function processBrandingLogoToPng(string $sourceData, string $logoFile, string $faviconFile): string
+    {
+        $source = $sourceData !== '' ? @imagecreatefromstring($sourceData) : false;
+        if ($source === false) {
+            return 'decode_failed';
+        }
+
+        if (! imageistruecolor($source)) {
+            @imagepalettetotruecolor($source);
+        }
+
+        $srcW = max(1, imagesx($source));
+        $srcH = max(1, imagesy($source));
+
+        $logoCanvas = imagecreatetruecolor($srcW, $srcH);
+        if ($logoCanvas === false) {
+            imagedestroy($source);
+            return 'logo_failed';
+        }
+        imagealphablending($logoCanvas, false);
+        imagesavealpha($logoCanvas, true);
+        $transparentLogo = imagecolorallocatealpha($logoCanvas, 0, 0, 0, 127);
+        imagefilledrectangle($logoCanvas, 0, 0, $srcW, $srcH, $transparentLogo);
+        imagecopy($logoCanvas, $source, 0, 0, 0, 0, $srcW, $srcH);
+        imagedestroy($source);
+
+        if (! @imagepng($logoCanvas, $logoFile, 6)) {
+            imagedestroy($logoCanvas);
+            return 'logo_failed';
+        }
+
+        $favicon = imagecreatetruecolor(64, 64);
+        if ($favicon === false) {
+            imagedestroy($logoCanvas);
+            return 'favicon_failed';
+        }
+        imagealphablending($favicon, false);
+        imagesavealpha($favicon, true);
+        $transparentFav = imagecolorallocatealpha($favicon, 0, 0, 0, 127);
+        imagefilledrectangle($favicon, 0, 0, 64, 64, $transparentFav);
+
+        $scale = min(64 / $srcW, 64 / $srcH);
+        $width = max(1, (int) round($srcW * $scale));
+        $height = max(1, (int) round($srcH * $scale));
+        imagecopyresampled(
+            $favicon,
+            $logoCanvas,
+            (64 - $width) >> 1,
+            (64 - $height) >> 1,
+            0,
+            0,
+            $width,
+            $height,
+            $srcW,
+            $srcH
+        );
+        $faviconSaved = @imagepng($favicon, $faviconFile, 6);
+        imagedestroy($logoCanvas);
+        imagedestroy($favicon);
+
+        return $faviconSaved ? 'ok' : 'favicon_failed';
     }
 
     public function createRole()
@@ -845,47 +899,7 @@ class Settings extends BaseController
      */
     private function assignedModulesByRole(array $roles): array
     {
-        $db = db_connect();
-        $roleIds = array_values(array_filter(array_map(static fn (array $role): int => (int) ($role['id'] ?? 0), $roles)));
-        $modulesByRole = array_fill_keys($roleIds, []);
-        $administratorRoleIds = [];
-        foreach ($roles as $role) {
-            if (\App\Filters\RoleFilter::normalizeRole((string) ($role['role_name'] ?? '')) === 'administrator') {
-                $administratorRoleIds[] = (int) $role['id'];
-            }
-        }
-
-        foreach (self::MODULE_PERMISSION_TABLES as $module) {
-            if (! $db->tableExists($module['permissions']) || ! $db->tableExists($module['grants'])) {
-                continue;
-            }
-
-            foreach ($administratorRoleIds as $roleId) {
-                $modulesByRole[$roleId][] = $module['label'];
-            }
-
-            $nonAdminRoleIds = array_values(array_diff($roleIds, $administratorRoleIds));
-            if ($nonAdminRoleIds === []) {
-                continue;
-            }
-
-            $query = $db->table($module['grants'] . ' rp')
-                ->select('rp.role_id')
-                ->join($module['permissions'] . ' perms', 'perms.id = rp.permission_id')
-                ->whereIn('rp.role_id', $nonAdminRoleIds)
-                ->groupBy('rp.role_id')
-                ->get()
-                ->getResultArray();
-
-            foreach ($query as $grant) {
-                $roleId = (int) $grant['role_id'];
-                if (array_key_exists($roleId, $modulesByRole)) {
-                    $modulesByRole[$roleId][] = $module['label'];
-                }
-            }
-        }
-
-        return $modulesByRole;
+        return (new \App\Services\RoleAccessService())->getAssignedModulesByRole($roles);
     }
 
     public function userProfile($userID)
@@ -898,10 +912,12 @@ class Settings extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
+        $roles = $this->ApplicationModel->getUserRole();
         return view('pages/settings/user_profile', array_merge($this->data, [
             'title' => 'User profile',
             'user' => $user,
-            'UserRole' => $this->ApplicationModel->getUserRole(),
+            'UserRole' => $roles,
+            'RoleModules' => $this->assignedModulesByRole($roles),
             'Offices' => $this->ApplicationModel->getOffices(true),
         ]));
     }
@@ -1042,25 +1058,7 @@ class Settings extends BaseController
 
     private function modulePermissionCatalog(int $roleID): array
     {
-        $db = db_connect();
-        $catalog = [];
-        foreach (self::MODULE_PERMISSION_TABLES as $key => $module) {
-            if (! $db->tableExists($module['permissions']) || ! $db->tableExists($module['grants'])) {
-                continue;
-            }
-            $permissions = $db->table($module['permissions'])->orderBy('permission_code', 'ASC')->get()->getResultArray();
-            $grantedIds = array_map('intval', array_column(
-                $db->table($module['grants'])->select('permission_id')->where('role_id', $roleID)->get()->getResultArray(),
-                'permission_id'
-            ));
-            foreach ($permissions as &$permission) {
-                $permission['display_label'] = $permission['permission_label'] ?? $permission['description'] ?? $permission['permission_code'];
-                $permission['granted'] = in_array((int) $permission['id'], $grantedIds, true);
-            }
-            unset($permission);
-            $catalog[$key] = ['label' => $module['label'], 'permissions' => $permissions];
-        }
-        return $catalog;
+        return (new \App\Services\RoleAccessService())->buildRoleCatalog($roleID);
     }
 
     public function saveRoleModulePermissions()
@@ -1072,67 +1070,27 @@ class Settings extends BaseController
             return redirect()->to(base_url('users'));
         }
 
-        $posted = $this->request->getPost('module_permissions');
-        $posted = is_array($posted) ? $posted : [];
-        $db = db_connect();
-        $db->transBegin();
-        try {
-            foreach (self::MODULE_PERMISSION_TABLES as $key => $module) {
-                if (! $db->tableExists($module['permissions']) || ! $db->tableExists($module['grants'])) {
-                    continue;
-                }
-                $permissions = $db->table($module['permissions'])->get()->getResultArray();
-                $validIds = array_map('intval', array_column($permissions, 'id'));
-                $selected = is_array($posted[$key] ?? null) ? array_map('intval', $posted[$key]) : [];
-                $selected = array_values(array_unique(array_intersect($selected, $validIds)));
+        $postedModules = $this->request->getPost('module_permissions');
+        $postedModules = is_array($postedModules) ? $postedModules : [];
+        $postedMenuAccess = $this->request->getPost('menu_access');
+        $postedMenuAccess = is_array($postedMenuAccess) ? $postedMenuAccess : [];
+        $scopes = $this->request->getPost('role_scopes');
+        $scopes = is_array($scopes) ? $scopes : [];
 
-                $selectedCodes = array_column(array_filter($permissions, static fn (array $row): bool => in_array((int) $row['id'], $selected, true)), 'permission_code');
-                foreach ($permissions as $permission) {
-                    $code = (string) $permission['permission_code'];
-                    if (str_ends_with($code, '.manage')) {
-                        $viewCode = substr($code, 0, -strlen('.manage')) . '.view';
-                        if (in_array($viewCode, array_column($permissions, 'permission_code'), true)
-                            && in_array($code, $selectedCodes, true)) {
-                            $view = current(array_filter($permissions, static fn (array $row): bool => $row['permission_code'] === $viewCode));
-                            if ($view !== false) {
-                                $selected[] = (int) $view['id'];
-                            }
-                        }
-                    }
-                }
-                $selected = array_values(array_unique($selected));
-                $db->table($module['grants'])->where('role_id', $roleID)->delete();
-                foreach ($selected as $permissionID) {
-                    $grant = ['role_id' => $roleID, 'permission_id' => $permissionID];
-                    if ($db->fieldExists('created_at', $module['grants'])) {
-                        $grant['created_at'] = gmdate('Y-m-d H:i:s');
-                    }
-                    $db->table($module['grants'])->insert($grant);
-                }
-            }
-            if (! $db->transStatus()) {
-                throw new \RuntimeException('Role permissions could not be saved.');
-            }
-            $scopes = $this->request->getPost('role_scopes');
-            if (is_array($scopes)) {
-                foreach ($scopes as $modKey => $scopeConfig) {
-                    if (is_array($scopeConfig)) {
-                        $this->ApplicationModel->saveRoleScope(
-                            $roleID,
-                            (string) $modKey,
-                            (string) ($scopeConfig['scope_type'] ?? 'department'),
-                            (array) ($scopeConfig['department_ids'] ?? [])
-                        );
-                    }
-                }
-            }
-            $db->transCommit();
-            session()->setFlashdata('notif_success', 'Module permissions saved for ' . $role['role_name'] . '.');
+        try {
+            (new \App\Services\RoleAccessService())->saveRoleAccess(
+                $roleID,
+                $postedModules,
+                $postedMenuAccess,
+                $scopes,
+                $this->ApplicationModel
+            );
+            session()->setFlashdata('notif_success', 'Module and menu permissions saved for ' . $role['role_name'] . '.');
         } catch (\Throwable $exception) {
-            $db->transRollback();
             log_message('error', 'Unable to save centralized module permissions: {message}', ['message' => $exception->getMessage()]);
-            session()->setFlashdata('notif_error', 'Module permissions could not be saved.');
+            session()->setFlashdata('notif_error', 'Module and menu permissions could not be saved.');
         }
+
         return redirect()->to(base_url('users/role-access?role=' . $roleID) . '#module-permissions');
     }
 
@@ -1200,82 +1158,29 @@ class Settings extends BaseController
 
     public function roleAccess()
     {
-        $roleValue    = $this->request->getGet('role');
+        $roleValue = $this->request->getGet('role');
         if (! is_string($roleValue) || ! ctype_digit($roleValue) || (int) $roleValue < 1) {
             return redirect()->to(base_url('users'));
         }
-        $role         = (int) $roleValue;
-        $userRole     = $this->ApplicationModel->getUserRole($role);
-        if (!$userRole) {
+        $role = (int) $roleValue;
+        $userRole = $this->ApplicationModel->getUserRole($role);
+        if (! $userRole) {
             return redirect()->to(base_url('users'));
         }
+
+        $allRoles = $this->ApplicationModel->getUserRole();
+        $roleModules = $this->assignedModulesByRole($allRoles);
+
         $data = array_merge($this->data, [
-            'title'             => 'Role Access',
-            'MenuCategories'    => $this->ApplicationModel->getMenuCategory(),
-            'Menus'             => $this->ApplicationModel->getMenu(),
-            'Submenus'          => $this->ApplicationModel->getSubmenu(),
-            'UserAccess'        => $this->ApplicationModel->getAccessMenu($role),
-            'AccessMap'         => $this->ApplicationModel->getRoleAccessMap((int) $role),
-            'ModulePermissionCatalog' => $this->modulePermissionCatalog((int) $role),
-            'RoleScopes'        => $this->ApplicationModel->getRoleScopes((int) $role),
-            'Offices'           => $this->ApplicationModel->getOffices(true),
-            'role'              => $this->ApplicationModel->getUserRole($role)
+            'title'                   => 'Role Access',
+            'ModulePermissionCatalog' => $this->modulePermissionCatalog($role),
+            'RoleScopes'              => $this->ApplicationModel->getRoleScopes($role),
+            'Offices'                 => $this->ApplicationModel->getOffices(true),
+            'AllRoles'                => $allRoles,
+            'RoleModules'             => $roleModules[$role] ?? [],
+            'role'                    => $userRole,
         ]);
         return view('pages/settings/role_access', $data);
-    }
-
-    public function changeMenuCategoryPermission()
-    {
-        $data = $this->request->getPost(null);
-        if (! $this->validate([
-            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'menuCategoryID' => 'required|is_natural_no_zero|is_not_unique[user_menu_category.id]',
-        ])) {
-            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
-        }
-        $userAccess = $this->ApplicationModel->checkUserMenuCategoryAccess($data);
-        if ($userAccess > 0) {
-            $changed = $this->ApplicationModel->deleteMenuCategoryPermission($data);
-        } else {
-            $changed = $this->ApplicationModel->insertMenuCategoryPermission($data);
-        }
-        return $this->response->setJSON(['ok' => (bool) $changed]);
-    }
-
-    public function changeMenuPermission()
-    {
-        $data = $this->request->getPost(null);
-        if (! $this->validate([
-            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'menuID' => 'required|is_natural_no_zero|is_not_unique[user_menu.id]',
-        ])) {
-            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
-        }
-        $userAccess = $this->ApplicationModel->checkUserAccess($data);
-        if ($userAccess > 0) {
-            $changed = $this->ApplicationModel->deleteMenuPermission($data);
-        } else {
-            $changed = $this->ApplicationModel->insertMenuPermission($data);
-        }
-        return $this->response->setJSON(['ok' => (bool) $changed]);
-    }
-
-    public function changeSubMenuPermission()
-    {
-        $data = $this->request->getPost(null);
-        if (! $this->validate([
-            'roleID' => 'required|is_natural_no_zero|is_not_unique[user_role.id]',
-            'submenuID' => 'required|is_natural_no_zero|is_not_unique[user_submenu.id]',
-        ])) {
-            return $this->response->setStatusCode(422)->setJSON(['ok' => false]);
-        }
-        $userAccess = $this->ApplicationModel->checkUserSubmenuAccess($data);
-        if ($userAccess > 0) {
-            $changed = $this->ApplicationModel->deleteSubmenuPermission($data);
-        } else {
-            $changed = $this->ApplicationModel->insertSubmenuPermission($data);
-        }
-        return $this->response->setJSON(['ok' => (bool) $changed]);
     }
 
     public function menuManagement()

@@ -20,7 +20,7 @@ class HrSystemController extends BaseController
             'title' => 'HR System',
             'summary' => $this->hr->getSummary(),
             'schemaReady' => $this->hr->hasEmployeeSchema(),
-            'canManageReferences' => $this->hr->roleHasPermission((int) $this->session->get('role'), 'settings.manage'),
+            'canManageReferences' => $this->hr->roleHasPermission(\App\Models\ApplicationModel::resolveSessionRoleIds(), 'settings.manage'),
         ]));
     }
 

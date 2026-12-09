@@ -68,6 +68,7 @@ body.auth-page {
   height: 42px;
   flex: 0 0 42px;
   object-fit: contain;
+  background-color: transparent;
 }
 
 .auth-brand__name { overflow-wrap: anywhere; }

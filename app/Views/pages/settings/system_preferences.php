@@ -87,10 +87,14 @@
             <div class="mb-3">
                 <label for="applicationLogo" class="form-label">Application logo</label>
                 <input class="form-control" type="file" id="applicationLogo" name="applicationLogo" accept="image/png,image/jpeg,image/gif,image/webp">
-                <div class="form-text">PNG, JPEG, GIF, or WebP; maximum 2 MB. A favicon is generated automatically.</div>
-                <?php if (! empty($SystemPreferences['logo_path'])) : ?>
-                    <div class="mt-3"><img src="<?= esc(base_url($SystemPreferences['logo_path']), 'attr'); ?>" alt="Current application logo" class="application-logo application-logo--preview"></div>
-                <?php endif; ?>
+                <div class="form-text">PNG (alpha transparency preserved), JPEG, GIF, or WebP; maximum 2 MB. A transparent favicon is generated automatically.</div>
+                <?php $hasLogo = ! empty($SystemPreferences['logo_path']); ?>
+                <div class="mt-3<?= $hasLogo ? '' : ' d-none'; ?>" id="applicationLogoPreviewWrap">
+                    <div class="application-logo-preview-box" title="Checkerboard indicates transparent logo areas">
+                        <img src="<?= $hasLogo ? esc(base_url($SystemPreferences['logo_path']), 'attr') : ''; ?>" alt="Current application logo" class="application-logo application-logo--preview" id="applicationLogoPreviewImg">
+                    </div>
+                    <div class="form-text mt-1">Checkerboard pattern indicates transparent background areas.</div>
+                </div>
             </div>
             <div class="mb-4">
                 <label for="footerText" class="form-label">Footer text</label>
@@ -896,6 +900,18 @@ $(function () {
             $('#smtpPort').val(preset.port);
             $('#smtpEncryption').val(preset.encryption);
         }
+    });
+    $('#applicationLogo').on('change', function () {
+        const file = this.files && this.files[0] ? this.files[0] : null;
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+            if (ev.target && typeof ev.target.result === 'string') {
+                $('#applicationLogoPreviewImg').attr('src', ev.target.result);
+                $('#applicationLogoPreviewWrap').removeClass('d-none');
+            }
+        };
+        reader.readAsDataURL(file);
     });
 });
 </script>

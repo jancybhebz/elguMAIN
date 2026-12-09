@@ -95,9 +95,11 @@ class PortalController extends BaseMisoController
 
         try {
             $user = (new EntraOidcService())->authenticateCallback($code, $verifier, site_url('auth/entra/callback'));
+            $roleIds = $this->ApplicationModel->getUserRoleIds((int) $user['id'], (int) $user['role']);
             $this->session->set([
                 'userID' => (int) $user['id'],
                 'role' => (int) $user['role'],
+                'roles' => $roleIds,
                 'fullname' => $user['fullname'],
                 'username' => $user['username'],
                 'isLoggedIn' => true,
