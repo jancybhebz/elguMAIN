@@ -10,6 +10,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class AipExcelImportService
 {
+    private const MAX_WORKSHEET_ROWS = 5000;
+    private const MAX_WORKSHEETS = 12;
     private const SHEET_SECTOR_MAP = [
         'GENERAL PUBLIC'   => '1000',
         'SOCIAL'           => '3000',
@@ -104,14 +106,34 @@ class AipExcelImportService
                 static fn (string $name): bool => ! in_array(strtoupper(trim($name)), self::IGNORED_SHEETS, true)
             ));
             if ($targetNames !== []) {
+                if (count($targetNames) > self::MAX_WORKSHEETS) {
+                    throw new \InvalidArgumentException('The workbook has too many worksheets. Keep the AIP workbook to 12 sheets or fewer.');
+                }
                 $reader->setLoadSheetsOnly($targetNames);
+            }
+        }
+        $worksheetInfo = method_exists($reader, 'listWorksheetInfo') ? $reader->listWorksheetInfo($filePath) : [];
+        foreach ($worksheetInfo as $info) {
+            $name = strtoupper(trim((string) ($info['worksheetName'] ?? '')));
+            if (in_array($name, self::IGNORED_SHEETS, true)) {
+                continue;
+            }
+            if ((int) ($info['totalRows'] ?? 0) > self::MAX_WORKSHEET_ROWS) {
+                throw new \InvalidArgumentException(sprintf(
+                    'Worksheet "%s" exceeds the %s-row import limit. Remove formatted or unused rows and try again.',
+                    (string) ($info['worksheetName'] ?? 'Unknown'),
+                    number_format(self::MAX_WORKSHEET_ROWS)
+                ));
             }
         }
         if (method_exists($reader, 'setReadFilter')) {
             $reader->setReadFilter(new class implements IReadFilter {
                 public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
                 {
-                    return strlen($columnAddress) === 1 && $columnAddress >= 'B' && $columnAddress <= 'O';
+                    return $row <= 5000
+                        && strlen($columnAddress) === 1
+                        && $columnAddress >= 'B'
+                        && $columnAddress <= 'O';
                 }
             });
         }

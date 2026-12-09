@@ -362,6 +362,7 @@ class Settings extends BaseController
     {
         if (! $this->validate([
             'officeName'               => 'required|max_length[150]|is_unique[offices.office_name]',
+            'officeClassification'     => 'permit_empty|in_list[Executive,Legislative,Administrative,Finance,Technical,Regulatory,Social Services,Economic,Operations,External,National Attached Agencies,Others]',
             'responsibilityCenterCode' => 'permit_empty|max_length[50]',
             'departmentHead'           => 'permit_empty|max_length[50]',
             'officeStatus'             => 'required|in_list[active,inactive]',
@@ -387,6 +388,7 @@ class Settings extends BaseController
         if (! $this->validate([
             'officeID'                 => 'required|is_natural_no_zero|is_not_unique[offices.id]',
             'officeName'               => 'required|max_length[150]|is_unique[offices.office_name,id,' . $officeID . ']',
+            'officeClassification'     => 'permit_empty|in_list[Executive,Legislative,Administrative,Finance,Technical,Regulatory,Social Services,Economic,Operations,External,National Attached Agencies,Others]',
             'responsibilityCenterCode' => 'permit_empty|max_length[50]',
             'departmentHead'           => 'permit_empty|max_length[50]',
             'officeStatus'             => 'required|in_list[active,inactive]',

@@ -3,6 +3,7 @@
 namespace App\Models\Budget;
 
 use CodeIgniter\Model;
+use RuntimeException;
 
 class AipItemModel extends Model
 {
@@ -58,6 +59,23 @@ class AipItemModel extends Model
      */
     public function upsertImportedItems(int $fiscalYearId, array $rows, string $mode = 'upsert'): array
     {
+        $requiredImportColumns = [
+            'expected_output',
+            'start_date',
+            'completion_date',
+            'implementing_office_label',
+            'funding_source_label',
+            'cc_adaptation_amount',
+            'cc_mitigation_amount',
+        ];
+        $availableColumns = array_map('strtolower', $this->db->getFieldNames($this->table));
+        $missingColumns = array_values(array_diff($requiredImportColumns, $availableColumns));
+        if ($missingColumns !== []) {
+            throw new RuntimeException(
+                'The AIP import database migration is missing required columns. Run migration 2026-12-09-000006_AddAipImportFieldsToBudgetAipItems.'
+            );
+        }
+
         $inserted = 0;
         $updated = 0;
         $skipped = 0;
@@ -165,6 +183,14 @@ class AipItemModel extends Model
         }
 
         $db->transComplete();
+
+        if (! $db->transStatus()) {
+            $error = $db->error();
+            log_message('error', 'AIP import batch transaction failed: {message}', [
+                'message' => (string) ($error['message'] ?? 'Database transaction failed.'),
+            ]);
+            throw new RuntimeException('The database did not save this AIP batch. Check the AIP import migration and server logs, then retry.');
+        }
 
         return [
             'inserted' => $inserted,

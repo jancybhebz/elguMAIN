@@ -115,6 +115,14 @@ class BudgetSettingsController extends BaseBudgetController
             ]);
         }
 
+        if ($file->getSize() > 20 * 1024 * 1024) {
+            return $this->response->setStatusCode(413)->setJSON([
+                'ok'         => false,
+                'message'    => 'The workbook exceeds the 20 MB upload limit. Save a smaller Excel file and try again.',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
         $fallbackDeptId = (int) ($this->request->getPost('fallback_department_id') ?? 0);
         if ($fallbackDeptId <= 0) {
             $offices = $this->getOffices();
@@ -129,9 +137,10 @@ class BudgetSettingsController extends BaseBudgetController
                 $this->getOffices()
             );
         } catch (\Throwable $e) {
+            log_message('error', 'AIP workbook preview failed: {message}', ['message' => $e->getMessage()]);
             return $this->response->setStatusCode(422)->setJSON([
                 'ok'         => false,
-                'message'    => 'Unable to parse Excel file: ' . $e->getMessage(),
+                'message'    => 'Unable to parse the Excel workbook: ' . $e->getMessage(),
                 'csrf_token' => csrf_hash(),
             ]);
         }
@@ -167,13 +176,31 @@ class BudgetSettingsController extends BaseBudgetController
                 'csrf_token' => csrf_hash(),
             ]);
         }
+        if (count($rows) > 50) {
+            return $this->response->setStatusCode(413)->setJSON([
+                'ok'         => false,
+                'message'    => 'AIP imports are limited to 50 rows per request. Submit the workbook in 50-row batches.',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
 
         $mode = (string) ($this->request->getPost('duplicate_mode') ?: 'upsert');
         if (! in_array($mode, ['upsert', 'skip', 'insert_all'], true)) {
             $mode = 'upsert';
         }
 
-        $result = (new AipItemModel())->upsertImportedItems((int) $fy['id'], $rows, $mode);
+        try {
+            $result = (new AipItemModel())->upsertImportedItems((int) $fy['id'], $rows, $mode);
+        } catch (\Throwable $e) {
+            log_message('error', 'AIP import batch failed: {message}', ['message' => $e->getMessage()]);
+            return $this->response->setStatusCode(500)->setJSON([
+                'ok'         => false,
+                'message'    => $e instanceof \RuntimeException
+                    ? $e->getMessage()
+                    : 'The AIP batch could not be saved. Check the server logs and database schema, then retry.',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
 
         (new BudgetAuditService())->log(
             (int) $fy['id'],
@@ -193,6 +220,7 @@ class BudgetSettingsController extends BaseBudgetController
         return $this->response->setJSON([
             'ok'         => true,
             'result'     => $result,
+            'processed'  => count($rows),
             'message'    => sprintf(
                 'AIP import complete: %d inserted, %d updated, %d skipped.',
                 $result['inserted'],

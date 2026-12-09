@@ -294,6 +294,15 @@
                     <span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
                     Import All AIP Items
                 </button>
+                <div id="aipImportProgress" class="flex-grow-1 ms-2 d-none" aria-live="polite">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span id="aipImportProgressLabel">Importing</span>
+                        <span id="aipImportProgressPercent">0%</span>
+                    </div>
+                    <div class="progress" role="progressbar" aria-label="AIP import progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height: 8px;">
+                        <div id="aipImportProgressBar" class="progress-bar" style="width: 0%"></div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -348,6 +357,10 @@
     const sectorFilter = document.getElementById('aipPreviewSectorFilter');
     const warningsOnlyChk = document.getElementById('aipPreviewWarningsOnly');
     const visibleCountEl = document.getElementById('aipPreviewVisibleCount');
+    const importProgress = document.getElementById('aipImportProgress');
+    const importProgressLabel = document.getElementById('aipImportProgressLabel');
+    const importProgressPercent = document.getElementById('aipImportProgressPercent');
+    const importProgressBar = document.getElementById('aipImportProgressBar');
 
     function setLoading(btn, loading) {
         if (!btn) return;
@@ -371,6 +384,17 @@
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
         });
+    }
+
+    async function readJsonResponse(response) {
+        const body = await response.text();
+        try {
+            return JSON.parse(body);
+        } catch (error) {
+            throw new Error(response.status
+                ? 'The server returned an unexpected response (HTTP ' + response.status + '). Please try again or contact support.'
+                : 'The server returned an unexpected response. Please try again.');
+        }
     }
 
     if (tabSingle && tabImport) {
@@ -530,6 +554,7 @@
     }
 
     async function runPreviewParse() {
+        if (btnParse.disabled) return;
         errorBox.classList.add('d-none');
         errorBox.textContent = '';
 
@@ -547,12 +572,20 @@
         statusText.textContent = 'Parsing workbook...';
 
         try {
-            const res = await fetch(previewUrl, {
+            const controller = new AbortController();
+            const timeoutId = window.setTimeout(function () { controller.abort(); }, 120000);
+            let res;
+            try {
+                res = await fetch(previewUrl, {
                 method: 'POST',
                 body: fd,
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                signal: controller.signal,
             });
-            const data = await res.json();
+            } finally {
+                window.clearTimeout(timeoutId);
+            }
+            const data = await readJsonResponse(res);
             if (data.csrf_token) {
                 csrfToken = data.csrf_token;
             }
@@ -568,9 +601,12 @@
             statusText.textContent = 'Parsed ' + parsedRows.length + ' AIP items for FY ' + (data.fiscalYear || '') + '.';
         } catch (err) {
             previewContainer.classList.add('d-none');
+            parsedRows = [];
             btnCommitImport.disabled = true;
             statusText.textContent = '';
-            errorBox.textContent = err.message || 'An error occurred while parsing the workbook.';
+            errorBox.textContent = err.name === 'AbortError'
+                ? 'Workbook parsing timed out. Try saving a smaller or simpler Excel workbook and upload it again.'
+                : (err.message || 'An error occurred while parsing the workbook.');
             errorBox.classList.remove('d-none');
         } finally {
             setLoading(btnParse, false);
@@ -579,6 +615,24 @@
 
     if (btnParse) {
         btnParse.addEventListener('click', runPreviewParse);
+    }
+
+    const aipFileInput = document.getElementById('aipExcelFile');
+    if (aipFileInput) {
+        aipFileInput.addEventListener('change', function () {
+            parsedRows = [];
+            previewContainer.classList.add('d-none');
+            btnCommitImport.disabled = true;
+            errorBox.classList.add('d-none');
+            statusText.textContent = '';
+            importProgress.classList.add('d-none');
+            importProgressBar.classList.remove('bg-success');
+            importProgressBar.classList.remove('bg-warning');
+            importProgressBar.style.width = '0%';
+            importProgressPercent.textContent = '0%';
+            importProgressLabel.textContent = 'Importing';
+            importProgressBar.parentElement.setAttribute('aria-valuenow', '0');
+        });
     }
 
     if (formPreview) {
@@ -590,33 +644,70 @@
 
     if (btnCommitImport) {
         btnCommitImport.addEventListener('click', async function () {
-            if (!parsedRows.length) return;
+            if (!parsedRows.length || btnCommitImport.disabled) return;
             errorBox.classList.add('d-none');
             setLoading(btnCommitImport, true);
-            statusText.textContent = 'Importing ' + parsedRows.length + ' AIP items...';
+            importProgressBar.classList.remove('bg-success', 'bg-warning');
+            importProgress.classList.remove('d-none');
+            const rowsPerRequest = 50;
+            const totalRows = parsedRows.length;
+            const totals = { inserted: 0, updated: 0, skipped: 0 };
+            let processedRows = 0;
+            const updateProgress = function () {
+                const percent = Math.floor((processedRows / totalRows) * 100);
+                importProgressLabel.textContent = 'Processed ' + processedRows + ' of ' + totalRows + ' rows';
+                importProgressPercent.textContent = percent + '%';
+                importProgressBar.style.width = percent + '%';
+                importProgressBar.parentElement.setAttribute('aria-valuenow', String(percent));
+                statusText.textContent = 'Importing ' + processedRows + ' / ' + totalRows + ' AIP items (' + percent + '%)...';
+            };
+            updateProgress();
 
             try {
-                const fd = new FormData();
-                fd.append(csrfName, csrfToken);
-                fd.append('duplicate_mode', document.getElementById('aipDuplicateMode')?.value || 'upsert');
-                fd.append('rows_json', JSON.stringify(parsedRows));
+                const duplicateMode = document.getElementById('aipDuplicateMode')?.value || 'upsert';
+                for (let offset = 0; offset < totalRows; offset += rowsPerRequest) {
+                    const rowsChunk = parsedRows.slice(offset, offset + rowsPerRequest);
+                    const fd = new FormData();
+                    fd.append(csrfName, csrfToken);
+                    fd.append('duplicate_mode', duplicateMode);
+                    fd.append('rows_json', JSON.stringify(rowsChunk));
 
-                const res = await fetch(commitUrl, {
-                    method: 'POST',
-                    body: fd,
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                });
-                const data = await res.json();
-                if (data.csrf_token) {
-                    csrfToken = data.csrf_token;
-                }
-                if (!res.ok || !data.ok) {
-                    throw new Error(data.message || 'Import failed.');
+                    const res = await fetch(commitUrl, {
+                        method: 'POST',
+                        body: fd,
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    });
+                    const data = await readJsonResponse(res);
+                    if (data.csrf_token) {
+                        csrfToken = data.csrf_token;
+                    }
+                    if (!res.ok || !data.ok) {
+                        throw new Error(data.message || 'Import failed.');
+                    }
+
+                    totals.inserted += Number(data.result?.inserted || 0);
+                    totals.updated += Number(data.result?.updated || 0);
+                    totals.skipped += Number(data.result?.skipped || 0);
+                    processedRows += rowsChunk.length;
+                    updateProgress();
                 }
 
-                window.location.href = data.redirect || '<?= base_url('budget/settings#aip'); ?>';
+                setLoading(btnCommitImport, false);
+                if (totals.inserted + totals.updated === 0) {
+                    importProgressBar.classList.add('bg-warning');
+                    importProgressLabel.textContent = 'No rows saved';
+                    statusText.textContent = 'No changes saved: ' + totals.skipped + ' rows skipped. Check the duplicate action or row details.';
+                } else {
+                    importProgressBar.classList.add('bg-success');
+                    importProgressLabel.textContent = 'Import complete';
+                    statusText.textContent = 'Import complete: ' + totals.inserted + ' inserted, ' + totals.updated + ' updated, ' + totals.skipped + ' skipped.';
+                    window.setTimeout(function () {
+                        window.location.href = '<?= base_url('budget/settings#aip'); ?>';
+                    }, 700);
+                }
             } catch (err) {
-                errorBox.textContent = err.message || 'Failed to commit AIP import.';
+                errorBox.textContent = (err.message || 'Failed to commit AIP import.')
+                    + (processedRows > 0 ? ' ' + processedRows + ' of ' + totalRows + ' rows were committed; you can retry with Update existing (Upsert) or Skip existing.' : '');
                 errorBox.classList.remove('d-none');
                 statusText.textContent = '';
                 setLoading(btnCommitImport, false);

@@ -176,4 +176,18 @@ final class AipExcelImportServiceTest extends CIUnitTestCase
         $this->assertSame('TF', $rows[5]['funding_source']);
         $this->assertSame(8000000.0, $rows[5]['aip_total_amount']);
     }
+
+    public function testRejectsWorksheetsWithExcessiveFormattedRows(): void
+    {
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getActiveSheet()->setTitle('GENERAL PUBLIC');
+        $spreadsheet->getActiveSheet()->setCellValue('B5001', 'unused formatting boundary');
+
+        $this->tempFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'aip_import_oversize_' . uniqid('', true) . '.xlsx';
+        (new Xlsx($spreadsheet))->save($this->tempFile);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('exceeds the 5,000-row import limit');
+        (new AipExcelImportService())->parseWorkbook($this->tempFile, 10, 1, []);
+    }
 }
