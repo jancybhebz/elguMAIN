@@ -52,6 +52,22 @@ class DashboardController extends BaseLegisController
             'upcomingHearings' => $actionModel->getUpcomingPublicHearings(),
             'mayorWatchlist'   => $transmittalModel->getPendingByTarget('Mayor'),
             'spWatchlist'      => $transmittalModel->getPendingByTarget('Sangguniang_Panlalawigan'),
+            'canViewLibrary'   => $this->canViewLibrary(),
         ]);
+    }
+
+    private function canViewLibrary(): bool
+    {
+        $roleIds = \App\Models\ApplicationModel::resolveSessionRoleIds();
+        if ($roleIds === []) return false;
+        try {
+            return db_connect()->table('legis_role_permissions rp')
+                ->join('legis_permissions p', 'p.id = rp.permission_id')
+                ->whereIn('rp.role_id', $roleIds)
+                ->where('p.permission_code', 'legis.library.view')
+                ->countAllResults() > 0;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }

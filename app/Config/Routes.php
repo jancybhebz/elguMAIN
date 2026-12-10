@@ -780,6 +780,8 @@ $routes->group('budget', ['filter' => 'budgetAuth:dashboard,R'], static function
     // Phase 1: Preparation
     $routes->get('preparation', 'Budget\BudgetPreparationController::index', ['filter' => 'budgetAuth:lbp2,R']);
     $routes->post('preparation/proposals/store', 'Budget\BudgetPreparationController::storeProposal', ['filter' => 'budgetAuth:lbp2,C']);
+    $routes->post('preparation/proposals/import-preview', 'Budget\BudgetPreparationController::previewProposalImport', ['filter' => 'budgetAuth:lbp2,C']);
+    $routes->post('preparation/proposals/import-commit', 'Budget\BudgetPreparationController::commitProposalImport', ['filter' => 'budgetAuth:lbp2,C']);
     $routes->post('preparation/mfo/store', 'Budget\BudgetPreparationController::storeMfo', ['filter' => 'budgetAuth:lbp4,C']);
     $routes->post('preparation/mfo/(:num)/verify', 'Budget\BudgetPreparationController::verifyMfo/$1', ['filter' => 'budgetAuth:lbp4,A']);
     $routes->post('preparation/line-items/store', 'Budget\BudgetPreparationController::storeLineItem', ['filter' => 'budgetAuth:lbp2,C']);

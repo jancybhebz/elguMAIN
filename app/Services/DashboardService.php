@@ -137,11 +137,105 @@ class DashboardService
             return [];
         }
 
-        if ($menuFetcher === null || $submenuFetcher === null) {
-            helper('menu');
+        if ($menuFetcher === null && $submenuFetcher === null) {
+            $categoryIds = array_values(array_unique(array_filter(array_map(
+                static fn (array $category): int => (int) ($category['menuCategoryID'] ?? $category['id'] ?? 0),
+                $menuCategories
+            ), static fn (int $id): bool => $id > 0)));
+
+            $menusByCategory = [];
+            $submenusByMenu = [];
+            $parentMenuIds = [];
+            if ($categoryIds !== []) {
+                $menuRows = Database::connect()->table('user_menu')
+                    ->select('user_menu.id, user_menu.menu_category, user_menu.title, user_menu.url, user_menu.icon, user_menu.parent, user_menu.id AS menu_id')
+                    ->join('user_access', 'user_menu.id = user_access.menu_id')
+                    ->whereIn('user_menu.menu_category', $categoryIds)
+                    ->whereIn('user_access.role_id', $roleIds)
+                    ->orderBy('user_menu.id', 'ASC')
+                    ->get()
+                    ->getResultArray();
+
+                $seenMenus = [];
+                foreach ($menuRows as $menu) {
+                    $categoryId = (int) ($menu['menu_category'] ?? 0);
+                    $menuId = (int) ($menu['menu_id'] ?? $menu['id'] ?? 0);
+                    if ($categoryId <= 0 || $menuId <= 0 || isset($seenMenus[$categoryId][$menuId])) {
+                        continue;
+                    }
+
+                    $seenMenus[$categoryId][$menuId] = true;
+                    $menusByCategory[$categoryId][] = $menu;
+                    if ((int) ($menu['parent'] ?? 0) === 1) {
+                        $parentMenuIds[] = $menuId;
+                    }
+                }
+
+                $parentMenuIds = array_values(array_unique($parentMenuIds));
+                if ($parentMenuIds !== []) {
+                    $submenuRows = Database::connect()->table('user_submenu')
+                        ->select('user_submenu.id, user_submenu.menu, user_submenu.title, user_submenu.url, user_submenu.id AS submenu_id')
+                        ->join('user_access', 'user_submenu.id = user_access.submenu_id')
+                        ->whereIn('user_submenu.menu', $parentMenuIds)
+                        ->whereIn('user_access.role_id', $roleIds)
+                        ->orderBy('user_submenu.id', 'ASC')
+                        ->get()
+                        ->getResultArray();
+
+                    $seenSubmenus = [];
+                    foreach ($submenuRows as $submenu) {
+                        $menuId = (int) ($submenu['menu'] ?? 0);
+                        $submenuId = (int) ($submenu['submenu_id'] ?? $submenu['id'] ?? 0);
+                        if ($menuId <= 0 || $submenuId <= 0 || isset($seenSubmenus[$menuId][$submenuId])) {
+                            continue;
+                        }
+
+                        $seenSubmenus[$menuId][$submenuId] = true;
+                        $submenusByMenu[$menuId][] = $submenu;
+                    }
+                }
+            }
+
+            $menuFetcher = static fn (int $categoryId, array $roles): array => $menusByCategory[$categoryId] ?? [];
+            $submenuFetcher = static fn (int $menuId, array $roles): array => $submenusByMenu[$menuId] ?? [];
+        } else {
+            if ($menuFetcher === null || $submenuFetcher === null) {
+                helper('menu');
+            }
+            $menuFetcher ??= static fn (int $categoryId, array $roles): array => function_exists('getMenu') ? getMenu($categoryId, $roles) : [];
+            $submenuFetcher ??= static fn (int $menuId, array $roles): array => function_exists('getSubMenu') ? getSubMenu($menuId, $roles) : [];
         }
-        $menuFetcher ??= static fn (int $categoryId, array $roles): array => function_exists('getMenu') ? getMenu($categoryId, $roles) : [];
-        $submenuFetcher ??= static fn (int $menuId, array $roles): array => function_exists('getSubMenu') ? getSubMenu($menuId, $roles) : [];
+
+        if ($tableExists === null) {
+            try {
+                $db = Database::connect();
+                $tables = array_fill_keys(array_map('strtolower', $db->listTables()), true);
+                $prefix = strtolower($db->getPrefix());
+                $tableExists = static fn (string $table): bool => isset($tables[$prefix . strtolower($table)]);
+            } catch (Throwable) {
+                // Keep the per-table fallback in resolveModuleDeploymentStatus().
+            }
+        }
+
+        if ($routeChecker === null) {
+            $routePatterns = null;
+            $routeResults = [];
+            $routeChecker = function (string $slug, string $url) use (&$routePatterns, &$routeResults): bool {
+                $key = strtolower(trim($slug)) . '|' . strtolower(trim($url, '/'));
+                if (array_key_exists($key, $routeResults)) {
+                    return $routeResults[$key];
+                }
+
+                try {
+                    $routePatterns ??= Services::routes(true)->getRoutes('get');
+                    $routeResults[$key] = $this->routePatternsContain($routePatterns, strtolower(trim($url, '/')), strtolower(trim($slug)));
+                } catch (Throwable) {
+                    $routeResults[$key] = false;
+                }
+
+                return $routeResults[$key];
+            };
+        }
 
         $groups = [];
         foreach ($menuCategories as $category) {
@@ -351,22 +445,28 @@ class DashboardService
         try {
             $routes = Services::routes(true);
             $defined = $routes->getRoutes('get');
-            $candidates = array_filter(array_unique([$targetUrl, $slug]));
-
-            foreach ($defined as $pattern => $handler) {
-                $cleanPattern = strtolower(trim((string) $pattern, '/'));
-                foreach ($candidates as $candidate) {
-                    if (
-                        $cleanPattern === $candidate
-                        || str_starts_with($cleanPattern, $candidate . '/')
-                        || str_starts_with($candidate, rtrim(preg_replace('/\([^)]*\)/', '', $cleanPattern) ?? '', '/'))
-                    ) {
-                        return true;
-                    }
-                }
-            }
+            return $this->routePatternsContain($defined, strtolower(trim($targetUrl, '/')), strtolower(trim($slug)));
         } catch (Throwable) {
             return false;
+        }
+
+    }
+
+    private function routePatternsContain(array $defined, string $targetUrl, string $slug): bool
+    {
+        $candidates = array_filter(array_unique([$targetUrl, $slug]));
+
+        foreach ($defined as $pattern => $handler) {
+            $cleanPattern = strtolower(trim((string) $pattern, '/'));
+            foreach ($candidates as $candidate) {
+                if (
+                    $cleanPattern === $candidate
+                    || str_starts_with($cleanPattern, $candidate . '/')
+                    || str_starts_with($candidate, rtrim(preg_replace('/\([^)]*\)/', '', $cleanPattern) ?? '', '/'))
+                ) {
+                    return true;
+                }
+            }
         }
 
         return false;

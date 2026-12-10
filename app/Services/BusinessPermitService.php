@@ -161,7 +161,13 @@ class BusinessPermitService
         try {
             $this->db->table('business_import_batches')->insert(['original_name' => basename($name), 'sha256' => hash_file('sha256', $path), 'status' => 'staged', 'row_count' => count($staged), 'valid_count' => $valid, 'invalid_count' => count($staged) - $valid, 'created_by' => $actor, 'created_at' => $now]);
             $id = (int) $this->db->insertID();
-            foreach ($staged as $item) $this->db->table('business_import_rows')->insert(['batch_id' => $id] + $item + ['created_at' => $now]);
+            $stagedRows = array_map(
+                static fn (array $item): array => ['batch_id' => $id] + $item + ['created_at' => $now],
+                $staged
+            );
+            if ($this->db->table('business_import_rows')->insertBatch($stagedRows, null, 500) === false) {
+                throw new RuntimeException('The import preview rows could not be saved.');
+            }
             if (! $this->db->transStatus()) throw new RuntimeException('The import preview could not be saved.');
             $this->db->transCommit(); return $id;
         } catch (\Throwable $e) { $this->db->transRollback(); throw $e; }
@@ -195,11 +201,63 @@ class BusinessPermitService
         $rows = $this->db->table('business_import_rows')->where(['batch_id' => $id, 'status' => 'valid'])->orderBy('row_number')->get()->getResultArray();
         $this->db->transBegin();
         try {
-            foreach ($rows as $row) {
-                $data = json_decode($row['row_json'], true) ?: []; $columns = $this->establishmentColumns($data);
-                $columns += ['raw_data_json' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'source_batch_id' => $id, 'created_by' => $batch['created_by'], 'created_at' => gmdate('Y-m-d H:i:s')];
-                $this->db->table('business_establishments')->insert($columns); $establishmentId = (int) $this->db->insertID();
-                $this->db->table('business_import_rows')->where('id', $row['id'])->update(['status' => 'posted', 'establishment_id' => $establishmentId]);
+            foreach (array_chunk($rows, 250) as $rowChunk) {
+                $establishments = [];
+                $importRowIdsByBin = [];
+                foreach ($rowChunk as $row) {
+                    $data = json_decode($row['row_json'], true) ?: [];
+                    $bin = mb_strtolower(trim((string) ($data['business_identification_number'] ?? '')));
+                    if ($bin === '' || isset($importRowIdsByBin[$bin])) {
+                        throw new DomainException('The staged batch contains a missing or duplicate Business Identification Number.');
+                    }
+
+                    $columns = $this->establishmentColumns($data);
+                    $columns += [
+                        'raw_data_json' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                        'source_batch_id' => $id,
+                        'created_by' => $batch['created_by'],
+                        'created_at' => gmdate('Y-m-d H:i:s'),
+                    ];
+                    $establishments[] = $columns;
+                    $importRowIdsByBin[$bin] = (int) $row['id'];
+                }
+
+                if ($establishments === []) {
+                    continue;
+                }
+
+                if ($this->db->table('business_establishments')->insertBatch($establishments, null, 250) === false) {
+                    throw new RuntimeException('The establishment records could not be posted.');
+                }
+
+                // Resolve generated IDs through the unique BIN key; do not assume auto-increment IDs are contiguous.
+                $establishmentIdsByBin = [];
+                foreach (array_chunk(array_keys($importRowIdsByBin), 250) as $binChunk) {
+                    $insertedRows = $this->db->table('business_establishments')
+                        ->select('id, business_identification_number')
+                        ->whereIn('business_identification_number', $binChunk)
+                        ->get()
+                        ->getResultArray();
+                    foreach ($insertedRows as $insertedRow) {
+                        $establishmentIdsByBin[mb_strtolower(trim((string) $insertedRow['business_identification_number']))] = (int) $insertedRow['id'];
+                    }
+                }
+
+                $rowUpdates = [];
+                foreach ($importRowIdsByBin as $bin => $importRowId) {
+                    if (! isset($establishmentIdsByBin[$bin])) {
+                        throw new RuntimeException('A posted establishment could not be linked to its import row.');
+                    }
+                    $rowUpdates[] = [
+                        'id' => $importRowId,
+                        'status' => 'posted',
+                        'establishment_id' => $establishmentIdsByBin[$bin],
+                    ];
+                }
+
+                if ($this->db->table('business_import_rows')->updateBatch($rowUpdates, 'id', 250) === false) {
+                    throw new RuntimeException('The import rows could not be linked to their posted establishments.');
+                }
             }
             $this->db->table('business_import_batches')->where('id', $id)->update(['status' => 'posted', 'posted_at' => gmdate('Y-m-d H:i:s')]);
             if (! $this->db->transStatus()) throw new RuntimeException('The import could not be posted.');

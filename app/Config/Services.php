@@ -2,7 +2,11 @@
 
 namespace Config;
 
+use CodeIgniter\Autoloader\FileLocator;
+use CodeIgniter\Autoloader\FileLocatorCached;
+use CodeIgniter\Cache\FactoriesCache\FileVarExportHandler;
 use CodeIgniter\Config\BaseService;
+use Config\Optimize;
 
 /**
  * Services Configuration file.
@@ -19,6 +23,39 @@ use CodeIgniter\Config\BaseService;
  */
 class Services extends BaseService
 {
+    /**
+     * Use a separate locator cache for each resolved project root and OS.
+     * FileLocatorCache stores absolute paths, which cannot safely be shared
+     * when writable/cache is copied between Windows and Linux deployments.
+     */
+    public static function locator(bool $getShared = true)
+    {
+        if ($getShared) {
+            if (! isset(static::$instances['locator'])) {
+                $cacheEnabled = class_exists(Optimize::class)
+                    && (new Optimize())->locatorCacheEnabled;
+
+                if ($cacheEnabled) {
+                    $rootPath = realpath(ROOTPATH) ?: ROOTPATH;
+                    $cachePath = WRITEPATH . 'cache' . DIRECTORY_SEPARATOR
+                        . 'locator-' . strtolower(PHP_OS_FAMILY) . '-'
+                        . substr(hash('sha256', $rootPath), 0, 20);
+
+                    static::$instances['locator'] = new FileLocatorCached(
+                        new FileLocator(static::autoloader()),
+                        new FileVarExportHandler($cachePath)
+                    );
+                } else {
+                    static::$instances['locator'] = new FileLocator(static::autoloader());
+                }
+            }
+
+            return static::$mocks['locator'] ?? static::$instances['locator'];
+        }
+
+        return new FileLocator(static::autoloader());
+    }
+
     /*
      * public static function example($getShared = true)
      * {

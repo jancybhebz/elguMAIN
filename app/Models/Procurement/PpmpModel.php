@@ -134,16 +134,24 @@ class PpmpModel extends Model
         }
 
         $order = 1;
+        $preparedItems = [];
         foreach ($itemsData as $row) {
             $row['ppmp_id']             = $ppmpId;
             $row['item_order']          = $order++;
             $row['pre_proc_conference'] = ! empty($row['pre_proc_conference']) ? 1 : 0;
             $row['estimated_budget']    = number_format((float) ($row['estimated_budget'] ?? 0), 2, '.', '');
 
-            if (! $itemModel->insert($row)) {
+            if (! $itemModel->validate($row)) {
                 $this->db->transRollback();
                 throw new RuntimeException('Line item #' . ($order - 1) . ': ' . implode(' ', $itemModel->errors()));
             }
+
+            $preparedItems[] = $row;
+        }
+
+        if ($itemModel->insertBatch($preparedItems, null, 100) === false) {
+            $this->db->transRollback();
+            throw new RuntimeException('Failed to save PPMP line items. Please review the submitted rows and try again.');
         }
 
         $this->db->transComplete();

@@ -9,6 +9,7 @@
         <h4 class="mb-0 fw-bold">Budget Preparation (LBP Forms 2, 2-A, 3, 4 & 5)</h4>
         <div class="d-flex flex-wrap gap-2">
             <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#modalNewProposal">New Proposal</button>
+            <button class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#modalImportBatchProposal">Import Batch Proposal</button>
             <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalAddPlantilla">Add Plantilla (LBP 3)</button>
             <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalAddDebt">Add Debt (LBP 5)</button>
         </div>
@@ -319,4 +320,187 @@
         </form>
     </div>
 </div>
+
+<!-- Modal: Import Batch Proposal -->
+<div class="modal fade app-form-modal" id="modalImportBatchProposal" tabindex="-1" aria-labelledby="modalImportBatchProposalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalImportBatchProposalLabel">Import Batch Proposal</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="formBatchProposalImport" enctype="multipart/form-data">
+                    <?= csrf_field(); ?>
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold" for="proposalExcelFile">Excel workbook (.xlsx / .xls)</label>
+                            <input type="file" id="proposalExcelFile" name="proposal_excel" class="form-control" accept=".xlsx,.xls" required>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" id="btnPreviewBatchProposal" class="btn btn-outline-primary w-100">
+                                <span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
+                                Parse &amp; Preview
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-text mt-2">Required columns: Office Code, UACS Account Code, Proposed Amount, AIP Reference Code, MFO Code, MFO Description, Performance Indicator, Budget Year Target.</div>
+                </form>
+
+                <div id="batchProposalError" class="alert alert-danger py-2 small mt-3 d-none" role="alert"></div>
+                <div id="batchProposalWarnings" class="alert alert-warning py-2 small mt-3 d-none"></div>
+                <div id="batchProposalPreview" class="d-none mt-3">
+                    <div id="batchProposalSummary" class="d-flex flex-wrap gap-2 mb-2"></div>
+                    <div class="table-responsive border rounded" style="max-height: 390px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0 small">
+                            <thead class="table-light sticky-top">
+                                <tr><th>Department</th><th>UACS Account</th><th class="text-end">Proposed</th><th>AIP Reference</th><th>MFO</th><th>Budget Year Target</th></tr>
+                            </thead>
+                            <tbody id="batchProposalPreviewRows"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="batchProposalStatus" class="small text-muted mt-2" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button type="button" id="btnCommitBatchProposal" class="btn btn-success" disabled>
+                    <span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
+                    Import Proposals
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const form = document.getElementById('formBatchProposalImport');
+    if (!form) return;
+    const fileInput = document.getElementById('proposalExcelFile');
+    const previewButton = document.getElementById('btnPreviewBatchProposal');
+    const commitButton = document.getElementById('btnCommitBatchProposal');
+    const errorBox = document.getElementById('batchProposalError');
+    const warningBox = document.getElementById('batchProposalWarnings');
+    const preview = document.getElementById('batchProposalPreview');
+    const summary = document.getElementById('batchProposalSummary');
+    const rowsBody = document.getElementById('batchProposalPreviewRows');
+    const status = document.getElementById('batchProposalStatus');
+    const csrfInput = form.querySelector('input[name="<?= csrf_token(); ?>"]');
+    const previewUrl = '<?= base_url('budget/preparation/proposals/import-preview'); ?>';
+    const commitUrl = '<?= base_url('budget/preparation/proposals/import-commit'); ?>';
+    let csrfToken = csrfInput ? csrfInput.value : '';
+    let parsed = false;
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+    function setBusy(button, busy) {
+        button.disabled = busy;
+        const spinner = button.querySelector('.spinner-border');
+        if (spinner) spinner.classList.toggle('d-none', !busy);
+    }
+    async function readResponse(response) {
+        const body = await response.text();
+        try { return JSON.parse(body); }
+        catch (_) { throw new Error('The server returned an unexpected response (HTTP ' + response.status + ').'); }
+    }
+    function updateCsrf(data) {
+        if (data.csrf_token) csrfToken = data.csrf_token;
+        if (csrfInput && csrfToken) csrfInput.value = csrfToken;
+    }
+    function resetPreview() {
+        parsed = false;
+        commitButton.disabled = true;
+        preview.classList.add('d-none');
+        warningBox.classList.add('d-none');
+        errorBox.classList.add('d-none');
+        errorBox.textContent = '';
+        status.textContent = '';
+    }
+    function showErrors(errors) {
+        errorBox.innerHTML = (errors || []).map(function (item) { return '<div>' + escapeHtml(item) + '</div>'; }).join('');
+        errorBox.classList.toggle('d-none', !errors || errors.length === 0);
+    }
+    fileInput.addEventListener('change', resetPreview);
+
+    previewButton.addEventListener('click', async function () {
+        resetPreview();
+        if (!fileInput.files || !fileInput.files.length) {
+            showErrors(['Select an Excel workbook first.']);
+            return;
+        }
+        setBusy(previewButton, true);
+        status.textContent = 'Parsing workbook…';
+        const dataToSend = new FormData(form);
+        dataToSend.set('<?= csrf_token(); ?>', csrfToken);
+        try {
+            const response = await fetch(previewUrl, { method: 'POST', body: dataToSend, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const data = await readResponse(response);
+            updateCsrf(data);
+            if (!response.ok && !data.errors) throw new Error(data.message || 'Could not parse the workbook.');
+            showErrors(data.errors || []);
+            if (data.warnings && data.warnings.length) {
+                warningBox.innerHTML = data.warnings.map(function (item) { return '<div>' + escapeHtml(item) + '</div>'; }).join('');
+                warningBox.classList.remove('d-none');
+            }
+            if (data.summary) {
+                summary.innerHTML = [
+                    '<span class="badge bg-primary-subtle text-primary border">Rows: ' + Number(data.summary.total_rows || 0) + '</span>',
+                    '<span class="badge bg-info-subtle text-dark border">Departments: ' + Number(data.summary.department_count || 0) + '</span>',
+                    '<span class="badge bg-success-subtle text-dark border">Total: ₱' + Number(data.summary.total_amount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>',
+                    '<span class="badge bg-light text-dark border">FY ' + escapeHtml(data.fiscal_year || '') + '</span>'
+                ].join(' ');
+            }
+            rowsBody.innerHTML = (data.rows || []).map(function (row) {
+                return '<tr><td>' + escapeHtml(row.office_code) + ' · ' + escapeHtml(row.office_name) + '</td>'
+                    + '<td><strong>' + escapeHtml(row.uacs_account_code) + '</strong><br><span class="text-muted">' + escapeHtml(row.account_title) + '</span></td>'
+                    + '<td class="text-end">₱' + Number(row.proposed_amount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</td>'
+                    + '<td>' + escapeHtml(row.aip_reference_code) + '</td>'
+                    + '<td><strong>' + escapeHtml(row.mfo_code) + '</strong><br><span class="text-muted">' + escapeHtml(row.mfo_description) + '</span></td>'
+                    + '<td>' + escapeHtml(row.budget_year_target) + '</td></tr>';
+            }).join('');
+            preview.classList.remove('d-none');
+            parsed = data.ok === true;
+            commitButton.disabled = !parsed;
+            status.textContent = parsed ? 'Preview ready. Matching UACS lines will be updated; missing department proposals and MFO targets will be created.' : 'Import is unavailable while workbook errors remain.';
+            if (data.message && (!data.errors || data.errors.length === 0) && !data.ok) showErrors([data.message]);
+        } catch (error) {
+            showErrors([error.message || 'Workbook preview failed.']);
+            status.textContent = '';
+        } finally {
+            setBusy(previewButton, false);
+        }
+    });
+
+    commitButton.addEventListener('click', async function () {
+        if (!parsed || !fileInput.files || !fileInput.files.length) return;
+        if (!window.confirm('Import this workbook for fiscal year <?= esc((string) ($activeFy['fiscal_year'] ?? '')); ?>? Matching UACS amounts in draft proposals will be updated.')) return;
+        errorBox.classList.add('d-none');
+        setBusy(commitButton, true);
+        setBusy(previewButton, true);
+        status.textContent = 'Importing proposals…';
+        const dataToSend = new FormData(form);
+        dataToSend.set('<?= csrf_token(); ?>', csrfToken);
+        try {
+            const response = await fetch(commitUrl, { method: 'POST', body: dataToSend, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const data = await readResponse(response);
+            updateCsrf(data);
+            if (!response.ok || !data.ok) {
+                showErrors(data.errors || [data.message || 'Import failed.']);
+                status.textContent = '';
+                return;
+            }
+            status.textContent = data.message || 'Import complete.';
+            window.location.href = data.redirect || '<?= base_url('budget/preparation'); ?>';
+        } catch (error) {
+            showErrors([error.message || 'Import failed.']);
+            status.textContent = '';
+        } finally {
+            setBusy(commitButton, false);
+            setBusy(previewButton, false);
+        }
+    });
+})();
+</script>
 <?= $this->endSection(); ?>
