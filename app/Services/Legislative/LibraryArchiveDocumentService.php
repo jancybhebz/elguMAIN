@@ -125,7 +125,7 @@ class LibraryArchiveDocumentService
     {
         $input = $directory . DIRECTORY_SEPARATOR . 'source.' . $extension;
         if (! copy($upload->getTempName(), $input)) throw new RuntimeException('The uploaded file could not be staged for conversion.');
-        $binary = trim((string) (getenv('TDMS_LIBREOFFICE_BIN') ?: 'libreoffice'));
+        $binary = $this->libreOfficeBinary();
         $profilePath = str_replace('\\', '/', $directory . DIRECTORY_SEPARATOR . 'lo-profile');
         $profile = 'file://' . (preg_match('/\A[A-Za-z]:\//', $profilePath) === 1 ? '/' : '') . $profilePath;
         $this->run([$binary, '-env:UserInstallation=' . $profile, '--headless', '--convert-to', 'pdf', '--outdir', $directory, $input], 'PDF conversion is unavailable. Install LibreOffice and configure TDMS_LIBREOFFICE_BIN.');
@@ -145,6 +145,54 @@ class LibraryArchiveDocumentService
         $stderr = (string) stream_get_contents($pipes[2]); fclose($pipes[2]);
         $status = proc_close($process);
         if ($status !== 0) throw new RuntimeException($unavailable . ($stderr !== '' ? ' ' . mb_substr(trim($stderr), 0, 250) : ''));
+    }
+
+    private function libreOfficeBinary(): string
+    {
+        $configured = trim((string) (getenv('TDMS_LIBREOFFICE_BIN') ?: ''));
+        $windows = PHP_OS_FAMILY === 'Windows';
+        $candidates = [];
+
+        if ($windows) {
+            if ($configured !== '' && (str_contains($configured, '/') || str_contains($configured, '\\'))) {
+                if (! is_file($configured)) throw new RuntimeException('TDMS_LIBREOFFICE_BIN does not point to an existing LibreOffice executable.');
+                return $configured;
+            }
+            foreach (['ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432'] as $variable) {
+                $root = getenv($variable);
+                if (is_string($root) && $root !== '') $candidates[] = rtrim($root, '\\/') . DIRECTORY_SEPARATOR . 'LibreOffice' . DIRECTORY_SEPARATOR . 'program' . DIRECTORY_SEPARATOR . 'soffice.exe';
+            }
+            $candidates[] = 'soffice.exe';
+            $candidates[] = 'libreoffice.exe';
+            if ($configured !== '') $candidates[] = $configured;
+        } else {
+            if ($configured !== '') $candidates[] = $configured;
+            $candidates[] = 'libreoffice';
+        }
+
+        foreach ($candidates as $candidate) {
+            if (str_contains($candidate, DIRECTORY_SEPARATOR) || str_contains($candidate, '/') || str_contains($candidate, '\\')) {
+                if (is_file($candidate)) return $candidate;
+                continue;
+            }
+            $resolved = $this->findExecutableOnPath($candidate);
+            if ($resolved !== null) return $resolved;
+        }
+
+        throw new RuntimeException('LibreOffice is not installed or could not be found. Install it on the application server or set TDMS_LIBREOFFICE_BIN to the full soffice executable path.');
+    }
+
+    private function findExecutableOnPath(string $name): ?string
+    {
+        $extensions = PHP_OS_FAMILY === 'Windows' ? ['', '.exe', '.com', '.bat', '.cmd'] : [''];
+        foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $directory) {
+            if ($directory === '') continue;
+            foreach ($extensions as $extension) {
+                $candidate = rtrim($directory, '\\/') . DIRECTORY_SEPARATOR . $name . $extension;
+                if (is_file($candidate)) return $candidate;
+            }
+        }
+        return null;
     }
 
     private function removeStalePending(string $userDirectory, string $keep): void
