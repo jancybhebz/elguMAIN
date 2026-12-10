@@ -58,7 +58,12 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
                 <h6 class="mb-0 fw-semibold">Recent Legislative Measures</h6>
-                <a href="<?= site_url('sb-legislative/measures/create') ?>" class="btn btn-sm btn-primary">+ Draft Measure</a>
+                <div class="d-flex flex-wrap gap-2">
+                    <?php if (! empty($canViewLibrary)): ?>
+                        <a href="<?= site_url('sb-legislative/library') ?>" class="btn btn-sm btn-outline-primary">Library Archives</a>
+                    <?php endif; ?>
+                    <a href="<?= site_url('sb-legislative/measures/create') ?>" class="btn btn-sm btn-primary">+ Draft Measure</a>
+                </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">

@@ -24,6 +24,16 @@ $routes->group('sb-legislative', ['filter' => 'legislativeRole'], static functio
     $routes->get('sb-sessions', 'Legislative\SessionController::index');
     $routes->get('sb-transmittals', 'Legislative\TransmittalController::index');
 
+    // Internal Library Archives for legacy legislative documents
+    $routes->get('library', 'Legislative\LibraryArchiveController::index', ['filter' => 'legisPermission:legis.library.view']);
+    $routes->get('library/data', 'Legislative\LibraryArchiveController::dataTable', ['filter' => 'legisPermission:legis.library.view']);
+    $routes->get('library/(:num)', 'Legislative\LibraryArchiveController::show/$1', ['filter' => 'legisPermission:legis.library.view']);
+    $routes->get('library/(:num)/pdf', 'Legislative\LibraryArchiveController::pdf/$1', ['filter' => 'legisPermission:legis.library.view']);
+    $routes->post('library/process-upload', 'Legislative\LibraryArchiveController::processUpload', ['filter' => 'legisPermission:legis.library.manage']);
+    $routes->post('library/store', 'Legislative\LibraryArchiveController::store', ['filter' => 'legisPermission:legis.library.manage']);
+    $routes->post('library/(:num)/update', 'Legislative\LibraryArchiveController::update/$1', ['filter' => 'legisPermission:legis.library.manage']);
+    $routes->post('library/(:num)/delete', 'Legislative\LibraryArchiveController::delete/$1', ['filter' => 'legisPermission:legis.library.manage']);
+
     // Measures, Versioning & Diff
     $routes->get('measures', 'Legislative\MeasureController::index');
     $routes->get('measures/create', 'Legislative\MeasureController::create');
