@@ -52,6 +52,10 @@ class LibraryArchiveController extends BaseLegisController
 
     public function processUpload(): ResponseInterface
     {
+        // Office conversion and OCR run inline for this request and can exceed PHP's
+        // default 30-second execution limit on large or scanned documents.
+        @set_time_limit(300);
+
         try {
             $file = $this->request->getFile('document');
             if ($file === null) throw new \InvalidArgumentException('Choose a document to upload.');

@@ -207,13 +207,13 @@ document.addEventListener('DOMContentLoaded', function () {
         };
         xhr.onload = function () {
             let payload;
-            try { payload = JSON.parse(xhr.responseText); } catch (error) { payload = { success: false, message: 'The server returned an unreadable response.' }; }
+            try { payload = JSON.parse(xhr.responseText); } catch (error) { payload = { success: false, message: 'The server did not return a processing result (HTTP ' + xhr.status + '). Check the application log and try again.' }; }
             setCsrf(payload);
             if (xhr.status < 200 || xhr.status >= 300 || !payload.success) {
                 fileInput.disabled = false;
                 tokenInput.value = '';
                 document.getElementById('libraryUploadStatus').textContent = 'Document processing failed.';
-                showAlert(payload.message || 'The document could not be processed.');
+                showAlert(payload.message || 'The document could not be processed (HTTP ' + xhr.status + '). Check the application log and try again.');
                 return;
             }
             tokenInput.value = payload.token;
