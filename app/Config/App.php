@@ -16,7 +16,7 @@ class App extends BaseConfig
      *
      * E.g., http://example.com/
      */
-    public string $baseURL = 'https://main.paete.gov.ph/';
+    public string $baseURL = 'https://elgudgms.paete.gov.ph/';
 
     public function __construct()
     {
