@@ -1,0 +1,40 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:80" # Remove or adjust if Coolify handles reverse proxy routing
+    environment:
+      CI_ENVIRONMENT: production
+      app.baseURL: "http://localhost:8080/"
+      database.default.hostname: db
+      database.default.database: elgumaindb
+      database.default.username: root
+      database.default.password: admin1
+      database.default.DBDriver: MySQLi
+      database.default.port: 3306
+    volumes:
+      - ci4_writable:/var/www/html/writable
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0.43
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: elgumaindb
+      MYSQL_USER: root
+      MYSQL_PASSWORD: admin1
+      MYSQL_ROOT_PASSWORD: admin1
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mysql_data:
+  ci4_writable:
